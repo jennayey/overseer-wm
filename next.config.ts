@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["playwright-core", "@sparticuz/chromium", "cspell-lib", "axe-core"],
   outputFileTracingIncludes: {
     "/api/scan-page": [
+      // playwright-core reads browsers.json and other files from disk at runtime.
+      "./node_modules/playwright-core/**/*",
       "./node_modules/axe-core/axe.min.js",
       "./node_modules/@cspell/**/*",
       "./node_modules/@sparticuz/chromium/bin/**/*",
