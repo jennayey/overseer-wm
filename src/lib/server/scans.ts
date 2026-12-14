@@ -1,5 +1,6 @@
 import type { Report } from "@/lib/types"
 import { db } from "./db"
+import { reconcileStatuses } from "./status"
 
 export interface ScanSummary {
   id: string
@@ -52,6 +53,7 @@ export async function saveScan(report: Report) {
     )
     on conflict (id) do nothing
   `
+  return reconcileStatuses(siteOf(report.options.url), report)
 }
 
 export async function listScans(opts: { site?: string; limit: number }): Promise<ScanSummary[]> {

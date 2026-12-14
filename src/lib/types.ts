@@ -76,8 +76,10 @@ export interface LinkStatus {
 
 export interface ScanOptions {
   url: string
-  mode: "single" | "crawl"
+  /** verify: rescans only `pages` to check issues marked as fixed. */
+  mode: "single" | "crawl" | "verify"
   maxPages: number
+  pages?: string[]
   ignoreWords: string[]
   /** Missing on scans saved before spell settings existed. */
   spellLists?: SpellLists
@@ -99,4 +101,24 @@ export interface Report {
   links: LinkStatus[]
   styles: StyleStats
   score: number
+}
+
+/** Fix tracker status for one issue on one site. An issue with no status is open. */
+export type IssueState = "marked_fixed" | "verified" | "still_broken" | "ignored"
+
+export interface IssueStatus {
+  issueId: string
+  status: IssueState
+  byName: string | null
+  updatedAt: string
+  /** Pages the issue was on when it was marked, so a rescan knows where to look. */
+  pages: string[]
+  title: string
+  message: string
+}
+
+/** What a saved scan changed in the fix tracker. */
+export interface VerifyResult {
+  verified: number
+  stillBroken: number
 }

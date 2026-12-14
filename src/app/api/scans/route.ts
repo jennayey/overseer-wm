@@ -24,8 +24,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "That doesn't look like a Seekr report." }, { status: 400 })
   }
   try {
-    await saveScan(report)
-    return Response.json({ configured: true, id: report.id })
+    const verify = await saveScan(report)
+    return Response.json({ configured: true, id: report.id, verify })
   } catch (err) {
     return dbErrorResponse(err)
   }

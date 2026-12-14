@@ -1,4 +1,4 @@
-import type { Report } from "@/lib/types"
+import type { IssueState, IssueStatus, Report, VerifyResult } from "@/lib/types"
 
 /** saving: request in flight. saved: in the team history. local: no database, kept in this browser. */
 export type SaveStatus = "saving" | "saved" | "local" | "error"
@@ -34,21 +34,21 @@ function slim(report: Report): Report {
   }
 }
 
-export async function saveScanToServer(report: Report): Promise<SaveStatus> {
+export async function saveScanToServer(report: Report): Promise<{ status: SaveStatus; verify?: VerifyResult }> {
   try {
     const res = await fetch("/api/scans", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(slim(report)),
     })
-    if (res.ok) return "saved"
     const data = await res.json().catch(() => ({}))
-    if (data.configured === false) return "local"
+    if (res.ok) return { status: "saved", verify: data.verify }
+    if (data.configured === false) return { status: "local" }
     console.error("Saving scan failed", res.status, data.error)
-    return "error"
+    return { status: "error" }
   } catch (err) {
     console.error("Saving scan failed", err)
-    return "error"
+    return { status: "error" }
   }
 }
 
@@ -77,4 +77,35 @@ export function siteOf(url: string) {
   } catch {
     return url
   }
+}
+
+export async function fetchStatuses(site: string): Promise<IssueStatus[] | null> {
+  const res = await fetch(`/api/status?site=${encodeURIComponent(site)}`)
+  const data = await res.json().catch(() => ({}))
+  if (data.configured === false) return null
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  return data.statuses
+}
+
+export async function setIssueStatus(input: {
+  site: string
+  issueId: string
+  status: IssueState | "open"
+  byName?: string
+  pages: string[]
+  title: string
+  message: string
+}): Promise<IssueStatus[]> {
+  const res = await fetch("/api/status", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  return data.statuses
+}
+
+export function modeLabel(mode: string) {
+  return mode === "single" ? "Single page" : mode === "verify" ? "Verify fixes" : "Site crawl"
 }
