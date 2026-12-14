@@ -68,6 +68,8 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
   }
 
   const brokenLinks = report.links.filter((l) => !l.ok).length
+  const failedPages = report.pages.filter((p) => p.error)
+  const allFailed = failedPages.length === report.pages.length
 
   return (
     <div className="grid gap-6">
@@ -104,8 +106,33 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
         </div>
       </div>
 
+      {failedPages.length > 0 && (
+        <Card className="border-foreground">
+          <CardHeader>
+            <CardTitle className="text-base">
+              {allFailed
+                ? "The page couldn't be scanned"
+                : `${failedPages.length} of ${report.pages.length} pages couldn't be scanned`}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2 text-sm">
+            {failedPages.slice(0, 5).map((p) => (
+              <div key={p.url} className="grid gap-1">
+                <span className="font-medium break-all">{p.url}</span>
+                <code className="rounded bg-muted px-2 py-1 font-mono text-xs break-all whitespace-pre-wrap">
+                  {p.error}
+                </code>
+              </div>
+            ))}
+            {failedPages.length > 5 && (
+              <p className="text-muted-foreground">And {failedPages.length - 5} more. See the Pages tab.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Score" value={`${report.score}`} suffix="/100" strong />
+        <Stat label="Score" value={allFailed ? "n/a" : `${report.score}`} suffix={allFailed ? undefined : "/100"} strong />
         <Stat label="Critical" value={counts.critical} />
         <Stat label="Warnings" value={counts.warning} />
         <Stat label="Info" value={counts.info} />
