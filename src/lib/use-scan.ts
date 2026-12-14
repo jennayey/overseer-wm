@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react"
 import { buildReport } from "@/lib/analyze"
 import { saveToHistory } from "@/lib/history"
+import { type SaveStatus, saveScanToServer } from "@/lib/saved-scans"
 import type { LinkStatus, PageResult, Report, ScanOptions } from "@/lib/types"
 import { normalizeInputUrl, pageKey } from "@/lib/url"
 
@@ -20,7 +21,7 @@ export interface ScanProgress {
 export type ScanState =
   | { status: "idle" }
   | { status: "running"; progress: ScanProgress }
-  | { status: "done"; report: Report }
+  | { status: "done"; report: Report; saved?: SaveStatus }
   | { status: "error"; error: string }
 
 async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Promise<T> {
@@ -161,7 +162,9 @@ export function useScan() {
     progress({ phase: "report", done: 1, total: 1 })
     const report = buildReport(opts, pages, statuses, startedAt)
     saveToHistory(report)
-    setState({ status: "done", report })
+    setState({ status: "done", report, saved: "saving" })
+    const saved = await saveScanToServer(report)
+    setState((s) => (s.status === "done" && s.report.id === report.id ? { ...s, saved } : s))
   }, [])
 
   const show = useCallback((report: Report) => setState({ status: "done", report }), [])
