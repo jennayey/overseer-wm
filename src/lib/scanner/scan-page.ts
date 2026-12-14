@@ -4,6 +4,7 @@ import type { Finding, LinkRef, PageResult, StyleStats } from "@/lib/types"
 import { isCrawlable, isSameSite, stripHash } from "@/lib/url"
 import { getBrowser } from "./browser"
 import { CLICK_TEST_SCRIPT, COLLECT_SCRIPT } from "./inpage"
+import { DEFAULT_SPELL_LISTS, type SpellLists } from "@/lib/spell-settings"
 import { findTypos } from "./spell"
 
 let axeSource: Promise<string> | null = null
@@ -65,6 +66,7 @@ export async function scanPage(
   url: string,
   rootUrl: string,
   ignoreWords: string[],
+  spellLists: SpellLists = DEFAULT_SPELL_LISTS,
 ): Promise<PageResult> {
   const started = Date.now()
   const findings: Finding[] = []
@@ -300,17 +302,32 @@ export async function scanPage(
 
   // Typos
   try {
-    const typos = await findTypos(collected.text, ignoreWords)
+    const typos = await findTypos(collected.text, ignoreWords, spellLists)
     for (const t of typos.slice(0, 60)) {
+      if (t.kind === "case") {
+        add({
+          rule: "typo-case",
+          title: "Odd capitalization",
+          category: "content",
+          severity: "warning",
+          message: `"${t.word}", did you mean "${t.suggestions[0]}"?`,
+          word: t.word,
+          snippet: t.context,
+          fix: "Fix the capitalization, or click Ignore word if it is written this way on purpose.",
+        })
+        continue
+      }
       const capitalized = /^[A-Z]/.test(t.word)
       add({
         rule: "typo",
         title: capitalized ? "Possible typo or unknown name" : "Possible typo",
         category: "content",
         severity: capitalized ? "info" : "warning",
-        message: `"${t.word}"${t.suggestions.length ? `, did you mean ${t.suggestions.map((s) => `"${s}"`).join(", ")}?` : ""}${t.count > 1 ? ` (${t.count} times)` : ""}`,
+        // Keep the message the same on every page so one word becomes one issue across the site.
+        message: `"${t.word}"${t.suggestions.length ? `, did you mean ${t.suggestions.map((s) => `"${s}"`).join(", ")}?` : ""}`,
+        word: t.word,
         snippet: t.context,
-        fix: "Fix the spelling, or add the word to the ignore list if it is a name.",
+        fix: "Fix the spelling, or click Ignore word if it is a name or a term your team uses.",
       })
     }
   } catch (err) {

@@ -7,6 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { SpellSettings } from "@/components/spell-settings"
+import { loadIgnoreWords, loadSpellLists } from "@/lib/ignore-words"
 import type { ScanOptions } from "@/lib/types"
 
 export function ScanForm({
@@ -19,7 +21,6 @@ export function ScanForm({
   const [url, setUrl] = useState("")
   const [mode, setMode] = useState<ScanOptions["mode"]>("single")
   const [maxPages, setMaxPages] = useState(50)
-  const [ignore, setIgnore] = useState("")
 
   return (
     <Card>
@@ -40,10 +41,8 @@ export function ScanForm({
               url,
               mode,
               maxPages,
-              ignoreWords: ignore
-                .split(/[,\n]/)
-                .map((w) => w.trim())
-                .filter(Boolean),
+              ignoreWords: loadIgnoreWords(),
+              spellLists: loadSpellLists(),
             })
           }}
         >
@@ -63,7 +62,7 @@ export function ScanForm({
             </Button>
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-2">
+          <div className="grid gap-6">
             <div className="grid gap-3">
               <Label>What to scan</Label>
               <RadioGroup
@@ -98,17 +97,9 @@ export function ScanForm({
                 </div>
               )}
             </div>
-            <div className="grid content-start gap-3">
-              <Label htmlFor="ignore">Words to ignore in spell check</Label>
-              <Input
-                id="ignore"
-                placeholder="Brand names, product names, e.g. Seekr, Shopify"
-                value={ignore}
-                onChange={(e) => setIgnore(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">Separate words with commas.</p>
-            </div>
           </div>
+
+          <SpellSettings />
         </form>
       </CardContent>
     </Card>

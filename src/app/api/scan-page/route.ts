@@ -1,10 +1,11 @@
+import { normalizeSpellLists } from "@/lib/spell-settings"
 import { assertPublicUrl, normalizeInputUrl } from "@/lib/url"
 
 // One page per request keeps each call well under Vercel's function time limit.
 export const maxDuration = 60
 
 export async function POST(request: Request) {
-  let body: { url?: string; rootUrl?: string; ignoreWords?: string[] }
+  let body: { url?: string; rootUrl?: string; ignoreWords?: string[]; spellLists?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   try {
     // Imported here so a problem loading the browser shows up as a readable error.
     const { scanPage } = await import("@/lib/scanner/scan-page")
-    const result = await scanPage(url.toString(), root.toString(), ignoreWords)
+    const result = await scanPage(url.toString(), root.toString(), ignoreWords, normalizeSpellLists(body.spellLists))
     return Response.json(result)
   } catch (err) {
     console.error("scan-page failed", err)

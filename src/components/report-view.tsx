@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Download, ExternalLink, RotateCcw } from "lucide-react"
+import { Download, EyeOff, ExternalLink, RotateCcw } from "lucide-react"
 import {
   Accordion,
   AccordionContent,
@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { StyleAudit } from "@/components/style-audit"
 import { exportCsv, exportJson } from "@/lib/export"
+import { addIgnoreWords, useIgnoreWords } from "@/lib/ignore-words"
 import type { Category, Report, ReportIssue, Severity } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -41,13 +42,24 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
   const [severities, setSeverities] = useState<Set<Severity>>(new Set(SEVERITIES))
   const [categories, setCategories] = useState<Set<Category>>(new Set(CATEGORIES.map((c) => c.id)))
 
+  const savedIgnore = useIgnoreWords()
+  const ignored = useMemo(() => new Set(savedIgnore.map((w) => w.toLowerCase())), [savedIgnore])
+  const ignoreWord = (word: string) => addIgnoreWords([word])
+
+  // Typos for words on the ignore list are hidden right away, without a rescan.
+  const issues = useMemo(
+    () => report.issues.filter((i) => !i.word || !ignored.has(i.word.toLowerCase())),
+    [report, ignored],
+  )
+  const hiddenTypos = report.issues.length - issues.length
+
   const counts = useMemo(() => {
     const c = { critical: 0, warning: 0, info: 0 }
-    for (const i of report.issues) c[i.severity]++
+    for (const i of issues) c[i.severity]++
     return c
-  }, [report])
+  }, [issues])
 
-  const filtered = report.issues.filter(
+  const filtered = issues.filter(
     (i) => severities.has(i.severity) && categories.has(i.category),
   )
 
@@ -142,7 +154,7 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
 
       <Tabs defaultValue="issues">
         <TabsList>
-          <TabsTrigger value="issues">Issues ({report.issues.length})</TabsTrigger>
+          <TabsTrigger value="issues">Issues ({issues.length})</TabsTrigger>
           <TabsTrigger value="pages">Pages ({report.pages.length})</TabsTrigger>
           <TabsTrigger value="style">Style audit</TabsTrigger>
         </TabsList>
@@ -157,10 +169,16 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
             <span className="mx-1 w-px self-stretch bg-border" />
             {CATEGORIES.map((c) => (
               <FilterChip key={c.id} active={categories.has(c.id)} onClick={() => toggle(categories, c.id, setCategories)}>
-                {c.label} {report.issues.filter((i) => i.category === c.id).length}
+                {c.label} {issues.filter((i) => i.category === c.id).length}
               </FilterChip>
             ))}
           </div>
+
+          {hiddenTypos > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {hiddenTypos} {hiddenTypos === 1 ? "typo is" : "typos are"} hidden because the word is on your ignore list.
+            </p>
+          )}
 
           {groups.length === 0 ? (
             <Card>
@@ -188,7 +206,7 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
                     <AccordionContent>
                       <ul className="grid gap-3">
                         {items.slice(0, 100).map((issue) => (
-                          <IssueRow key={issue.id} issue={issue} />
+                          <IssueRow key={issue.id} issue={issue} onIgnoreWord={ignoreWord} />
                         ))}
                         {items.length > 100 && (
                           <li className="text-sm text-muted-foreground">
@@ -265,10 +283,31 @@ function FilterChip({
   )
 }
 
-function IssueRow({ issue }: { issue: ReportIssue }) {
+function IssueRow({
+  issue,
+  onIgnoreWord,
+}: {
+  issue: ReportIssue
+  onIgnoreWord: (word: string) => void
+}) {
   return (
     <li className="grid gap-2 rounded-md border p-3 text-sm">
-      <p>{issue.message}</p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0">{issue.message}</p>
+        {issue.word && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 shrink-0 px-2 text-xs"
+            onClick={() => onIgnoreWord(issue.word!)}
+            title={`Add "${issue.word}" to the spell check ignore list`}
+          >
+            <EyeOff />
+            Ignore word
+          </Button>
+        )}
+      </div>
       {issue.selector && (
         <code className="w-fit max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
           {issue.selector}
