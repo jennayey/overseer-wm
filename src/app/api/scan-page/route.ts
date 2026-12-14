@@ -1,0 +1,28 @@
+import { scanPage } from "@/lib/scanner/scan-page"
+import { assertPublicUrl, normalizeInputUrl } from "@/lib/url"
+
+// One page per request keeps each call well under Vercel's function time limit.
+export const maxDuration = 60
+
+export async function POST(request: Request) {
+  let body: { url?: string; rootUrl?: string; ignoreWords?: string[] }
+  try {
+    body = await request.json()
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 })
+  }
+  try {
+    const url = normalizeInputUrl(body.url ?? "")
+    assertPublicUrl(url)
+    const root = new URL(body.rootUrl ?? url.toString())
+    assertPublicUrl(root)
+    const ignoreWords = Array.isArray(body.ignoreWords)
+      ? body.ignoreWords.filter((w) => typeof w === "string").slice(0, 500)
+      : []
+    const result = await scanPage(url.toString(), root.toString(), ignoreWords)
+    return Response.json(result)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Scan failed"
+    return Response.json({ error: message }, { status: 400 })
+  }
+}
