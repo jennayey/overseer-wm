@@ -1,8 +1,10 @@
 "use client"
 
-import { useMemo, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { type HistoryEntry, HISTORY_KEY, loadReport } from "@/lib/history"
+import { fetchScans, type ScanSummary } from "@/lib/saved-scans"
 import type { Report } from "@/lib/types"
 
 function subscribe(callback: () => void) {
@@ -10,27 +12,56 @@ function subscribe(callback: () => void) {
   return () => window.removeEventListener("storage", callback)
 }
 
+const rowClass =
+  "flex items-center justify-between gap-4 rounded-md px-2 py-2 text-left text-sm hover:bg-accent"
+
+/** Team history when a database is connected, otherwise this browser's recent scans. */
 export function RecentScans({ onOpen }: { onOpen: (r: Report) => void }) {
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => localStorage.getItem(HISTORY_KEY) ?? "[]",
-    () => "[]",
-  )
-  const items = useMemo<HistoryEntry[]>(() => {
+  const [team, setTeam] = useState<ScanSummary[] | null | undefined>(undefined)
+  useEffect(() => {
+    fetchScans({ limit: 8 }).then(setTeam, () => setTeam(null))
+  }, [])
+
+  const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(HISTORY_KEY) ?? "[]", () => "[]")
+  const local = useMemo<HistoryEntry[]>(() => {
     try {
       return JSON.parse(raw)
     } catch {
       return []
     }
   }, [raw])
-  if (!items.length) return null
+
+  if (team === undefined) return null
+
+  if (team) {
+    if (!team.length) return null
+    return (
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="text-base">Recent team scans</CardTitle>
+          <Link href="/scans" className="text-sm text-muted-foreground hover:underline">
+            View all history
+          </Link>
+        </CardHeader>
+        <CardContent className="grid gap-1">
+          {team.map((h) => (
+            <Link key={h.id} href={`/scans/${encodeURIComponent(h.id)}`} className={rowClass}>
+              <Row url={h.url} score={h.score} issues={h.issues} pages={h.pages} finishedAt={h.finishedAt} />
+            </Link>
+          ))}
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!local.length) return null
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Recent scans</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-1">
-        {items.map((h) => (
+        {local.map((h) => (
           <button
             key={h.id}
             type="button"
@@ -38,16 +69,24 @@ export function RecentScans({ onOpen }: { onOpen: (r: Report) => void }) {
               const r = loadReport(h.id)
               if (r) onOpen(r)
             }}
-            className="flex items-center justify-between gap-4 rounded-md px-2 py-2 text-left text-sm hover:bg-accent"
+            className={rowClass}
           >
-            <span className="truncate font-medium">{h.url}</span>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
-              {h.score}/100 · {h.issues} issues · {h.pages} {h.pages === 1 ? "page" : "pages"} ·{" "}
-              {new Date(h.finishedAt).toLocaleString()}
-            </span>
+            <Row url={h.url} score={h.score} issues={h.issues} pages={h.pages} finishedAt={h.finishedAt} />
           </button>
         ))}
       </CardContent>
     </Card>
+  )
+}
+
+function Row(h: { url: string; score: number; issues: number; pages: number; finishedAt: string }) {
+  return (
+    <>
+      <span className="truncate font-medium">{h.url}</span>
+      <span className="shrink-0 text-muted-foreground tabular-nums">
+        {h.score}/100 · {h.issues} issues · {h.pages} {h.pages === 1 ? "page" : "pages"} ·{" "}
+        {new Date(h.finishedAt).toLocaleString()}
+      </span>
+    </>
   )
 }

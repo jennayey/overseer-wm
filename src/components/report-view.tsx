@@ -1,7 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Download, EyeOff, ExternalLink, RotateCcw } from "lucide-react"
+import Link from "next/link"
+import { Check, Download, EyeOff, ExternalLink, GitCompare, Link2, RotateCcw } from "lucide-react"
 import {
   Accordion,
   AccordionContent,
@@ -16,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { StyleAudit } from "@/components/style-audit"
 import { exportCsv, exportJson } from "@/lib/export"
 import { addIgnoreWords, useIgnoreWords } from "@/lib/ignore-words"
+import type { SaveStatus } from "@/lib/saved-scans"
 import type { Category, Report, ReportIssue, Severity } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -38,7 +40,15 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
   )
 }
 
-export function ReportView({ report, onNew }: { report: Report; onNew: () => void }) {
+export function ReportView({
+  report,
+  onNew,
+  saved,
+}: {
+  report: Report
+  onNew: () => void
+  saved?: SaveStatus
+}) {
   const [severities, setSeverities] = useState<Set<Severity>>(new Set(SEVERITIES))
   const [categories, setCategories] = useState<Set<Category>>(new Set(CATEGORIES.map((c) => c.id)))
 
@@ -100,9 +110,21 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
           <p className="text-xs text-muted-foreground">
             {report.options.mode === "single" ? "Single page" : "Site crawl"} ·{" "}
             {new Date(report.finishedAt).toLocaleString()}
+            {saved && <SaveNote saved={saved} />}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {saved === "saved" && (
+            <>
+              <CopyLinkButton id={report.id} />
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/compare?b=${encodeURIComponent(report.id)}`}>
+                  <GitCompare />
+                  Compare
+                </Link>
+              </Button>
+            </>
+          )}
           <Button variant="outline" size="sm" onClick={() => exportCsv(report)}>
             <Download />
             CSV
@@ -231,6 +253,34 @@ export function ReportView({ report, onNew }: { report: Report; onNew: () => voi
         </TabsContent>
       </Tabs>
     </div>
+  )
+}
+
+function SaveNote({ saved }: { saved: SaveStatus }) {
+  const text = {
+    saving: "Saving to history…",
+    saved: "Saved to team history",
+    local: "Saved in this browser only (no database connected)",
+    error: "Couldn't save to team history",
+  }[saved]
+  return <> · {text}</>
+}
+
+function CopyLinkButton({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={async () => {
+        await navigator.clipboard.writeText(`${window.location.origin}/scans/${encodeURIComponent(id)}`)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 2000)
+      }}
+    >
+      {copied ? <Check /> : <Link2 />}
+      {copied ? "Copied" : "Copy link"}
+    </Button>
   )
 }
 

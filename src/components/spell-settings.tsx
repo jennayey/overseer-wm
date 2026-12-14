@@ -15,6 +15,7 @@ import {
   saveSpellLists,
   useIgnoreWords,
   useSpellLists,
+  useTeamShared,
 } from "@/lib/ignore-words"
 import { SPELL_LIST_LABELS } from "@/lib/spell-settings"
 import { cn } from "@/lib/utils"
@@ -25,6 +26,7 @@ export function SpellSettings() {
   const [draft, setDraft] = useState("")
   const lists = useSpellLists()
   const words = useIgnoreWords()
+  const shared = useTeamShared()
 
   const add = () => {
     const parsed = parseIgnoreWords(draft)
@@ -76,7 +78,8 @@ export function SpellSettings() {
             <Label htmlFor="team-word">Team word list</Label>
             <p className="text-xs text-muted-foreground">
               Brand names, client names or other words your team uses. Paste many at once,
-              separated by commas. Saved in this browser for now.
+              separated by commas.{" "}
+              {shared ? "Shared with everyone on your team." : "Saved in this browser only, because no database is connected."}
             </p>
             <div className="flex gap-2">
               <Input
