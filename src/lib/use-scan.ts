@@ -50,6 +50,117 @@ async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Pro
  * Runs a scan from the browser: one server call per page (so each call stays
  * short enough for serverless limits), then batched link checks, then the report.
  */
+export async function runScan(
+  options: ScanOptions,
+  progress: (p: ScanProgress) => void,
+  signal: AbortSignal,
+): Promise<Report> {
+  const startedAt = new Date().toISOString()
+
+  const root = normalizeInputUrl(options.url)
+  const opts: ScanOptions = { ...options, url: root.toString() }
+  // Verify mode rescans only the given pages and does not follow links.
+  const startPages = opts.mode === "verify" && opts.pages?.length ? unique(opts.pages) : [root.toString()]
+  const limit =
+    opts.mode === "single" ? 1 : opts.mode === "verify" ? startPages.length : Math.max(1, Math.min(opts.maxPages, 200))
+
+  const queue: string[] = [...startPages]
+  const seen = new Set(startPages.map(pageKey))
+  const pages: PageResult[] = []
+  let inFlight = 0
+
+  progress({ phase: "pages", done: 0, total: startPages.length, current: startPages[0] })
+
+  // ---- Pages ----
+  await new Promise<void>((resolve) => {
+    const pump = () => {
+      if (signal.aborted && inFlight === 0) return resolve()
+      while (!signal.aborted && inFlight < PAGE_CONCURRENCY && queue.length) {
+        const url = queue.shift()!
+        inFlight++
+        progress({ phase: "pages", done: pages.length, total: Math.min(seen.size, limit), current: url })
+        postJson<PageResult>("/api/scan-page", { url, rootUrl: root.toString(), ignoreWords: opts.ignoreWords, spellLists: opts.spellLists }, signal)
+          .then((result) => {
+            pages.push(result)
+            if (opts.mode === "crawl") {
+              for (const link of result.internalLinks) {
+                if (seen.size >= limit) break
+                const key = pageKey(link)
+                if (!seen.has(key)) {
+                  seen.add(key)
+                  queue.push(link)
+                }
+              }
+            }
+          })
+          .catch((err: Error) => {
+            if (signal.aborted) return
+            pages.push(failedPage(url, err.message))
+          })
+          .finally(() => {
+            inFlight--
+            progress({ phase: "pages", done: pages.length, total: Math.min(seen.size, limit) })
+            if (inFlight === 0 && (queue.length === 0 || signal.aborted)) resolve()
+            else pump()
+          })
+      }
+      if (inFlight === 0 && queue.length === 0) resolve()
+    }
+    pump()
+  })
+
+  if (!pages.length) throw new Error("Scan was stopped before any page finished.")
+
+  // ---- Links ----
+  const statuses: LinkStatus[] = []
+  const scannedStatus = new Map<string, PageResult>()
+  for (const p of pages) scannedStatus.set(pageKey(p.url), p)
+  const toCheck: string[] = []
+  const uniqueLinks = new Set(pages.flatMap((p) => p.links.map((l) => l.url)))
+  for (const url of uniqueLinks) {
+    const scanned = scannedStatus.get(pageKey(url))
+    if (scanned) {
+      statuses.push({
+        url,
+        status: scanned.status,
+        ok: !scanned.error && (scanned.status === null || scanned.status < 400),
+        error: scanned.error,
+      })
+    } else if (toCheck.length < MAX_LINK_CHECKS) {
+      toCheck.push(url)
+    }
+  }
+  if (!signal.aborted) {
+    for (let i = 0; i < toCheck.length; i += LINK_BATCH * 2) {
+      if (signal.aborted) break
+      progress({ phase: "links", done: i, total: toCheck.length })
+      const batches = [toCheck.slice(i, i + LINK_BATCH), toCheck.slice(i + LINK_BATCH, i + LINK_BATCH * 2)].filter((b) => b.length)
+      const results = await Promise.all(
+        batches.map((urls) =>
+          postJson<{ results: LinkStatus[] }>("/api/check-links", { urls }, signal)
+            .then((r) => r.results)
+            .catch(() => [] as LinkStatus[]),
+        ),
+      )
+      statuses.push(...results.flat())
+    }
+  }
+
+  progress({ phase: "report", done: 1, total: 1 })
+  return buildReport(opts, pages, statuses, startedAt)
+}
+
+function unique(list: string[]) {
+  const seen = new Set<string>()
+  return list.filter((u) => {
+    const k = pageKey(u)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/** React state wrapper around runScan for the main scan page. */
 export function useScan() {
   const [state, setState] = useState<ScanState>({ status: "idle" })
   const abortRef = useRef<AbortController | null>(null)
@@ -60,111 +171,17 @@ export function useScan() {
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
-    const { signal } = controller
-    const startedAt = new Date().toISOString()
-
-    let root: URL
+    let report: Report
     try {
-      root = normalizeInputUrl(options.url)
+      report = await runScan(options, (p) => setState({ status: "running", progress: p }), controller.signal)
     } catch (err) {
       setState({ status: "error", error: (err as Error).message })
       return
     }
-    const opts: ScanOptions = { ...options, url: root.toString() }
-    const limit = opts.mode === "single" ? 1 : Math.max(1, Math.min(opts.maxPages, 200))
-
-    const queue: string[] = [root.toString()]
-    const seen = new Set([pageKey(root.toString())])
-    const pages: PageResult[] = []
-    let inFlight = 0
-
-    const progress = (p: ScanProgress) => setState({ status: "running", progress: p })
-    progress({ phase: "pages", done: 0, total: 1, current: root.toString() })
-
-    // ---- Pages ----
-    await new Promise<void>((resolve) => {
-      const pump = () => {
-        if (signal.aborted && inFlight === 0) return resolve()
-        while (!signal.aborted && inFlight < PAGE_CONCURRENCY && queue.length) {
-          const url = queue.shift()!
-          inFlight++
-          progress({ phase: "pages", done: pages.length, total: Math.min(seen.size, limit), current: url })
-          postJson<PageResult>("/api/scan-page", { url, rootUrl: root.toString(), ignoreWords: opts.ignoreWords, spellLists: opts.spellLists }, signal)
-            .then((result) => {
-              pages.push(result)
-              if (opts.mode === "crawl") {
-                for (const link of result.internalLinks) {
-                  if (seen.size >= limit) break
-                  const key = pageKey(link)
-                  if (!seen.has(key)) {
-                    seen.add(key)
-                    queue.push(link)
-                  }
-                }
-              }
-            })
-            .catch((err: Error) => {
-              if (signal.aborted) return
-              pages.push(failedPage(url, err.message))
-            })
-            .finally(() => {
-              inFlight--
-              progress({ phase: "pages", done: pages.length, total: Math.min(seen.size, limit) })
-              if (inFlight === 0 && (queue.length === 0 || signal.aborted)) resolve()
-              else pump()
-            })
-        }
-        if (inFlight === 0 && queue.length === 0) resolve()
-      }
-      pump()
-    })
-
-    if (!pages.length) {
-      setState({ status: "error", error: "Scan was stopped before any page finished." })
-      return
-    }
-
-    // ---- Links ----
-    const statuses: LinkStatus[] = []
-    const scannedStatus = new Map<string, PageResult>()
-    for (const p of pages) scannedStatus.set(pageKey(p.url), p)
-    const toCheck: string[] = []
-    const uniqueLinks = new Set(pages.flatMap((p) => p.links.map((l) => l.url)))
-    for (const url of uniqueLinks) {
-      const scanned = scannedStatus.get(pageKey(url))
-      if (scanned) {
-        statuses.push({
-          url,
-          status: scanned.status,
-          ok: !scanned.error && (scanned.status === null || scanned.status < 400),
-          error: scanned.error,
-        })
-      } else if (toCheck.length < MAX_LINK_CHECKS) {
-        toCheck.push(url)
-      }
-    }
-    if (!signal.aborted) {
-      for (let i = 0; i < toCheck.length; i += LINK_BATCH * 2) {
-        if (signal.aborted) break
-        progress({ phase: "links", done: i, total: toCheck.length })
-        const batches = [toCheck.slice(i, i + LINK_BATCH), toCheck.slice(i + LINK_BATCH, i + LINK_BATCH * 2)].filter((b) => b.length)
-        const results = await Promise.all(
-          batches.map((urls) =>
-            postJson<{ results: LinkStatus[] }>("/api/check-links", { urls }, signal)
-              .then((r) => r.results)
-              .catch(() => [] as LinkStatus[]),
-          ),
-        )
-        statuses.push(...results.flat())
-      }
-    }
-
-    progress({ phase: "report", done: 1, total: 1 })
-    const report = buildReport(opts, pages, statuses, startedAt)
     saveToHistory(report)
     setState({ status: "done", report, saved: "saving" })
     const saved = await saveScanToServer(report)
-    setState((s) => (s.status === "done" && s.report.id === report.id ? { ...s, saved } : s))
+    setState((s) => (s.status === "done" && s.report.id === report.id ? { ...s, saved: saved.status } : s))
   }, [])
 
   const show = useCallback((report: Report) => setState({ status: "done", report }), [])

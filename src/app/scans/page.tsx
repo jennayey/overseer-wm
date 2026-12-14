@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { fetchScans, type ScanSummary } from "@/lib/saved-scans"
+import { fetchScans, modeLabel, type ScanSummary } from "@/lib/saved-scans"
 import { cn } from "@/lib/utils"
 
 type Load = { status: "loading" } | { status: "none" } | { status: "error"; error: string } | { status: "ok"; scans: ScanSummary[] }
@@ -124,7 +124,7 @@ export default function HistoryPage() {
                         <Link href={`/scans/${encodeURIComponent(s.id)}`} className="block hover:underline">
                           <span className="block truncate font-medium">{s.url}</span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {s.mode === "single" ? "Single page" : "Site crawl"} · {new Date(s.finishedAt).toLocaleString()}
+                            {modeLabel(s.mode)} · {new Date(s.finishedAt).toLocaleString()}
                           </span>
                         </Link>
                       </TableCell>

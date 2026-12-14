@@ -95,7 +95,20 @@ async function migrate(sql: Sql) {
         updated_at timestamptz not null default now()
       );
 
+      create table if not exists seekr.issue_status (
+        site text not null,
+        issue_id text not null,
+        status text not null check (status in ('marked_fixed', 'verified', 'still_broken', 'ignored')),
+        by_name text,
+        pages jsonb not null default '[]',
+        title text not null default '',
+        message text not null default '',
+        updated_at timestamptz not null default now(),
+        primary key (site, issue_id)
+      );
+
       alter table seekr.scans enable row level security;
+      alter table seekr.issue_status enable row level security;
       alter table seekr.team_words enable row level security;
       alter table seekr.settings enable row level security;
     `)

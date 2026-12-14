@@ -14,14 +14,17 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { FixTrackerBar, IssueTracker, STATE_LABEL } from "@/components/fix-tracker"
 import { StyleAudit } from "@/components/style-audit"
 import { exportCsv, exportJson } from "@/lib/export"
+import { type Tracker, type TrackerState, useFixTracker } from "@/lib/fix-tracker"
 import { addIgnoreWords, useIgnoreWords } from "@/lib/ignore-words"
-import type { SaveStatus } from "@/lib/saved-scans"
+import { modeLabel, type SaveStatus } from "@/lib/saved-scans"
 import type { Category, Report, ReportIssue, Severity } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const SEVERITIES: Severity[] = ["critical", "warning", "info"]
+const TRACKER_STATES: TrackerState[] = ["open", "marked_fixed", "verified", "still_broken", "ignored"]
 const CATEGORIES: { id: Category; label: string }[] = [
   { id: "links", label: "Links & buttons" },
   { id: "content", label: "Typos" },
@@ -51,6 +54,9 @@ export function ReportView({
 }) {
   const [severities, setSeverities] = useState<Set<Severity>>(new Set(SEVERITIES))
   const [categories, setCategories] = useState<Set<Category>>(new Set(CATEGORIES.map((c) => c.id)))
+  // Ignored issues are hidden until someone asks to see them.
+  const [states, setStates] = useState<Set<TrackerState>>(new Set(TRACKER_STATES.filter((s) => s !== "ignored")))
+  const tracker = useFixTracker(report, saved === "saved")
 
   const savedIgnore = useIgnoreWords()
   const ignored = useMemo(() => new Set(savedIgnore.map((w) => w.toLowerCase())), [savedIgnore])
@@ -70,8 +76,16 @@ export function ReportView({
   }, [issues])
 
   const filtered = issues.filter(
-    (i) => severities.has(i.severity) && categories.has(i.category),
+    (i) =>
+      severities.has(i.severity) &&
+      categories.has(i.category) &&
+      (!tracker.enabled || states.has(tracker.stateOf(i))),
   )
+  const stateCounts = useMemo(() => {
+    const c: Record<TrackerState, number> = { open: 0, marked_fixed: 0, verified: 0, still_broken: 0, ignored: 0 }
+    for (const i of issues) c[tracker.stateOf(i)]++
+    return c
+  }, [issues, tracker])
 
   const groups = useMemo(() => {
     const map = new Map<string, ReportIssue[]>()
@@ -108,7 +122,7 @@ export function ReportView({
             <ExternalLink className="size-3" />
           </a>
           <p className="text-xs text-muted-foreground">
-            {report.options.mode === "single" ? "Single page" : "Site crawl"} ·{" "}
+            {modeLabel(report.options.mode)} ·{" "}
             {new Date(report.finishedAt).toLocaleString()}
             {saved && <SaveNote saved={saved} />}
           </p>
@@ -182,6 +196,16 @@ export function ReportView({
         </TabsList>
 
         <TabsContent value="issues" className="grid gap-4 pt-2">
+          {tracker.enabled && <FixTrackerBar tracker={tracker} />}
+          {tracker.enabled && (
+            <div className="flex flex-wrap gap-2">
+              {TRACKER_STATES.map((st) => (
+                <FilterChip key={st} active={states.has(st)} onClick={() => toggle(states, st, setStates)}>
+                  {STATE_LABEL[st]} {stateCounts[st]}
+                </FilterChip>
+              ))}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {SEVERITIES.map((s) => (
               <FilterChip key={s} active={severities.has(s)} onClick={() => toggle(severities, s, setSeverities)}>
@@ -213,6 +237,7 @@ export function ReportView({
               {groups.map((items) => {
                 const first = items[0]
                 const pages = new Set(items.flatMap((i) => i.pages)).size
+                const fixedCount = items.filter((i) => ["marked_fixed", "verified"].includes(tracker.stateOf(i))).length
                 return (
                   <AccordionItem key={first.rule + first.title} value={first.rule + first.title}>
                     <AccordionTrigger className="hover:no-underline">
@@ -223,12 +248,17 @@ export function ReportView({
                           {items.length} {items.length === 1 ? "instance" : "instances"}
                           {pages > 0 && ` on ${pages} ${pages === 1 ? "page" : "pages"}`}
                         </span>
+                        {tracker.enabled && fixedCount > 0 && (
+                          <span className="text-sm font-normal">
+                            · {fixedCount} of {items.length} fixed
+                          </span>
+                        )}
                       </div>
                     </AccordionTrigger>
                     <AccordionContent>
                       <ul className="grid gap-3">
                         {items.slice(0, 100).map((issue) => (
-                          <IssueRow key={issue.id} issue={issue} onIgnoreWord={ignoreWord} />
+                          <IssueRow key={issue.id} issue={issue} onIgnoreWord={ignoreWord} tracker={tracker} />
                         ))}
                         {items.length > 100 && (
                           <li className="text-sm text-muted-foreground">
@@ -336,9 +366,11 @@ function FilterChip({
 function IssueRow({
   issue,
   onIgnoreWord,
+  tracker,
 }: {
   issue: ReportIssue
   onIgnoreWord: (word: string) => void
+  tracker: Tracker
 }) {
   return (
     <li className="grid gap-2 rounded-md border p-3 text-sm">
@@ -396,6 +428,7 @@ function IssueRow({
           )}
         </div>
       )}
+      {tracker.enabled && <IssueTracker issue={issue} tracker={tracker} />}
     </li>
   )
 }
