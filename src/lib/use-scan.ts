@@ -88,7 +88,7 @@ export function useScan() {
           const url = queue.shift()!
           inFlight++
           progress({ phase: "pages", done: pages.length, total: Math.min(seen.size, limit), current: url })
-          postJson<PageResult>("/api/scan-page", { url, rootUrl: root.toString(), ignoreWords: opts.ignoreWords }, signal)
+          postJson<PageResult>("/api/scan-page", { url, rootUrl: root.toString(), ignoreWords: opts.ignoreWords, spellLists: opts.spellLists }, signal)
             .then((result) => {
               pages.push(result)
               if (opts.mode === "crawl") {

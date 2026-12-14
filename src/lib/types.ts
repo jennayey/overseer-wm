@@ -1,3 +1,5 @@
+import type { SpellLists } from "@/lib/spell-settings"
+
 export type Severity = "critical" | "warning" | "info"
 export type Category =
   | "links"
@@ -77,6 +79,8 @@ export interface ScanOptions {
   mode: "single" | "crawl"
   maxPages: number
   ignoreWords: string[]
+  /** Missing on scans saved before spell settings existed. */
+  spellLists?: SpellLists
 }
 
 /** A finding merged across every page it appears on. */
