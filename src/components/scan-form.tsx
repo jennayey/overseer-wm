@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { parseIgnoreWords, saveIgnoreWords, useIgnoreWords } from "@/lib/ignore-words"
 import type { ScanOptions } from "@/lib/types"
 
 export function ScanForm({
@@ -19,7 +20,10 @@ export function ScanForm({
   const [url, setUrl] = useState("")
   const [mode, setMode] = useState<ScanOptions["mode"]>("single")
   const [maxPages, setMaxPages] = useState(50)
-  const [ignore, setIgnore] = useState("")
+  // Prefilled with the words saved from earlier scans and "Ignore word" clicks until edited.
+  const saved = useIgnoreWords()
+  const [edited, setIgnore] = useState<string | null>(null)
+  const ignore = edited ?? saved.join(", ")
 
   return (
     <Card>
@@ -40,10 +44,7 @@ export function ScanForm({
               url,
               mode,
               maxPages,
-              ignoreWords: ignore
-                .split(/[,\n]/)
-                .map((w) => w.trim())
-                .filter(Boolean),
+              ignoreWords: saveIgnoreWords(parseIgnoreWords(ignore)),
             })
           }}
         >
@@ -106,7 +107,9 @@ export function ScanForm({
                 value={ignore}
                 onChange={(e) => setIgnore(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">Separate words with commas.</p>
+              <p className="text-xs text-muted-foreground">
+                Separate words with commas. This list is remembered in this browser.
+              </p>
             </div>
           </div>
         </form>

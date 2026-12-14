@@ -18,6 +18,8 @@ export interface Finding {
   selector?: string
   snippet?: string
   fix?: string
+  /** For typo findings: the flagged word, so it can be ignored from the report. */
+  word?: string
 }
 
 export interface LinkRef {

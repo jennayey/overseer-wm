@@ -16,6 +16,35 @@ export interface Typo {
   context: string
 }
 
+/** Bundled cspell dictionaries that cover names of companies, products and tech terms. */
+const EXTRA_DICTIONARIES = [
+  "en-gb",
+  "companies",
+  "softwareTerms",
+  "software-tools",
+  "web-services",
+  "computing-acronyms",
+  "coding-compound-terms",
+  "fullstack",
+  "fonts",
+  "filetypes",
+  "google",
+  "aws",
+  "npm",
+]
+
+/** Words that look like code, handles or file names rather than prose. */
+export function looksLikeNonProse(word: string): boolean {
+  if (/\d/.test(word)) return true
+  // Acronyms such as UX, CTA, FAQs.
+  if (word.length > 1 && /^[A-Z]+s?$/.test(word)) return true
+  // camelCase or PascalCase with an inner capital, such as iPhone, YouTube, useState.
+  if (/[a-z][A-Z]/.test(word)) return true
+  if (/[_./\\@#]/.test(word)) return true
+  // Very long words are usually handles or joined names, not typos.
+  return word.length > 15
+}
+
 /** Finds likely misspellings in English text. Words in ignoreWords are skipped. */
 export async function findTypos(text: string, ignoreWords: string[]): Promise<Typo[]> {
   const c = await import("cspell-lib")
@@ -24,7 +53,9 @@ export async function findTypos(text: string, ignoreWords: string[]): Promise<Ty
     language: "en",
     minWordLength: 3,
     words: ignoreWords,
-    ignoreRegExpList: ["Urls", "Email", "HexValues"],
+    // Extra word lists so brand names, tools and tech terms are not flagged as typos.
+    dictionaries: EXTRA_DICTIONARIES,
+    ignoreRegExpList: ["Urls", "Email", "HexValues", "UUID", "Base64"],
   })
   const doc = { uri: "file:///page.txt", text, languageId: "plaintext" }
   const result = await c.spellCheckDocument(
@@ -35,10 +66,7 @@ export async function findTypos(text: string, ignoreWords: string[]): Promise<Ty
   const byWord = new Map<string, Typo>()
   for (const issue of result.issues) {
     const word = issue.text
-    // Skip acronyms and words with digits, which are rarely typos.
-    if (/\d/.test(word) || (word.length > 1 && word === word.toUpperCase())) continue
-    // Very long words are usually handles or joined names, not typos.
-    if (word.length > 15) continue
+    if (looksLikeNonProse(word)) continue
     const key = word.toLowerCase()
     const existing = byWord.get(key)
     if (existing) {

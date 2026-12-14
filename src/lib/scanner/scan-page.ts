@@ -308,9 +308,11 @@ export async function scanPage(
         title: capitalized ? "Possible typo or unknown name" : "Possible typo",
         category: "content",
         severity: capitalized ? "info" : "warning",
-        message: `"${t.word}"${t.suggestions.length ? `, did you mean ${t.suggestions.map((s) => `"${s}"`).join(", ")}?` : ""}${t.count > 1 ? ` (${t.count} times)` : ""}`,
+        // Keep the message the same on every page so one word becomes one issue across the site.
+        message: `"${t.word}"${t.suggestions.length ? `, did you mean ${t.suggestions.map((s) => `"${s}"`).join(", ")}?` : ""}`,
+        word: t.word,
         snippet: t.context,
-        fix: "Fix the spelling, or add the word to the ignore list if it is a name.",
+        fix: "Fix the spelling, or click Ignore word if it is a name or a term your team uses.",
       })
     }
   } catch (err) {
