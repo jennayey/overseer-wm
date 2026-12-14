@@ -30,7 +30,17 @@ async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Pro
     body: JSON.stringify(body),
     signal,
   })
-  const data = await res.json().catch(() => ({}))
+  const text = await res.text()
+  let data: { error?: string } = {}
+  try {
+    data = JSON.parse(text)
+  } catch {
+    // Not JSON: usually a platform error page (timeout, crash). Show its start so it can be diagnosed.
+    if (!res.ok) {
+      const hint = res.status === 504 ? " The scan took longer than the server allows." : ""
+      throw new Error(`Request failed (${res.status} ${res.statusText}).${hint} ${text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300)}`)
+    }
+  }
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
   return data as T
 }

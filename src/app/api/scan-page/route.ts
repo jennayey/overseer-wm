@@ -1,4 +1,3 @@
-import { scanPage } from "@/lib/scanner/scan-page"
 import { assertPublicUrl, normalizeInputUrl } from "@/lib/url"
 
 // One page per request keeps each call well under Vercel's function time limit.
@@ -11,18 +10,27 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 })
   }
+  let url: URL
+  let root: URL
   try {
-    const url = normalizeInputUrl(body.url ?? "")
+    url = normalizeInputUrl(body.url ?? "")
     assertPublicUrl(url)
-    const root = new URL(body.rootUrl ?? url.toString())
+    root = new URL(body.rootUrl ?? url.toString())
     assertPublicUrl(root)
-    const ignoreWords = Array.isArray(body.ignoreWords)
-      ? body.ignoreWords.filter((w) => typeof w === "string").slice(0, 500)
-      : []
+  } catch (err) {
+    return Response.json({ error: (err as Error).message }, { status: 400 })
+  }
+  const ignoreWords = Array.isArray(body.ignoreWords)
+    ? body.ignoreWords.filter((w) => typeof w === "string").slice(0, 500)
+    : []
+  try {
+    // Imported here so a problem loading the browser shows up as a readable error.
+    const { scanPage } = await import("@/lib/scanner/scan-page")
     const result = await scanPage(url.toString(), root.toString(), ignoreWords)
     return Response.json(result)
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Scan failed"
-    return Response.json({ error: message }, { status: 400 })
+    console.error("scan-page failed", err)
+    const message = err instanceof Error ? err.message : String(err)
+    return Response.json({ error: `Scanner error: ${message.slice(0, 800)}` }, { status: 500 })
   }
 }
