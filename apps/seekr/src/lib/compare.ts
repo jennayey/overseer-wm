@@ -1,10 +1,10 @@
-import type { Report, ReportIssue, Severity } from "@/lib/types"
+import { type Level, levelOf } from "@/lib/levels"
+import type { Report, ReportIssue } from "@/lib/types"
 import { pageKey } from "@/lib/url"
 
 export interface Comparison {
   before: Report
   after: Report
-  scoreChange: number
   /** In the newer scan only. */
   added: ReportIssue[]
   /** In the older scan only, on pages the newer scan checked. */
@@ -13,7 +13,7 @@ export interface Comparison {
   remaining: ReportIssue[]
   /** In the older scan only, but the newer scan didn't check those pages. */
   notRechecked: ReportIssue[]
-  severity: Record<Severity, { before: number; after: number }>
+  levels: Record<Level, { before: number; after: number }>
 }
 
 /** Compares two scans. Issues match by id, which comes from the rule, element and message. */
@@ -31,22 +31,17 @@ export function compareReports(a: Report, b: Report): Comparison {
     ;(rechecked ? fixed : notRechecked).push(issue)
   }
 
-  const severity = {
-    critical: { before: 0, after: 0 },
-    warning: { before: 0, after: 0 },
-    info: { before: 0, after: 0 },
-  }
-  for (const i of before.issues) severity[i.severity].before++
-  for (const i of after.issues) severity[i.severity].after++
+  const levels = { issue: { before: 0, after: 0 }, warning: { before: 0, after: 0 } }
+  for (const i of before.issues) levels[levelOf(i)].before++
+  for (const i of after.issues) levels[levelOf(i)].after++
 
   return {
     before,
     after,
-    scoreChange: after.score - before.score,
     added: after.issues.filter((i) => !beforeIds.has(i.id)),
     fixed,
     remaining: after.issues.filter((i) => beforeIds.has(i.id)),
     notRechecked,
-    severity,
+    levels,
   }
 }

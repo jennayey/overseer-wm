@@ -5,11 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/launcher.ts",
-    "./url-guard": "./src/url-guard.ts"
+    "./url-guard": "./src/url-guard.ts",
+    "./blocked": "./src/blocked.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/url-guard.test.ts"
+    "test": "node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {
     "@sparticuz/chromium": "^158.0.1",

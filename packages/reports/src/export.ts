@@ -5,7 +5,10 @@
 
 /** Starts a file download in the browser. */
 export function downloadFile(name: string, type: string, content: string) {
-  const blob = new Blob([content], { type })
+  downloadBlob(new Blob([content], { type }), name)
+}
+
+export function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url

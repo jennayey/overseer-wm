@@ -46,7 +46,7 @@ export function RecentScans({ onOpen }: { onOpen: (r: Report) => void }) {
         <CardContent className="grid gap-1">
           {team.map((h) => (
             <Link key={h.id} href={`/scans/${encodeURIComponent(h.id)}`} className={rowClass}>
-              <Row url={h.url} score={h.score} issues={h.issues} pages={h.pages} finishedAt={h.finishedAt} />
+              <Row url={h.url} issues={h.issues} warnings={h.warnings} pages={h.pages} finishedAt={h.finishedAt} />
             </Link>
           ))}
         </CardContent>
@@ -71,7 +71,7 @@ export function RecentScans({ onOpen }: { onOpen: (r: Report) => void }) {
             }}
             className={rowClass}
           >
-            <Row url={h.url} score={h.score} issues={h.issues} pages={h.pages} finishedAt={h.finishedAt} />
+            <Row url={h.url} issues={h.issues} warnings={h.warnings} pages={h.pages} finishedAt={h.finishedAt} />
           </button>
         ))}
       </CardContent>
@@ -79,12 +79,12 @@ export function RecentScans({ onOpen }: { onOpen: (r: Report) => void }) {
   )
 }
 
-function Row(h: { url: string; score: number; issues: number; pages: number; finishedAt: string }) {
+function Row(h: { url: string; issues: number; warnings?: number | null; pages: number; finishedAt: string }) {
   return (
     <>
       <span className="truncate font-medium">{h.url}</span>
       <span className="shrink-0 text-muted-foreground tabular-nums">
-        {h.score}/100 · {h.issues} issues · {h.pages} {h.pages === 1 ? "page" : "pages"} ·{" "}
+        {h.issues} issues{h.warnings != null && ` · ${h.warnings} warnings`} · {h.pages} {h.pages === 1 ? "page" : "pages"} ·{" "}
         {new Date(h.finishedAt).toLocaleString()}
       </span>
     </>

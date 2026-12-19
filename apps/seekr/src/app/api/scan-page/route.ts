@@ -1,3 +1,4 @@
+import { normalizeDisabled } from "@/lib/checklist"
 import { normalizeSpellLists } from "@/lib/spell-settings"
 import { assertPublicUrl, normalizeInputUrl } from "@/lib/url"
 
@@ -5,7 +6,7 @@ import { assertPublicUrl, normalizeInputUrl } from "@/lib/url"
 export const maxDuration = 60
 
 export async function POST(request: Request) {
-  let body: { url?: string; rootUrl?: string; ignoreWords?: string[]; spellLists?: unknown }
+  let body: { url?: string; rootUrl?: string; ignoreWords?: string[]; spellLists?: unknown; disabledChecks?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   try {
     // Imported here so a problem loading the browser shows up as a readable error.
     const { scanPage } = await import("@/lib/scanner/scan-page")
-    const result = await scanPage(url.toString(), root.toString(), ignoreWords, normalizeSpellLists(body.spellLists))
+    const result = await scanPage(url.toString(), root.toString(), ignoreWords, normalizeSpellLists(body.spellLists), normalizeDisabled(body.disabledChecks))
     return Response.json(result)
   } catch (err) {
     console.error("scan-page failed", err)

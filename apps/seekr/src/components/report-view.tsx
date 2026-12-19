@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Check, Download, EyeOff, ExternalLink, GitCompare, Link2, RotateCcw } from "lucide-react"
+import { Check, Download, EyeOff, ExternalLink, FileText, GitCompare, Link2, Loader2, RotateCcw } from "lucide-react"
 import {
   Accordion,
   AccordionContent,
@@ -15,16 +15,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { FixTrackerBar, IssueTracker, STATE_LABEL } from "@/components/fix-tracker"
+import { SiteChecksView } from "@/components/site-checks"
 import { StyleAudit } from "@/components/style-audit"
-import { BASE_PATH } from "@/lib/base-path"
-import { exportCsv, exportJson } from "@/lib/export"
+import { apiUrl, BASE_PATH } from "@/lib/base-path"
+import { exportBase, exportCsv, exportJson } from "@/lib/export"
 import { type Tracker, type TrackerState, useFixTracker } from "@/lib/fix-tracker"
 import { addIgnoreWords, useIgnoreWords } from "@/lib/ignore-words"
+import { type Level, levelOf } from "@/lib/levels"
 import { modeLabel, type SaveStatus } from "@/lib/saved-scans"
-import type { Category, Report, ReportIssue, Severity } from "@/lib/types"
+import type { Category, Report, ReportIssue } from "@/lib/types"
+import { downloadBlob } from "@overseer/reports/export"
 import { cn } from "@overseer/ui/utils"
 
-const SEVERITIES: Severity[] = ["critical", "warning", "info"]
+const LEVELS: Level[] = ["issue", "warning"]
+const LEVEL_LABEL: Record<Level, string> = { issue: "Issues", warning: "Warnings" }
 const TRACKER_STATES: TrackerState[] = ["open", "marked_fixed", "verified", "still_broken", "ignored"]
 const CATEGORIES: { id: Category; label: string }[] = [
   { id: "links", label: "Links & buttons" },
@@ -35,13 +39,10 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: "errors", label: "Errors" },
 ]
 
-export function SeverityBadge({ severity }: { severity: Severity }) {
-  const variant = severity === "critical" ? "default" : severity === "warning" ? "outline" : "secondary"
-  return (
-    <Badge variant={variant} className="capitalize">
-      {severity}
-    </Badge>
-  )
+/** Issue (counts toward the goal of 0) or warning (worth a look). */
+export function LevelBadge({ issue }: { issue: Pick<ReportIssue, "rule" | "severity"> }) {
+  const level = levelOf(issue)
+  return <Badge variant={level === "issue" ? "default" : "outline"}>{level === "issue" ? "Issue" : "Warning"}</Badge>
 }
 
 export function ReportView({
@@ -53,7 +54,7 @@ export function ReportView({
   onNew: () => void
   saved?: SaveStatus
 }) {
-  const [severities, setSeverities] = useState<Set<Severity>>(new Set(SEVERITIES))
+  const [levels, setLevels] = useState<Set<Level>>(new Set(LEVELS))
   const [categories, setCategories] = useState<Set<Category>>(new Set(CATEGORIES.map((c) => c.id)))
   // Ignored issues are hidden until someone asks to see them.
   const [states, setStates] = useState<Set<TrackerState>>(new Set(TRACKER_STATES.filter((s) => s !== "ignored")))
@@ -71,14 +72,14 @@ export function ReportView({
   const hiddenTypos = report.issues.length - issues.length
 
   const counts = useMemo(() => {
-    const c = { critical: 0, warning: 0, info: 0 }
-    for (const i of issues) c[i.severity]++
+    const c: Record<Level, number> = { issue: 0, warning: 0 }
+    for (const i of issues) c[levelOf(i)]++
     return c
   }, [issues])
 
   const filtered = issues.filter(
     (i) =>
-      severities.has(i.severity) &&
+      levels.has(levelOf(i)) &&
       categories.has(i.category) &&
       (!tracker.enabled || states.has(tracker.stateOf(i))),
   )
@@ -90,7 +91,9 @@ export function ReportView({
 
   const groups = useMemo(() => {
     const map = new Map<string, ReportIssue[]>()
-    for (const i of filtered) {
+    // Issues first, then warnings.
+    const sorted = [...filtered].sort((a, b) => Number(levelOf(a) === "warning") - Number(levelOf(b) === "warning"))
+    for (const i of sorted) {
       const key = `${i.rule}|${i.title}`
       map.set(key, [...(map.get(key) ?? []), i])
     }
@@ -107,6 +110,7 @@ export function ReportView({
   const brokenLinks = report.links.filter((l) => !l.ok).length
   const failedPages = report.pages.filter((p) => p.error)
   const allFailed = failedPages.length === report.pages.length
+  const hasSite = !!report.site || report.pages.some((p) => p.seo)
 
   return (
     <div className="grid gap-6">
@@ -148,6 +152,7 @@ export function ReportView({
             <Download />
             JSON
           </Button>
+          <PdfButton report={report} />
           <Button size="sm" onClick={onNew}>
             <RotateCcw />
             New scan
@@ -180,18 +185,17 @@ export function ReportView({
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Score" value={allFailed ? "n/a" : `${report.score}`} suffix={allFailed ? undefined : "/100"} strong />
-        <Stat label="Critical" value={counts.critical} />
-        <Stat label="Warnings" value={counts.warning} />
-        <Stat label="Info" value={counts.info} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Issues (goal: 0)" value={allFailed ? "n/a" : counts.issue} strong />
+        <Stat label="Warnings" value={allFailed ? "n/a" : counts.warning} />
         <Stat label="Pages scanned" value={report.pages.length} />
         <Stat label="Broken links" value={brokenLinks} suffix={` / ${report.links.length}`} />
       </div>
 
       <Tabs defaultValue="issues">
         <TabsList>
-          <TabsTrigger value="issues">Issues ({issues.length})</TabsTrigger>
+          <TabsTrigger value="issues">Findings ({issues.length})</TabsTrigger>
+          {hasSite && <TabsTrigger value="site">Site checks</TabsTrigger>}
           <TabsTrigger value="pages">Pages ({report.pages.length})</TabsTrigger>
           <TabsTrigger value="style">Style audit</TabsTrigger>
         </TabsList>
@@ -208,9 +212,9 @@ export function ReportView({
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            {SEVERITIES.map((s) => (
-              <FilterChip key={s} active={severities.has(s)} onClick={() => toggle(severities, s, setSeverities)}>
-                <span className="capitalize">{s}</span> {counts[s]}
+            {LEVELS.map((l) => (
+              <FilterChip key={l} active={levels.has(l)} onClick={() => toggle(levels, l, setLevels)}>
+                {LEVEL_LABEL[l]} {counts[l]}
               </FilterChip>
             ))}
             <span className="mx-1 w-px self-stretch bg-border" />
@@ -243,7 +247,7 @@ export function ReportView({
                   <AccordionItem key={first.rule + first.title} value={first.rule + first.title}>
                     <AccordionTrigger className="hover:no-underline">
                       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                        <SeverityBadge severity={first.severity} />
+                        <LevelBadge issue={first} />
                         <span className="font-medium">{first.title}</span>
                         <span className="text-sm font-normal text-muted-foreground">
                           {items.length} {items.length === 1 ? "instance" : "instances"}
@@ -275,6 +279,12 @@ export function ReportView({
           )}
         </TabsContent>
 
+        {hasSite && (
+          <TabsContent value="site" className="pt-2">
+            <SiteChecksView report={report} />
+          </TabsContent>
+        )}
+
         <TabsContent value="pages" className="pt-2">
           <PagesTable report={report} />
         </TabsContent>
@@ -284,6 +294,41 @@ export function ReportView({
         </TabsContent>
       </Tabs>
     </div>
+  )
+}
+
+/** The PDF is made on the server from the report, on request, and never stored. */
+function PdfButton({ report }: { report: Report }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy}
+      title={failed ? "Couldn't make the PDF. Try again." : undefined}
+      onClick={async () => {
+        setBusy(true)
+        setFailed(false)
+        try {
+          const slim = { ...report, pages: report.pages.map((p) => ({ ...p, screenshot: undefined, findings: [], links: [], internalLinks: [], fragmentLinks: [], anchorIds: [] })) }
+          const res = await fetch(apiUrl("/api/pdf"), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ report: slim }),
+          })
+          if (!res.ok) throw new Error(`${res.status}`)
+          downloadBlob(await res.blob(), `${exportBase(report)}.pdf`)
+        } catch {
+          setFailed(true)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      {busy ? <Loader2 className="animate-spin" /> : <FileText />}
+      {failed ? "PDF failed" : "PDF"}
+    </Button>
   )
 }
 
@@ -437,11 +482,11 @@ function IssueRow({
 function PagesTable({ report }: { report: Report }) {
   const [open, setOpen] = useState<string | null>(null)
   const perPage = useMemo(() => {
-    const map = new Map<string, { critical: number; warning: number; info: number }>()
+    const map = new Map<string, Record<Level, number>>()
     for (const i of report.issues) {
       for (const p of i.pages) {
-        const c = map.get(p) ?? { critical: 0, warning: 0, info: 0 }
-        c[i.severity]++
+        const c = map.get(p) ?? { issue: 0, warning: 0 }
+        c[levelOf(i)]++
         map.set(p, c)
       }
     }
@@ -455,14 +500,13 @@ function PagesTable({ report }: { report: Report }) {
           <TableRow>
             <TableHead>Page</TableHead>
             <TableHead className="w-20">Status</TableHead>
-            <TableHead className="w-20 text-right">Critical</TableHead>
-            <TableHead className="w-20 text-right">Warnings</TableHead>
-            <TableHead className="w-20 text-right">Info</TableHead>
+            <TableHead className="w-20 text-right">Issues</TableHead>
+            <TableHead className="w-24 text-right">Warnings</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {report.pages.map((p) => {
-            const c = perPage.get(p.url) ?? { critical: 0, warning: 0, info: 0 }
+            const c = perPage.get(p.url) ?? { issue: 0, warning: 0 }
             const isOpen = open === p.url
             return [
               <TableRow
@@ -475,13 +519,12 @@ function PagesTable({ report }: { report: Report }) {
                   <p className="truncate text-xs text-muted-foreground">{p.url}</p>
                 </TableCell>
                 <TableCell className="tabular-nums">{p.status ?? "n/a"}</TableCell>
-                <TableCell className="text-right tabular-nums">{c.critical}</TableCell>
+                <TableCell className="text-right tabular-nums">{c.issue}</TableCell>
                 <TableCell className="text-right tabular-nums">{c.warning}</TableCell>
-                <TableCell className="text-right tabular-nums">{c.info}</TableCell>
               </TableRow>,
               isOpen && (
                 <TableRow key={`${p.url}-detail`} className="hover:bg-transparent">
-                  <TableCell colSpan={5} className="whitespace-normal">
+                  <TableCell colSpan={4} className="whitespace-normal">
                     <div className="grid gap-4 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                       {p.screenshot ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -497,7 +540,7 @@ function PagesTable({ report }: { report: Report }) {
                           .slice(0, 30)
                           .map((i) => (
                             <li key={i.id} className="flex gap-2">
-                              <SeverityBadge severity={i.severity} />
+                              <LevelBadge issue={i} />
                               <span className="min-w-0">
                                 <span className="font-medium">{i.title}.</span>{" "}
                                 <span className="text-muted-foreground">{i.message}</span>

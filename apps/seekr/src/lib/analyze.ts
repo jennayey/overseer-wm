@@ -1,4 +1,11 @@
+import { psiFindings } from "@overseer/checks/psi"
+import { seoSiteChecks } from "@overseer/checks/seo"
+import { addTrackers, emptyTracking, trackingFindings } from "@overseer/checks/tracking"
+import { visionFindings } from "@overseer/checks/vision"
+import { isRuleEnabled } from "@/lib/checklist"
+import { countLevels } from "@/lib/levels"
 import type {
+  SiteChecks,
   Finding,
   LinkStatus,
   PageResult,
@@ -8,9 +15,23 @@ import type {
   StyleStats,
   ValueSample,
 } from "@/lib/types"
+import { aiCrawlerReport } from "@overseer/checks/seo"
 import { pageKey } from "@/lib/url"
 
+const aiBlocked = (robots: string) => aiCrawlerReport(robots).blocked.map((b) => b.replace(/ \(.*\)$/, ""))
+
 type NewFinding = Omit<Finding, "page"> & { pages: string[] }
+
+/** What the browser collected about the whole site (sitemap, PageSpeed, Gemini). */
+export interface SiteInput {
+  robotsTxt: string | null
+  sitemapFound: boolean
+  llmsFound: boolean
+  psi?: SiteChecks["psi"]
+  psiError?: string
+  vision?: SiteChecks["vision"]
+  visionError?: string
+}
 
 /** Builds the final report from every scanned page and every checked link. */
 export function buildReport(
@@ -18,6 +39,7 @@ export function buildReport(
   pages: PageResult[],
   links: LinkStatus[],
   startedAt: string,
+  siteInput?: SiteInput,
 ): Report {
   const extra: NewFinding[] = []
   extra.push(...brokenLinkFindings(pages, links))
@@ -25,7 +47,22 @@ export function buildReport(
   const styles = mergeStyles(pages.map((p) => p.styles))
   extra.push(...styleFindings(styles))
 
-  const issues = mergeIssues(pages.flatMap((p) => p.findings), extra)
+  const site = siteInput ? summarizeSite(pages, siteInput) : undefined
+  if (siteInput && site) {
+    const root = pages[0]?.finalUrl || options.url
+    const schema = Array.from(new Set(pages.flatMap((p) => p.seo?.jsonLdTypes ?? [])))
+    const siteWide = [
+      ...seoSiteChecks({ robotsTxt: siteInput.robotsTxt, sitemapFound: siteInput.sitemapFound, llmsFound: siteInput.llmsFound }, schema),
+      ...trackingFindings(site.tracking),
+    ]
+    extra.push(...siteWide.map((f) => ({ ...f, pages: [] as string[] })))
+    extra.push(...psiFindings(site.psi ?? [], root).map((f) => ({ ...f, pages: [root] })))
+    extra.push(...visionFindings(site.vision ?? [], root).map((f) => ({ ...f, pages: [root] })))
+  }
+
+  // The team checklist can turn off whole groups of checks.
+  const enabled = (f: { rule: string }) => isRuleEnabled(f.rule, options.disabledChecks)
+  const issues = mergeIssues(pages.flatMap((p) => p.findings).filter(enabled), extra.filter(enabled))
   return {
     id: `${Date.now()}`,
     startedAt,
@@ -35,7 +72,34 @@ export function buildReport(
     issues,
     links,
     styles,
-    score: score(issues),
+    counts: countLevels(issues),
+    site,
+  }
+}
+
+function summarizeSite(pages: PageResult[], input: SiteInput): SiteChecks {
+  const tracking = emptyTracking()
+  const platforms = new Set<string>()
+  let server: string | null = null
+  for (const p of pages) {
+    if (!p.seo) continue
+    addTrackers(tracking, p.seo.trackers)
+    for (const name of p.seo.platform.platforms) platforms.add(name)
+    server ??= p.seo.platform.server
+  }
+  const ai = input.robotsTxt ? aiBlocked(input.robotsTxt) : []
+  return {
+    robotsTxt: input.robotsTxt !== null,
+    sitemap: input.sitemapFound,
+    llms: input.llmsFound,
+    aiBlocked: ai,
+    psi: input.psi,
+    psiError: input.psiError,
+    vision: input.vision,
+    visionError: input.visionError,
+    tracking,
+    platforms: Array.from(platforms),
+    server,
   }
 }
 
@@ -316,12 +380,6 @@ function mergeIssues(findings: Finding[], extra: NewFinding[]): ReportIssue[] {
   return Array.from(map.values()).sort(
     (a, b) => order[a.severity] - order[b.severity] || a.rule.localeCompare(b.rule),
   )
-}
-
-function score(issues: ReportIssue[]) {
-  const weight = { critical: 5, warning: 2, info: 0.5 }
-  const penalty = issues.reduce((sum, i) => sum + weight[i.severity], 0)
-  return Math.round(100 * Math.exp(-penalty / 80))
 }
 
 function unique<T>(list: T[]) {

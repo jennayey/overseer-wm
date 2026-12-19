@@ -1,7 +1,10 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { buildReport } from "@/lib/analyze"
+import { runQueue } from "@overseer/crawl/queue"
+import type { PsiResult } from "@overseer/checks/psi"
+import type { VisionResult } from "@overseer/checks/vision"
+import { buildReport, type SiteInput } from "@/lib/analyze"
 import { saveToHistory } from "@/lib/history"
 import { type SaveStatus, saveScanToServer } from "@/lib/saved-scans"
 import type { LinkStatus, PageResult, Report, ScanOptions } from "@/lib/types"
@@ -13,16 +16,26 @@ const LINK_BATCH = 40
 const MAX_LINK_CHECKS = 600
 
 export interface ScanProgress {
-  phase: "pages" | "links" | "report"
+  phase: "pages" | "links" | "site" | "report"
   done: number
   total: number
   current?: string
 }
 
+/** One site in a bulk scan. */
+export interface BatchItem {
+  url: string
+  status: "waiting" | "running" | "done" | "error"
+  report?: Report
+  saved?: SaveStatus
+  error?: string
+}
+
 export type ScanState =
   | { status: "idle" }
-  | { status: "running"; progress: ScanProgress }
+  | { status: "running"; progress: ScanProgress; batch?: BatchItem[] }
   | { status: "done"; report: Report; saved?: SaveStatus }
+  | { status: "batch-done"; batch: BatchItem[] }
   | { status: "error"; error: string }
 
 async function postJson<T>(url: string, body: unknown, signal: AbortSignal): Promise<T> {
@@ -65,8 +78,37 @@ export async function runScan(
   const limit =
     opts.mode === "single" ? 1 : opts.mode === "verify" ? startPages.length : Math.max(1, Math.min(opts.maxPages, 200))
 
+  const disabled = opts.disabledChecks ?? []
+  const on = (group: string) => !disabled.includes(group)
+  const siteScan = opts.mode !== "verify"
+
+  // Site level checks start right away and run alongside the page scans.
+  const discovered = siteScan
+    ? postJson<{ pages: string[]; robotsTxt: string | null; sitemapFound: boolean; llmsFound: boolean }>(
+        apiUrl("/api/discover"),
+        { url: root.toString(), maxPages: limit },
+        signal,
+      ).catch(() => null)
+    : Promise.resolve(null)
+  const psi: Promise<{ results?: PsiResult[]; error?: string }> =
+    siteScan && on("pagespeed")
+      ? postJson<{ results: PsiResult[] }>(apiUrl("/api/psi"), { url: root.toString() }, signal).catch((e: Error) => ({ error: e.message }))
+      : Promise.resolve({})
+
   const queue: string[] = [...startPages]
   const seen = new Set(startPages.map(pageKey))
+  // Crawls start from the sitemap, then follow links (shared crawl package).
+  if (opts.mode === "crawl") {
+    const d = await discovered
+    for (const u of d?.pages ?? []) {
+      if (seen.size >= limit) break
+      const key = pageKey(u)
+      if (!seen.has(key)) {
+        seen.add(key)
+        queue.push(u)
+      }
+    }
+  }
   const pages: PageResult[] = []
   let inFlight = 0
 
@@ -80,7 +122,7 @@ export async function runScan(
         const url = queue.shift()!
         inFlight++
         progress({ phase: "pages", done: pages.length, total: Math.min(seen.size, limit), current: url })
-        postJson<PageResult>(apiUrl("/api/scan-page"), { url, rootUrl: root.toString(), ignoreWords: opts.ignoreWords, spellLists: opts.spellLists }, signal)
+        postJson<PageResult>(apiUrl("/api/scan-page"), { url, rootUrl: root.toString(), ignoreWords: opts.ignoreWords, spellLists: opts.spellLists, disabledChecks: disabled }, signal)
           .then((result) => {
             pages.push(result)
             if (opts.mode === "crawl") {
@@ -111,6 +153,20 @@ export async function runScan(
   })
 
   if (!pages.length) throw new Error("Scan was stopped before any page finished.")
+
+  // Gemini looks at the first page's screenshot while links are checked.
+  const firstShot = pages.find((p) => p.url === startPages[0])?.screenshot
+  const vision: Promise<{ results?: VisionResult[]; error?: string }> =
+    siteScan && on("vision") && firstShot && !signal.aborted
+      ? fetch(apiUrl("/api/vision"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ url: startPages[0], screenshot: firstShot }),
+          signal,
+        })
+          .then(async (r) => (r.status === 204 ? {} : r.ok ? await r.json() : { error: ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Gemini failed (${r.status})` }))
+          .catch((e: Error) => ({ error: e.message }))
+      : Promise.resolve({})
 
   // ---- Links ----
   const statuses: LinkStatus[] = []
@@ -147,8 +203,25 @@ export async function runScan(
     }
   }
 
+  let site: SiteInput | undefined
+  if (siteScan) {
+    progress({ phase: "site", done: 0, total: 1 })
+    const [d, p, v] = await Promise.all([discovered, psi, vision])
+    site = {
+      robotsTxt: d?.robotsTxt ?? null,
+      sitemapFound: d?.sitemapFound ?? false,
+      llmsFound: d?.llmsFound ?? false,
+      psi: p.results,
+      psiError: p.error,
+      vision: v.results,
+      visionError: v.error,
+    }
+    // If the sitemap lookup failed, don't report missing files we never checked.
+    if (!d) opts.disabledChecks = Array.from(new Set([...disabled, "site-files"]))
+  }
+
   progress({ phase: "report", done: 1, total: 1 })
-  return buildReport(opts, pages, statuses, startedAt)
+  return buildReport(opts, pages, statuses, startedAt, site)
 }
 
 function unique(list: string[]) {
@@ -185,10 +258,48 @@ export function useScan() {
     setState((s) => (s.status === "done" && s.report.id === report.id ? { ...s, saved: saved.status } : s))
   }, [])
 
+  /** Bulk scan: one report per URL, one after another, same options for the whole batch. */
+  const startBatch = useCallback(async (urls: string[], options: Omit<ScanOptions, "url">) => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    const batch: BatchItem[] = urls.map((url) => ({ url, status: "waiting" }))
+    const update = (i: number, patch: Partial<BatchItem>, progress?: ScanProgress) => {
+      batch[i] = { ...batch[i], ...patch }
+      setState((s) => ({
+        status: "running",
+        batch: [...batch],
+        progress: progress ?? (s.status === "running" ? s.progress : { phase: "pages", done: 0, total: 1 }),
+      }))
+    }
+    try {
+      await runQueue(
+        urls,
+        async (url, i) => {
+          update(i, { status: "running" })
+          try {
+            const report = await runScan({ ...options, url }, (p) => update(i, {}, p), controller.signal)
+            saveToHistory(report)
+            update(i, { status: "done", report, saved: "saving" })
+            const saved = await saveScanToServer(report)
+            update(i, { saved: saved.status })
+          } catch (err) {
+            if (controller.signal.aborted) throw err
+            update(i, { status: "error", error: (err as Error).message })
+          }
+        },
+        { concurrency: 1, signal: controller.signal },
+      )
+    } catch {
+      // Stopped: keep what finished.
+    }
+    setState({ status: "batch-done", batch: batch.map((b) => (b.status === "waiting" || b.status === "running" ? { ...b, status: "error", error: "Stopped" } : b)) })
+  }, [])
+
   const show = useCallback((report: Report) => setState({ status: "done", report }), [])
   const reset = useCallback(() => setState({ status: "idle" }), [])
 
-  return { state, start, stop, show, reset }
+  return { state, start, startBatch, stop, show, reset }
 }
 
 function failedPage(url: string, error: string): PageResult {

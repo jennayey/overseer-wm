@@ -10,9 +10,10 @@ export interface ScanSummary {
   site: string
   mode: string
   finishedAt: string
-  score: number
   pages: number
   issues: number
+  /** null on scans saved before warnings were counted. */
+  warnings: number | null
 }
 
 /**
@@ -63,6 +64,17 @@ export async function fetchScans(opts: { site?: string; limit?: number } = {}): 
   if (data.configured === false) return null
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
   return data.scans
+}
+
+export async function deleteScansOnServer(ids: string[]): Promise<number> {
+  const res = await fetch(apiUrl("/api/scans"), {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ids }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  return data.deleted
 }
 
 export async function fetchScan(id: string): Promise<Report> {
