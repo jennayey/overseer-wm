@@ -20,6 +20,12 @@ importers:
       '@overseer/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@overseer/drive':
+        specifier: workspace:*
+        version: link:../../packages/drive
+      '@overseer/trello':
+        specifier: workspace:*
+        version: link:../../packages/trello
       '@overseer/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -197,6 +203,8 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  packages/drive: {}
+
   packages/settings:
     dependencies:
       '@overseer/db':
@@ -212,6 +220,8 @@ importers:
       typescript:
         specifier: ^5
         version: 5.9.3
+
+  packages/trello: {}
 
   packages/ui:
     dependencies:

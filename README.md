@@ -16,6 +16,7 @@ Shared code lives in `packages/`:
 - `auth`: one shared team password, a signed session cookie, and the proxy guard every app uses.
 - `db`: Supabase Postgres client and every schema migration (schemas `shared`, `seekr`, `dashboard`, `supertool`).
 - `settings`: global settings (PageSpeed and Gemini keys), read only on the server.
+- `trello`, `drive`: Trello client and the Google Drive Apps Script client (with `apps-script/Code.gs`).
 
 ## Run locally
 

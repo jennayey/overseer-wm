@@ -1,1 +1,130 @@
 @import "@overseer/ui/globals.css";
+
+/*
+ * Rover-Dashboard on the shared Overseer UI kit.
+ * The screens keep their class names until the redesign; each class is drawn here with the
+ * same tokens and styles as the shared shadcn components (zinc, light mode only).
+ */
+
+@layer components {
+  /* Tailwind resets headings and spacing, so give the dashboard's own markup back its rhythm. */
+  .wrap a { @apply text-foreground underline underline-offset-4; }
+  .wrap h2 { @apply mt-0 mb-3 text-lg font-semibold tracking-tight; }
+  .wrap h3 { @apply mb-2 text-base font-semibold; }
+  .wrap h4 { @apply mb-2 text-sm font-semibold; }
+  .wrap p { @apply my-2; }
+  .wrap ul:not([class]), .wrap ol:not([class]) { @apply my-2 pl-6; }
+  .wrap ul:not([class]) { @apply list-disc; }
+  .wrap ol:not([class]) { @apply list-decimal; }
+  .wrap { @apply mx-auto w-full max-w-6xl px-4 pt-6 pb-16; }
+  .top { @apply mb-5 flex flex-wrap items-center justify-between gap-3; }
+  .top h1 { @apply m-0 text-xl font-semibold tracking-tight; }
+  .tabs { @apply flex flex-wrap items-center gap-1.5; }
+
+  /* Buttons: same look as @overseer/ui Button (outline, default, ghost, link). */
+  .tab, .btn {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md border bg-background px-4 text-sm font-medium whitespace-nowrap no-underline shadow-xs transition-all outline-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .tab { @apply border-transparent bg-transparent shadow-none text-muted-foreground; }
+  .tab.on { @apply bg-accent text-foreground; }
+  .btn.primary { @apply border-primary bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn.small { @apply h-8 gap-1.5 px-3; }
+  .btn.ghost { @apply border-transparent bg-transparent shadow-none text-muted-foreground hover:text-foreground; }
+  .btn.link { @apply h-auto border-none bg-transparent p-0 shadow-none underline-offset-4 hover:bg-transparent hover:underline; }
+  a.btn { @apply text-inherit no-underline; }
+  a.tab { @apply no-underline; }
+  a.btn.primary { @apply text-primary-foreground; }
+
+  /* Card */
+  .panel { @apply rounded-xl border bg-card p-4 text-card-foreground shadow-sm; }
+  .panel.inset { @apply bg-muted/50 shadow-none; }
+  .grid { @apply grid gap-3.5; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .muted { @apply text-muted-foreground; }
+  .small { @apply text-[13px]; }
+  .row { @apply flex flex-wrap items-center gap-2; }
+  .spread { @apply flex items-baseline justify-between gap-2; }
+  .card h3 { @apply m-0 text-base font-semibold; }
+
+  /* Badge */
+  .pill { @apply inline-flex items-center rounded-md border border-transparent bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground; }
+  .pill.done { @apply bg-primary text-primary-foreground; }
+  .pill.hold { @apply border-border bg-background text-foreground; }
+
+  /* Progress */
+  .bar { @apply h-2 overflow-hidden rounded-full bg-primary/20; }
+  .bar > span { @apply block h-full rounded-full bg-primary; }
+
+  .svc { @apply mt-2.5; }
+  .links { @apply mt-3 flex flex-wrap gap-2.5 text-sm; }
+  .sep { @apply my-3.5 border-0 border-t; }
+  label.field { @apply mb-3 block; }
+  label.field > span { @apply mb-1 block text-[13px] font-medium text-foreground; }
+
+  /* Input */
+  input[type=text], input[type=url], input[type=password], input[type=date], select, textarea {
+    @apply w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1.5 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50;
+  }
+  input[type=text], input[type=url], input[type=password], input[type=date], select { @apply h-9; }
+  textarea { @apply min-h-36 text-[13px]; }
+  input[type=checkbox] { accent-color: var(--primary); }
+
+  .chips { @apply flex flex-wrap gap-1.5; }
+  .chip { @apply cursor-pointer rounded-full border bg-background px-3 py-1 text-sm select-none hover:bg-accent; }
+  .chip.on { @apply border-primary bg-primary text-primary-foreground hover:bg-primary/90; }
+  .error { @apply mb-3 rounded-md border border-foreground px-3 py-2 text-sm font-medium; }
+  .ok { @apply font-medium; }
+
+  table { @apply w-full border-collapse text-sm; }
+  th, td { @apply border-b px-2 py-2 text-left align-top; }
+  th { @apply text-[13px] font-medium text-muted-foreground; }
+  .load { @apply inline-block min-w-6 text-center font-semibold; }
+  .toolbar { @apply mb-3.5 flex flex-wrap items-center gap-2; }
+  .toolbar input, .toolbar select { @apply w-auto min-w-40; }
+
+  /* project view */
+  .card.clickable { @apply block w-full cursor-pointer text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none; }
+  .open-hint { @apply mt-2.5 text-muted-foreground; }
+  .category { @apply mb-3.5; }
+  .tasks { @apply m-0 mb-2 list-none p-0; }
+  .task { @apply flex flex-wrap items-center gap-2.5 border-b py-1.5; }
+  .task input[type=checkbox] { @apply size-4.5 flex-none; }
+  .task-name { @apply min-w-0 flex-[1_1_200px]; overflow-wrap: anywhere; }
+  .task.is-done .task-name { @apply text-muted-foreground line-through; }
+  .task-edit { @apply flex-[1_1_200px]; }
+  .task-actions { @apply flex flex-wrap items-center gap-1.5; }
+  .add-task { @apply mt-1; }
+  .table-wrap { @apply overflow-x-auto; }
+  .badges { @apply mt-3 flex flex-wrap gap-1.5; }
+  .details { @apply mt-3.5 grid gap-x-4 gap-y-1.5 text-sm; grid-template-columns: max-content 1fr; }
+  .details dt { @apply text-muted-foreground; }
+  .details dd { @apply m-0; }
+  .home-link { @apply text-inherit no-underline; }
+
+  /* Project brief page */
+  .brief-grid { @apply mb-2.5 grid gap-x-3.5 gap-y-2.5; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .brief-field { @apply flex flex-col gap-1 text-sm; }
+  .brief-field > span { @apply text-[13px] text-muted-foreground; }
+  .brief-sub { @apply mt-3.5 mb-2 text-[15px] font-semibold; }
+  .brief-table-wrap { @apply mb-2.5 overflow-x-auto; }
+  .brief-table { @apply w-full border-collapse text-sm; }
+  .brief-table th { @apply px-1.5 py-1 text-left text-[13px] font-medium text-muted-foreground; }
+  .brief-table td { @apply border-0 px-1.5 py-0.5 align-middle; }
+  .brief-table td:first-child { @apply whitespace-nowrap; }
+  .brief-table input, .brief-table select { @apply min-w-30; }
+  details.panel summary { @apply cursor-pointer font-medium; }
+  .brief-preview { @apply overflow-x-auto rounded-xl border bg-white p-6 text-sm text-zinc-900; }
+  .brief-preview h1 { @apply mt-0 text-2xl font-semibold; }
+  .brief-preview h2 { @apply mt-5 text-lg font-semibold; }
+  .brief-preview h3 { @apply text-base font-semibold; }
+  .brief-preview table { @apply my-2; }
+  .brief-preview p, .brief-preview ul, .brief-preview ol { @apply my-2; }
+  .brief-preview ul { @apply list-disc pl-6; }
+  .brief-preview ol { @apply list-decimal pl-6; }
+}
+
+@media (max-width: 560px) {
+  .grid { grid-template-columns: 1fr; }
+  .toolbar input, .toolbar select { flex: 1 1 100%; }
+  .details { grid-template-columns: 1fr; gap: 2px; }
+  .details dd { margin-bottom: 8px; }
+}
