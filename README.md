@@ -1,3 +1,49 @@
 # Overseer
 
-One monorepo for the Overseer suite: Seekr (QA), Rover-Dashboard (projects) and Supertool (audits), served on one domain under /seekr, /dashboard and /supertool.
+One monorepo for the Overseer suite. Each app is its own Vercel deploy, and the home app
+serves them all on one domain by path (Next.js multi-zones):
+
+| Path | App | Folder |
+| --- | --- | --- |
+| `/`, `/login`, `/settings` | Home app (owns the domain) | `apps/web` |
+| `/seekr` | Seekr (QA) | `apps/seekr` |
+| `/dashboard` | Rover-Dashboard (projects) | `apps/dashboard` |
+| `/supertool` | Supertool (audits) | `apps/supertool` |
+
+Shared code lives in `packages/`:
+
+- `ui`: shadcn/ui components and the zinc black and white theme (light mode only).
+- `auth`: one shared team password, a signed session cookie, and the proxy guard every app uses.
+- `db`: Supabase Postgres client and every schema migration (schemas `shared`, `seekr`, `dashboard`, `supertool`).
+- `settings`: global settings (PageSpeed and Gemini keys), read only on the server.
+
+## Run locally
+
+```bash
+pnpm install
+cp .env.example apps/web/.env.local   # then fill in OVERSEER_PASSWORD (and POSTGRES_URL if you have one)
+# copy the same OVERSEER_PASSWORD / AUTH_SECRET into apps/seekr, apps/dashboard, apps/supertool .env.local
+pnpm dev
+```
+
+Open http://localhost:3000. The zones run on ports 3001 to 3003 and the home app forwards to them.
+
+## Deploy on Vercel (Hobby)
+
+Create one Vercel project per app from this repo, each with its **Root Directory** set to the app folder
+(`apps/web`, `apps/seekr`, `apps/dashboard`, `apps/supertool`). Vercel detects pnpm and Turborepo.
+
+Environment variables:
+
+- Every project: `OVERSEER_PASSWORD` (the team password) and `AUTH_SECRET` (any long random string). Use the same values everywhere.
+- Home app: `SEEKR_URL`, `DASHBOARD_URL`, `SUPERTOOL_URL`, each zone's own Vercel address.
+- Home app, Seekr and Supertool: connect the one Supabase project under Storage, which adds `POSTGRES_URL`.
+- Zones, optional: `OVERSEER_URL`, the home app's address, so opening a zone's own address sends you to the right login page.
+
+Open the suite through the home app's address. The zones' own addresses always ask for a login, because the
+session cookie belongs to the home domain.
+
+## Keep Supabase awake
+
+`.github/workflows/keep-awake.yml` calls the home app's `/api/health` twice a week so Supabase Free never pauses.
+Set the repository variable `OVERSEER_URL` to the home app's address to turn it on.

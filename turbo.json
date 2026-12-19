@@ -1,0 +1,14 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**"],
+      "env": ["OVERSEER_*", "AUTH_SECRET", "SEEKR_URL", "DASHBOARD_URL", "SUPERTOOL_URL", "POSTGRES_URL", "*_POSTGRES_URL", "VERCEL", "VERCEL_*"]
+    },
+    "dev": { "cache": false, "persistent": true },
+    "lint": {},
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": {}
+  }
+}
