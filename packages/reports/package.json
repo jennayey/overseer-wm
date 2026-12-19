@@ -1,0 +1,27 @@
+{
+  "name": "@overseer/reports",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./export": "./src/export.ts",
+    "./scan-progress": "./src/scan-progress.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/export.test.ts"
+  },
+  "dependencies": {
+    "@overseer/ui": "workspace:*",
+    "lucide-react": "^1.91.0"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "react": "19.3.1",
+    "typescript": "^5"
+  }
+}
