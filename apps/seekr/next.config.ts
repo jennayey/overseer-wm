@@ -6,7 +6,16 @@ const nextConfig: NextConfig = {
   basePath: "/seekr",
   cacheComponents: true,
   partialPrefetching: true,
-  transpilePackages: ["@overseer/ui", "@overseer/auth", "@overseer/db", "@overseer/browser", "@overseer/reports"],
+  transpilePackages: [
+    "@overseer/ui",
+    "@overseer/auth",
+    "@overseer/db",
+    "@overseer/settings",
+    "@overseer/browser",
+    "@overseer/reports",
+    "@overseer/checks",
+    "@overseer/crawl",
+  ],
   // These packages load files from disk at runtime, so they must not be bundled.
   serverExternalPackages: ["playwright-core", "@sparticuz/chromium", "cspell-lib", "axe-core", "postgres"],
   // Trace from the monorepo root so files pnpm keeps in the root node_modules/.pnpm are found.

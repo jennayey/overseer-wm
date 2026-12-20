@@ -1,27 +1,42 @@
 import type { SpellLists } from "@/lib/spell-settings"
 
-export type Severity = "critical" | "warning" | "info"
-export type Category =
-  | "links"
-  | "content"
-  | "style"
-  | "accessibility"
-  | "seo"
-  | "errors"
+import type { CheckFinding } from "@overseer/checks"
+import type { OgRow } from "@overseer/checks/og"
+import type { PsiResult } from "@overseer/checks/psi"
+import type { Platform, Trackers, TrackingSummary } from "@overseer/checks/tracking"
+import type { VisionResult } from "@overseer/checks/vision"
+
+// Seekr uses the shared check output shape, so its findings match Supertool's.
+export type { Category, Severity } from "@overseer/checks"
 
 /** A single problem found on a single page. */
-export interface Finding {
-  rule: string
-  title: string
-  category: Category
-  severity: Severity
-  message: string
+export interface Finding extends CheckFinding {
   page: string
-  selector?: string
-  snippet?: string
-  fix?: string
   /** For typo findings: the flagged word, so it can be ignored from the report. */
   word?: string
+}
+
+/** Per page data from the shared checks, shown in the report's Site checks tab. */
+export interface PageSeo {
+  og: OgRow[]
+  trackers: Trackers
+  platform: Platform
+  jsonLdTypes: string[]
+}
+
+/** Site level results: robots.txt, sitemap, PageSpeed, Gemini, tracking. */
+export interface SiteChecks {
+  robotsTxt: boolean
+  sitemap: boolean
+  llms: boolean
+  aiBlocked: string[]
+  psi?: PsiResult[]
+  psiError?: string
+  vision?: VisionResult[]
+  visionError?: string
+  tracking: TrackingSummary
+  platforms: string[]
+  server: string | null
 }
 
 export interface LinkRef {
@@ -62,6 +77,7 @@ export interface PageResult {
   screenshot?: string
   durationMs: number
   error?: string
+  seo?: PageSeo
 }
 
 export interface LinkStatus {
@@ -83,6 +99,8 @@ export interface ScanOptions {
   ignoreWords: string[]
   /** Missing on scans saved before spell settings existed. */
   spellLists?: SpellLists
+  /** Checklist groups turned off for this scan (see lib/checklist.ts). */
+  disabledChecks?: string[]
 }
 
 /** A finding merged across every page it appears on. */
@@ -100,7 +118,11 @@ export interface Report {
   issues: ReportIssue[]
   links: LinkStatus[]
   styles: StyleStats
-  score: number
+  /** Old 0 to 100 score, only on scans saved before issue and warning counts. */
+  score?: number
+  /** Issue count (goal 0) and warnings count. Missing on older scans. */
+  counts?: { issues: number; warnings: number }
+  site?: SiteChecks
 }
 
 /** Fix tracker status for one issue on one site. An issue with no status is open. */

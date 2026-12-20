@@ -1,8 +1,14 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import type { Finding, LinkRef, PageResult, StyleStats } from "@/lib/types"
-import { isCrawlable, isSameSite, stripHash } from "@/lib/url"
 import { getBrowser } from "@overseer/browser"
+import { detectBlockedSite, explainNavigationError } from "@overseer/browser/blocked"
+import type { PageMeta } from "@overseer/checks"
+import { AXE_RUN, altTextReview, axeFindings, type AxeViolation, type ImageInfo } from "@overseer/checks/a11y"
+import { ogFindings, ogRows, type OgImageSize } from "@overseer/checks/og"
+import { seoPageChecks } from "@overseer/checks/seo"
+import { detectPlatform, detectTrackers } from "@overseer/checks/tracking"
+import { isCrawlable, isSameSite, stripHash } from "@overseer/crawl/links"
 import { CLICK_TEST_SCRIPT, COLLECT_SCRIPT } from "./inpage"
 import { DEFAULT_SPELL_LISTS, type SpellLists } from "@/lib/spell-settings"
 import { findTypos } from "./spell"
@@ -35,6 +41,9 @@ interface Collected {
   anchorIds: string[]
   text: string
   styles: StyleStats
+  allMeta: Record<string, string>
+  jsonLdTypes: string[]
+  images: ImageInfo[]
 }
 
 interface ClickCandidate {
@@ -46,20 +55,6 @@ interface ClickCandidate {
   acted?: boolean
 }
 
-interface AxeNode {
-  target: string[]
-  html: string
-  failureSummary?: string
-}
-interface AxeViolation {
-  id: string
-  impact: "minor" | "moderate" | "serious" | "critical" | null
-  help: string
-  description: string
-  helpUrl: string
-  nodes: AxeNode[]
-}
-
 const ASSET_TYPES = new Set(["image", "stylesheet", "script", "font", "media"])
 
 export async function scanPage(
@@ -67,7 +62,9 @@ export async function scanPage(
   rootUrl: string,
   ignoreWords: string[],
   spellLists: SpellLists = DEFAULT_SPELL_LISTS,
+  disabled: string[] = [],
 ): Promise<PageResult> {
+  const on = (group: string) => !disabled.includes(group)
   const started = Date.now()
   const findings: Finding[] = []
   const add = (f: Omit<Finding, "page">) => findings.push({ ...f, page: url })
@@ -91,7 +88,9 @@ export async function scanPage(
     if (msg.type() === "error") consoleErrors.push(msg.text().slice(0, 300))
   })
   page.on("pageerror", (err) => pageErrors.push(String(err.message || err).slice(0, 300)))
+  const requested: string[] = []
   page.on("request", (req) => {
+    if (requested.length < 500) requested.push(req.url())
     if (isHttps && req.url().startsWith("http:")) mixed.add(req.url())
   })
   page.on("response", (res) => {
@@ -110,23 +109,44 @@ export async function scanPage(
 
   let status: number | null = null
   let finalUrl = url
+  let headers: Record<string, string> = {}
   try {
     const res = await page.goto(url, { waitUntil: "load", timeout: 25_000 })
     status = res?.status() ?? null
+    headers = res?.headers() ?? {}
     finalUrl = page.url()
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {})
   } catch (err) {
     await context.close().catch(() => {})
     const message = err instanceof Error ? err.message.split("\n")[0] : String(err)
+    const plain = explainNavigationError(message)
     return emptyResult(url, status, `Page failed to load: ${message}`, started, [
       {
         rule: "page-load-failed",
         title: "Page failed to load",
         category: "errors",
         severity: "critical",
-        message,
+        message: plain ? `${plain} (${message})` : message,
         page: url,
         fix: "Check that the URL is correct and the server is up.",
+      },
+    ])
+  }
+
+  // A bot challenge page would fill the report with false issues, so stop and say so.
+  const html = await page.content().catch(() => "")
+  const blocked = detectBlockedSite(html)
+  if (blocked) {
+    await context.close().catch(() => {})
+    return emptyResult(url, status, `${blocked.label}: ${blocked.detail}`, started, [
+      {
+        rule: "site-blocked",
+        title: "The site blocked the scanner",
+        category: "errors",
+        severity: "critical",
+        message: `${blocked.label}. ${blocked.detail}`,
+        page: url,
+        fix: "Allow the scanner in the site's firewall or bot protection settings, or scan a staging copy.",
       },
     ])
   }
@@ -267,41 +287,38 @@ export async function scanPage(
     })
   }
 
-  seoChecks(collected, add)
-
-  // Accessibility (axe-core)
-  try {
-    await page.addScriptTag({ content: await getAxeSource() })
-    const violations = (await page.evaluate(`axe.run(document, {
-      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
-      resultTypes: ["violations"],
-    }).then(r => r.violations)`)) as AxeViolation[]
-    for (const v of violations) {
-      const severity =
-        v.impact === "critical" ? "critical" : v.impact === "serious" ? "warning" : "info"
-      for (const node of v.nodes.slice(0, 15)) {
-        add({
-          rule: `a11y-${v.id}`,
-          title: v.help,
-          category: "accessibility",
-          severity,
-          message: (node.failureSummary || v.description)
-            .replace(/Fix (any|all) of the following:\s*/g, "")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 400),
-          selector: node.target.join(" "),
-          snippet: node.html.slice(0, 240),
-          fix: `See ${v.helpUrl}`,
-        })
-      }
-    }
-  } catch (err) {
-    console.error("axe failed", err)
+  // Shared checks: deep SEO, social sharing tags, tracking, platform
+  const pageMeta: PageMeta = {
+    url: finalUrl,
+    title: collected.title,
+    lang: collected.lang,
+    meta: collected.allMeta,
+    canonical: collected.meta.canonical,
+    h1: collected.h1,
+    jsonLdTypes: collected.jsonLdTypes,
   }
+  for (const f of seoPageChecks(pageMeta)) add(f)
+  const ogImage = collected.allMeta["og:image"]
+  const ogImageSize = ogImage ? await measureImage(page, ogImage, finalUrl) : null
+  const og = ogRows(collected.allMeta, finalUrl, ogImageSize)
+  for (const f of ogFindings(og)) add(f)
+  const trackers = detectTrackers(`${html}\n${requested.join("\n")}`)
+  const platform = detectPlatform(`${html}\n${requested.join("\n")}`, headers)
+
+  // Accessibility (axe-core) and the alt text review
+  if (on("accessibility")) {
+    try {
+      await page.addScriptTag({ content: await getAxeSource() })
+      const violations = (await page.evaluate(AXE_RUN)) as AxeViolation[]
+      for (const f of axeFindings(violations)) add(f)
+    } catch (err) {
+      console.error("axe failed", err)
+    }
+  }
+  if (on("alt-text")) for (const f of altTextReview(collected.images)) add(f)
 
   // Typos
-  try {
+  if (on("spelling")) try {
     const typos = await findTypos(collected.text, ignoreWords, spellLists)
     for (const t of typos.slice(0, 60)) {
       if (t.kind === "case") {
@@ -360,47 +377,37 @@ export async function scanPage(
     styles: collected.styles,
     screenshot,
     durationMs: Date.now() - started,
+    seo: { og, trackers, platform, jsonLdTypes: collected.jsonLdTypes },
   }
 }
 
-function seoChecks(c: Collected, add: (f: Omit<Finding, "page">) => void) {
-  const seo = (
-    rule: string,
-    title: string,
-    message: string,
-    severity: Finding["severity"],
-    fix: string,
-    selector?: string,
-  ) => add({ rule, title, category: "seo", severity, message, fix, selector })
-
-  if (!c.title.trim()) {
-    seo("seo-title-missing", "Page title is missing", "The page has no <title>.", "critical", "Add a unique, descriptive <title>.")
-  } else if (c.title.length > 60) {
-    seo("seo-title-long", "Page title is too long", `Title is ${c.title.length} characters; search results cut it off around 60.`, "info", "Shorten the title to 60 characters or less.")
+/** Loads an image in the page to read its real size (for the og:image check). */
+async function measureImage(page: import("playwright-core").Page, src: string, base: string): Promise<OgImageSize | null> {
+  let abs: string
+  try {
+    abs = new URL(src, base).href
+  } catch {
+    return null
   }
-  if (c.meta.description === null || !c.meta.description?.trim()) {
-    seo("seo-description-missing", "Meta description is missing", "No <meta name=\"description\"> found.", "warning", "Add a 120 to 160 character summary of the page.")
-  } else if (c.meta.description.length > 170) {
-    seo("seo-description-long", "Meta description is too long", `Description is ${c.meta.description.length} characters.`, "info", "Keep it under about 160 characters.")
-  }
-  if (c.h1.length === 0) {
-    seo("seo-h1-missing", "Page has no H1 heading", "No <h1> found on the page.", "warning", "Add one <h1> that describes the page.")
-  } else if (c.h1.length > 1) {
-    seo("seo-h1-multiple", "Page has more than one H1", `Found ${c.h1.length} <h1> headings: ${c.h1.map((h) => `"${h.text}"`).join(", ")}.`, "info", "Use one <h1> and turn the rest into <h2>.", c.h1[1]?.selector)
-  }
-  if (c.meta.viewport === null) {
-    seo("seo-viewport-missing", "Mobile viewport tag is missing", "No <meta name=\"viewport\"> found, so phones will show the desktop layout zoomed out.", "warning", 'Add <meta name="viewport" content="width=device-width, initial-scale=1">.')
-  }
-  if (c.meta.canonical === null) {
-    seo("seo-canonical-missing", "Canonical URL is missing", "No <link rel=\"canonical\"> found.", "info", "Add a canonical link to avoid duplicate content in search.")
-  }
-  if (c.meta.ogTitle === null || c.meta.ogImage === null) {
-    const missing = [c.meta.ogTitle === null && "og:title", c.meta.ogImage === null && "og:image"].filter(Boolean).join(" and ")
-    seo("seo-og-missing", "Social sharing tags are missing", `Missing ${missing}, so shared links show no preview.`, "info", "Add Open Graph tags for title, description and image.")
-  }
-  if (c.meta.robots && /noindex/i.test(c.meta.robots)) {
-    seo("seo-noindex", "Page is hidden from search engines", `robots meta is "${c.meta.robots}".`, "warning", "Remove noindex if this page should appear in search.")
-  }
+  return page
+    .evaluate(
+      (u) =>
+        new Promise<{ width: number; height: number } | null>((resolve) => {
+          const img = new Image()
+          const t = setTimeout(() => resolve(null), 6000)
+          img.onload = () => {
+            clearTimeout(t)
+            resolve({ width: img.naturalWidth, height: img.naturalHeight })
+          }
+          img.onerror = () => {
+            clearTimeout(t)
+            resolve(null)
+          }
+          img.src = u
+        }),
+      abs,
+    )
+    .catch(() => null)
 }
 
 function dedupe(list: string[]) {

@@ -1,3 +1,4 @@
+import { countLevels } from "@/lib/levels"
 import type { Report } from "@/lib/types"
 
 export const HISTORY_KEY = "seekr:history"
@@ -8,7 +9,8 @@ export interface HistoryEntry {
   id: string
   url: string
   finishedAt: string
-  score: number
+  /** Missing on entries saved before warnings were counted. */
+  warnings?: number
   pages: number
   issues: number
 }
@@ -41,9 +43,9 @@ export function saveToHistory(report: Report) {
       id: report.id,
       url: report.options.url,
       finishedAt: report.finishedAt,
-      score: report.score,
       pages: report.pages.length,
-      issues: report.issues.length,
+      issues: (report.counts ?? countLevels(report.issues)).issues,
+      warnings: (report.counts ?? countLevels(report.issues)).warnings,
     }
     const list = [entry, ...loadHistory().filter((h) => h.id !== entry.id)]
     for (const old of list.slice(MAX)) localStorage.removeItem(`${KEY}:${old.id}`)

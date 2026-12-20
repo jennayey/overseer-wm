@@ -1,0 +1,23 @@
+{
+  "name": "@overseer/checks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/types.ts",
+    "./seo": "./src/seo.ts",
+    "./og": "./src/og.ts",
+    "./tracking": "./src/tracking.ts",
+    "./psi": "./src/psi.ts",
+    "./a11y": "./src/a11y.ts",
+    "./vision": "./src/vision.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}

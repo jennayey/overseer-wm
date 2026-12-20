@@ -9,6 +9,7 @@ import { cn } from "@overseer/ui/utils"
 const NAV = [
   { href: "/", label: "Scan" },
   { href: "/scans", label: "History" },
+  { href: "/checklist", label: "Checklist" },
 ]
 
 /** The shared Overseer bar, with Seekr's own pages on the right of the app switcher. */

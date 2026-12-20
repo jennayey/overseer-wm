@@ -1,16 +1,15 @@
 "use client"
 
 import Link from "next/link"
-import { SeverityBadge } from "@/components/report-view"
+import { LevelBadge } from "@/components/report-view"
 import { Badge } from "@overseer/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import type { Comparison } from "@/lib/compare"
 import type { ScanSummary } from "@/lib/saved-scans"
-import type { ReportIssue, Severity } from "@/lib/types"
+import type { ReportIssue } from "@/lib/types"
 import { cn } from "@overseer/ui/utils"
 
-const SEVERITIES: Severity[] = ["critical", "warning", "info"]
 
 export function CompareView({
   comparison: c,
@@ -21,7 +20,7 @@ export function CompareView({
   options: ScanSummary[]
   onPick: (beforeId: string, afterId: string) => void
 }) {
-  const change = c.scoreChange
+  const change = c.levels.issue.after - c.levels.issue.before
   return (
     <div className="grid gap-6">
       <div>
@@ -47,10 +46,10 @@ export function CompareView({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="gap-1 bg-primary py-4 text-primary-foreground">
           <CardHeader className="px-4">
-            <CardTitle className="text-xs font-normal opacity-70">Score</CardTitle>
+            <CardTitle className="text-xs font-normal opacity-70">Issues</CardTitle>
           </CardHeader>
           <CardContent className="px-4 text-2xl font-semibold tabular-nums">
-            {c.before.score} → {c.after.score}
+            {c.levels.issue.before} → {c.levels.issue.after}
             <span className="ml-2 text-sm font-normal opacity-70">
               {change > 0 ? `+${change}` : change}
             </span>
@@ -62,11 +61,9 @@ export function CompareView({
       </div>
 
       <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-        {SEVERITIES.map((s) => (
-          <span key={s}>
-            <span className="capitalize">{s}</span>: {c.severity[s].before} → {c.severity[s].after}
-          </span>
-        ))}
+        <span>
+          Warnings: {c.levels.warning.before} → {c.levels.warning.after}
+        </span>
       </div>
 
       <Tabs defaultValue={c.fixed.length ? "fixed" : "new"}>
@@ -125,7 +122,7 @@ function ScanPicker({
       >
         {options.map((o) => (
           <option key={o.id} value={o.id}>
-            {new Date(o.finishedAt).toLocaleString()} · score {o.score} · {o.issues} issues
+            {new Date(o.finishedAt).toLocaleString()} · {o.issues} issues{o.warnings != null ? ` · ${o.warnings} warnings` : ""}
           </option>
         ))}
         {!options.some((o) => o.id === value) && <option value={value}>Selected scan</option>}
@@ -154,7 +151,7 @@ function IssueList({ issues, empty }: { issues: ReportIssue[]; empty: string }) 
       {issues.slice(0, 300).map((i) => (
         <li key={i.id} className={cn("grid gap-1 rounded-md border p-3 text-sm")}>
           <div className="flex flex-wrap items-center gap-2">
-            <SeverityBadge severity={i.severity} />
+            <LevelBadge issue={i} />
             <span className="font-medium">{i.title}</span>
           </div>
           <p className="text-muted-foreground">{i.message}</p>

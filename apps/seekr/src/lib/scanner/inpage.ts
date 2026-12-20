@@ -59,6 +59,9 @@ export const COLLECT_SCRIPT = String.raw`
     deadLinks: [],
     clickCandidates: [],
     brokenImages: [],
+    allMeta: {},
+    jsonLdTypes: [],
+    images: [],
     fragmentLinks: [],
     anchorIds: [],
     text: "",
@@ -143,6 +146,29 @@ export const COLLECT_SCRIPT = String.raw`
     out.clickCandidates.push({ selector: cssPath(b), text: label(b), kind: "button", snippet: snippet(b) });
   });
   out.clickCandidates = out.clickCandidates.slice(0, 25);
+
+  // Every <meta> by name or property (lower case, first wins), for the shared SEO and OG checks
+  document.querySelectorAll("meta[name], meta[property]").forEach((m) => {
+    const key = (m.getAttribute("property") || m.getAttribute("name") || "").toLowerCase().trim();
+    if (key && !(key in out.allMeta)) out.allMeta[key] = m.getAttribute("content") || "";
+  });
+  // schema.org types from JSON-LD
+  const types = new Set();
+  const addTypes = (node) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(addTypes);
+    const t = node["@type"];
+    (Array.isArray(t) ? t : [t]).forEach((x) => { if (typeof x === "string") types.add(x); });
+    if (node["@graph"]) addTypes(node["@graph"]);
+  };
+  document.querySelectorAll('script[type="application/ld+json"]').forEach((sc) => {
+    try { addTypes(JSON.parse(sc.textContent || "")); } catch (e) {}
+  });
+  out.jsonLdTypes = Array.from(types).slice(0, 50);
+  // Images with their alt text, for the alt text review
+  document.querySelectorAll("img").forEach((img) => {
+    if (out.images.length < 300) out.images.push({ src: img.currentSrc || img.src || "", alt: img.getAttribute("alt"), selector: cssPath(img) });
+  });
 
   // Images that failed to load
   document.querySelectorAll("img").forEach((img) => {

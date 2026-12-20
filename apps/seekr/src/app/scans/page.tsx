@@ -3,13 +3,17 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { GitCompare } from "lucide-react"
+import { Download, GitCompare, Trash2 } from "lucide-react"
 import { SiteHeader } from "@/components/site-header"
 import { Button } from "@overseer/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card"
 import { Checkbox } from "@overseer/ui/checkbox"
+import { Input } from "@overseer/ui/input"
+import { BulkBar } from "@overseer/reports/bulk-bar"
+import { downloadCsv, exportBaseName } from "@overseer/reports/export"
+import { matchesSearch, useSelection } from "@overseer/reports/selection"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
-import { fetchScans, modeLabel, type ScanSummary } from "@/lib/saved-scans"
+import { deleteScansOnServer, fetchScans, modeLabel, type ScanSummary } from "@/lib/saved-scans"
 import { cn } from "@overseer/ui/utils"
 
 type Load = { status: "loading" } | { status: "none" } | { status: "error"; error: string } | { status: "ok"; scans: ScanSummary[] }
@@ -18,7 +22,10 @@ export default function HistoryPage() {
   const router = useRouter()
   const [load, setLoad] = useState<Load>({ status: "loading" })
   const [site, setSite] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string[]>([])
+  const [query, setQuery] = useState("")
+  const [mode, setMode] = useState("all")
+  const [onlyOpen, setOnlyOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     fetchScans({ limit: 200 })
@@ -32,10 +39,43 @@ export default function HistoryPage() {
     for (const s of scans) counts.set(s.site, (counts.get(s.site) ?? 0) + 1)
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
   }, [scans])
-  const visible = site ? scans.filter((s) => s.site === site) : scans
+  const visible = useMemo(
+    () =>
+      scans.filter(
+        (s) =>
+          (!site || s.site === site) &&
+          (mode === "all" || s.mode === mode) &&
+          (!onlyOpen || s.issues > 0) &&
+          matchesSearch(s, query, (r) => [r.url, r.site]),
+      ),
+    [scans, site, mode, onlyOpen, query],
+  )
+  const visibleIds = useMemo(() => visible.map((s) => s.id), [visible])
+  const sel = useSelection(visibleIds)
+  const selected = sel.selected
 
-  const toggle = (id: string) =>
-    setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-2)))
+  const exportSelected = () => {
+    const rows: unknown[][] = [["Scan", "Site", "Type", "Finished", "Issues", "Warnings", "Pages"]]
+    for (const s of visible.filter((s) => sel.isSelected(s.id))) {
+      rows.push([s.url, s.site, modeLabel(s.mode), s.finishedAt, s.issues, s.warnings ?? "", s.pages])
+    }
+    downloadCsv(exportBaseName("seekr-history", "scans", new Date().toISOString()), rows)
+  }
+
+  const deleteSelected = async () => {
+    if (!window.confirm(`Delete ${selected.length} ${selected.length === 1 ? "scan" : "scans"} from team history? This can't be undone.`)) return
+    setBusy(true)
+    try {
+      await deleteScansOnServer(selected)
+      const gone = new Set(selected)
+      setLoad((cur) => (cur.status === "ok" ? { status: "ok", scans: cur.scans.filter((s) => !gone.has(s.id)) } : cur))
+      sel.clear()
+    } catch (err) {
+      window.alert(`Couldn't delete: ${(err as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="flex flex-1 flex-col">
@@ -45,16 +85,9 @@ export default function HistoryPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">History</h1>
             <p className="text-sm text-muted-foreground">
-              Every scan your team runs. Tick two scans of the same site to compare them.
+              Every scan your team runs. Tick scans to export or delete them, or tick two of the same site to compare.
             </p>
           </div>
-          <Button
-            disabled={selected.length !== 2}
-            onClick={() => router.push(`/compare?a=${encodeURIComponent(selected[0])}&b=${encodeURIComponent(selected[1])}`)}
-          >
-            <GitCompare />
-            Compare selected
-          </Button>
         </div>
 
         {load.status === "loading" && <p className="text-sm text-muted-foreground">Loading scans…</p>}
@@ -99,25 +132,78 @@ export default function HistoryPage() {
                 ))}
               </div>
             )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by URL"
+                aria-label="Search scans"
+                className="h-8 w-64"
+              />
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+                aria-label="Scan type"
+                className="h-8 rounded-md border border-input bg-transparent px-2 text-sm"
+              >
+                <option value="all">All scan types</option>
+                <option value="single">Single page</option>
+                <option value="crawl">Site crawl</option>
+                <option value="verify">Verify fixes</option>
+              </select>
+              <SiteChip active={onlyOpen} onClick={() => setOnlyOpen((v) => !v)}>
+                Has issues
+              </SiteChip>
+              <span className="text-sm text-muted-foreground">
+                {visible.length} of {scans.length} scans
+              </span>
+            </div>
+            <BulkBar count={selected.length} onClear={sel.clear}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7"
+                disabled={selected.length !== 2}
+                title={selected.length !== 2 ? "Pick exactly two scans to compare" : undefined}
+                onClick={() => router.push(`/compare?a=${encodeURIComponent(selected[0])}&b=${encodeURIComponent(selected[1])}`)}
+              >
+                <GitCompare />
+                Compare
+              </Button>
+              <Button size="sm" variant="outline" className="h-7" onClick={exportSelected}>
+                <Download />
+                Export CSV
+              </Button>
+              <Button size="sm" className="h-7" disabled={busy} onClick={deleteSelected}>
+                <Trash2 />
+                Delete
+              </Button>
+            </BulkBar>
             <div className="rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-10" />
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={sel.allSelected}
+                        onCheckedChange={sel.toggleAll}
+                        aria-label="Select all shown scans"
+                      />
+                    </TableHead>
                     <TableHead>Scan</TableHead>
-                    <TableHead className="w-24 text-right">Score</TableHead>
                     <TableHead className="w-24 text-right">Issues</TableHead>
+                    <TableHead className="w-24 text-right">Warnings</TableHead>
                     <TableHead className="w-24 text-right">Pages</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {visible.map((s) => (
-                    <TableRow key={s.id} data-state={selected.includes(s.id) ? "selected" : undefined}>
+                    <TableRow key={s.id} data-state={sel.isSelected(s.id) ? "selected" : undefined}>
                       <TableCell>
                         <Checkbox
-                          checked={selected.includes(s.id)}
-                          onCheckedChange={() => toggle(s.id)}
-                          aria-label={`Select scan of ${s.url} for comparison`}
+                          checked={sel.isSelected(s.id)}
+                          onCheckedChange={() => sel.toggle(s.id)}
+                          aria-label={`Select scan of ${s.url}`}
                         />
                       </TableCell>
                       <TableCell className="max-w-0">
@@ -128,8 +214,8 @@ export default function HistoryPage() {
                           </span>
                         </Link>
                       </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">{s.score}</TableCell>
-                      <TableCell className="text-right tabular-nums">{s.issues}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{s.issues}</TableCell>
+                      <TableCell className="text-right tabular-nums">{s.warnings ?? "n/a"}</TableCell>
                       <TableCell className="text-right tabular-nums">{s.pages}</TableCell>
                     </TableRow>
                   ))}
