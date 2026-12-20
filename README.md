@@ -20,6 +20,7 @@ Shared code lives in `packages/`:
 - `checks`: checks with one output shape for Seekr and Supertool: SEO and AI crawler checks, Open Graph and X card values against the standards, tracking (GA4, Tag Manager, Search Console) and platform detection, PageSpeed, axe accessibility, alt text review, and the Gemini visual check.
 - `crawl`: sitemap and robots.txt reading, same site link rules, and the bulk scan queue.
 - `reports`: CSV and JSON export, PDF export, the scan progress bar, and row selection with a bulk action bar.
+- `trello`, `drive`: Trello client and the Google Drive Apps Script client (with `apps-script/Code.gs`).
 
 ## Run locally
 
