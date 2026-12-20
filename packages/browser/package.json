@@ -1,0 +1,22 @@
+{
+  "name": "@overseer/browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/launcher.ts",
+    "./url-guard": "./src/url-guard.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/url-guard.test.ts"
+  },
+  "dependencies": {
+    "@sparticuz/chromium": "^158.0.1",
+    "playwright-core": "^1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}
