@@ -1,0 +1,19 @@
+{
+  "name": "@overseer/crawl",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./links": "./src/links.ts",
+    "./sitemap": "./src/sitemap.ts",
+    "./queue": "./src/queue.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}

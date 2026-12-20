@@ -1,0 +1,31 @@
+{
+  "name": "@overseer/reports",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./export": "./src/export.ts",
+    "./scan-progress": "./src/scan-progress.tsx",
+    "./selection": "./src/selection.ts",
+    "./bulk-bar": "./src/bulk-bar.tsx",
+    "./pdf": "./src/pdf.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@overseer/ui": "workspace:*",
+    "lucide-react": "^1.91.0",
+    "@overseer/browser": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "react": "19.3.1",
+    "typescript": "^5"
+  }
+}
