@@ -10,6 +10,9 @@ const { origins, warnings } = zoneOrigins(process.env)
 for (const w of warnings) console.warn(`[overseer] ${w}`)
 
 const nextConfig: NextConfig = {
+  // What this build forwards to, shown by /api/health. Rewrites are fixed when the app is built,
+  // so a changed env var needs a redeploy before it takes effect.
+  env: { OVERSEER_ZONES_BUILT: JSON.stringify({ origins, warnings }) },
   transpilePackages: ["@overseer/ui", "@overseer/auth", "@overseer/db", "@overseer/settings"],
   serverExternalPackages: ["postgres"],
   async rewrites() {
