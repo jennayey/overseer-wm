@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import type { SettingSummary } from "@overseer/settings"
+import { announceApiKeysChanged } from "@overseer/ui/api-status"
 import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
@@ -40,6 +41,7 @@ function KeyField({ initial }: { initial: SettingSummary }) {
       value: next,
     })
     setSetting(saved)
+    announceApiKeysChanged()
     toast.success(done, { description: setting.label })
   }
 

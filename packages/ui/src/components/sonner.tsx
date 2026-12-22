@@ -9,6 +9,9 @@ function Toaster(props: ToasterProps) {
     <Sonner
       theme="light"
       position="top-right"
+      // Below the suite bar, so a toast never covers the API key indicator or Log out.
+      offset={{ top: 72 }}
+      mobileOffset={{ top: 72 }}
       icons={{ success: <CircleCheckIcon className="size-5" />, error: <CircleAlertIcon className="size-5" /> }}
       style={
         {
