@@ -56,11 +56,17 @@ export function TeamTab({ initial }: { initial: Teammate[] }) {
   }
 
   return (
-    <div className="flex flex-col-reverse gap-x-12 gap-y-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="grid gap-4">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold tracking-tight">Team</h2>
+        <Button onClick={() => openEditor(null)}>
+          <PlusIcon /> Add
+        </Button>
+      </div>
       {team.length ? (
-        <ul className="grid w-full max-w-2xl gap-6">
+        <ul className="divide-y border-y">
           {team.map((t) => (
-            <li key={t.id} className="flex items-center gap-3">
+            <li key={t.id} className="flex items-center gap-3 py-3">
               <Avatar name={t.name} />
               <div className="min-w-0 flex-1 text-sm wrap-anywhere">
                 <p className="font-medium">{t.name}</p>
@@ -86,9 +92,6 @@ export function TeamTab({ initial }: { initial: Teammate[] }) {
       ) : (
         <p className="text-sm text-muted-foreground">No teammates yet.</p>
       )}
-      <Button className="self-end sm:self-auto" onClick={() => openEditor(null)}>
-        <PlusIcon /> Add
-      </Button>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent>
