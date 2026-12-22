@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./team": "./src/team.ts",
+    "./teammate": "./src/teammate.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/teammate.test.ts"
   },
   "dependencies": {
     "@overseer/db": "workspace:*",

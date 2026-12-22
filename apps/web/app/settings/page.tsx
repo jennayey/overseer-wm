@@ -1,34 +1,29 @@
 import Link from "next/link"
 import { dbConfigured } from "@overseer/db"
 import { summarizeSettings, type SettingSummary } from "@overseer/settings"
+import { listTeammates } from "@overseer/settings/team"
+import type { Teammate } from "@overseer/settings/teammate"
 import { SuiteHeader } from "@overseer/ui/suite-header"
-import { Button } from "@overseer/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card"
-import { Input } from "@overseer/ui/input"
-import { Label } from "@overseer/ui/label"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
+import { ApiTab } from "./api-tab"
+import { TeamTab } from "./team-tab"
 
 export const metadata = { title: "Settings · Overseer" }
+export const dynamic = "force-dynamic"
 
-const SOURCE: Record<SettingSummary["source"], string> = {
-  saved: "Saved here",
-  env: "From an environment variable",
-  none: "Not set",
-}
-
-export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
-  const params = await searchParams
-  let settings: SettingSummary[] = []
+export default async function SettingsPage() {
+  let data: { settings: SettingSummary[]; team: Teammate[] } | null = null
   let problem = ""
   if (!dbConfigured()) problem = "No database is connected yet. Add Supabase in Vercel under Storage."
   else {
     try {
-      settings = await summarizeSettings()
+      const [settings, team] = await Promise.all([summarizeSettings(), listTeammates()])
+      data = { settings, team: [...team] }
     } catch (err) {
       console.error(err)
       problem = "The database did not answer. Try again in a minute."
     }
   }
-  if (params.error === "db") problem = "That setting was not saved because the database did not answer."
 
   return (
     <>
@@ -37,50 +32,30 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           Settings
         </Link>
       </SuiteHeader>
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
         <h1 className="text-2xl font-semibold tracking-tight">Global settings</h1>
-        <p className="mt-1 text-muted-foreground">
-          Keys here are shared by Seekr and Supertool. They stay on the server; this page only shows the last 4
-          characters.
-        </p>
-        {problem ? (
+        {data ? (
+          <Tabs defaultValue="api" className="mt-6 gap-8">
+            <TabsList variant="line" className="w-full justify-start gap-6 border-b p-0">
+              <TabsTrigger value="api" className="flex-none px-0.5 after:bottom-[-1px]!">
+                API
+              </TabsTrigger>
+              <TabsTrigger value="team" className="flex-none px-0.5 after:bottom-[-1px]!">
+                Team
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="api">
+              <ApiTab initial={data.settings} />
+            </TabsContent>
+            <TabsContent value="team">
+              <TeamTab initial={data.team} />
+            </TabsContent>
+          </Tabs>
+        ) : (
           <p role="alert" className="mt-6 rounded-md border px-4 py-3 text-sm font-medium">
             {problem}
           </p>
-        ) : null}
-        <div className="mt-8 grid gap-4">
-          {settings.map((s) => (
-            <Card key={s.key}>
-              <CardHeader>
-                <CardTitle>{s.label}</CardTitle>
-                <CardDescription>
-                  {SOURCE[s.source]}
-                  {s.hint ? ` · ends in ${s.hint}` : ""}
-                  {params.saved === s.key ? " · Saved" : ""}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form action="/api/settings" method="post" className="flex flex-wrap items-end gap-3">
-                  <input type="hidden" name="key" value={s.key} />
-                  <div className="grid min-w-64 flex-1 gap-2">
-                    <Label htmlFor={s.key}>New value</Label>
-                    <Input id={s.key} name="value" type="password" autoComplete="off" required />
-                  </div>
-                  <Button type="submit">Save</Button>
-                </form>
-                {s.source === "saved" ? (
-                  <form action="/api/settings" method="post" className="mt-3">
-                    <input type="hidden" name="key" value={s.key} />
-                    <input type="hidden" name="clear" value="1" />
-                    <Button type="submit" variant="outline" size="sm">
-                      Remove saved key
-                    </Button>
-                  </form>
-                ) : null}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        )}
       </main>
     </>
   )
