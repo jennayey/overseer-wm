@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { cn } from "../lib/utils"
+import { ApiStatus } from "./api-status"
 
 export type SuiteApp = "home" | "seekr" | "dashboard" | "supertool"
 
@@ -37,11 +38,14 @@ export function SuiteHeader({ current, children }: { current: SuiteApp; children
           ))}
         </nav>
         {children ? <div className="flex items-center gap-4 border-l pl-6 text-sm">{children}</div> : null}
-        <form action="/api/logout" method="post" className="ml-auto">
-          <button type="submit" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-            Log out
-          </button>
-        </form>
+        <div className="ml-auto flex items-center gap-6">
+          <ApiStatus />
+          <form action="/api/logout" method="post">
+            <button type="submit" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+              Log out
+            </button>
+          </form>
+        </div>
       </div>
     </header>
   )

@@ -1,5 +1,5 @@
 import "server-only"
-import { db } from "@overseer/db"
+import { db, dbConfigured } from "@overseer/db"
 
 /**
  * Global settings shared by every Overseer app, stored in shared.settings.
@@ -66,4 +66,10 @@ export async function summarizeSettings(): Promise<SettingSummary[]> {
       hint: value ? value.slice(-4) : null,
     }
   })
+}
+
+/** Which keys are set, for the indicator in the top bar. Works without a database, like the apps do. */
+export async function settingsStatus(): Promise<{ key: SettingKey; set: boolean }[]> {
+  if (dbConfigured()) return (await summarizeSettings()).map((s) => ({ key: s.key, set: s.source !== "none" }))
+  return (Object.keys(SETTINGS) as SettingKey[]).map((key) => ({ key, set: !!process.env[SETTINGS[key].env] }))
 }
