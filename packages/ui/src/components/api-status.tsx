@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { cn } from "../lib/utils"
+import { Badge } from "./badge"
+import { Tooltip } from "./tooltip"
 
 type KeyStatus = { key: string; set: boolean }
 
@@ -14,7 +16,7 @@ export function announceApiKeysChanged() {
 }
 
 /**
- * Shows whether each global API key is set: a filled, pulsing dot when it is, a hollow one when not.
+ * One badge per global API key: green when a key is set, gray when not. It does not test the key.
  * It asks the home app, which answers for every app on the shared domain, and checks again when a
  * key changes or the tab regains focus. If there is no answer it shows nothing instead of guessing.
  */
@@ -46,22 +48,36 @@ export function ApiStatus() {
 
   if (!keys.length) return null
   return (
-    <a
-      href="/settings"
-      aria-label={`API keys: ${keys.map((k) => `${NAMES[k.key] ?? k.key} ${k.set ? "set" : "not set"}`).join(", ")}`}
-      className="hidden items-center gap-4 text-sm text-muted-foreground transition-colors hover:text-foreground min-[1120px]:flex"
-    >
-      {keys.map((k) => (
-        <span key={k.key} title={k.set ? "API key is set" : "API key is not set"} className="flex items-center gap-2">
-          <span className="relative flex size-2">
-            {k.set ? (
-              <span className="absolute inset-0 animate-ping rounded-full bg-foreground/40 motion-reduce:hidden" />
-            ) : null}
-            <span className={cn("relative size-2 rounded-full border border-current", k.set && "border-foreground bg-foreground")} />
-          </span>
-          {NAMES[k.key] ?? k.key}
-        </span>
-      ))}
-    </a>
+    <div className="hidden items-center gap-2 min-[1120px]:flex">
+      {keys.map((k) => {
+        const name = NAMES[k.key] ?? k.key
+        const text = `${name} API key ${k.set ? "connected" : "not connected"}`
+        return (
+          <Tooltip key={k.key} text={text}>
+            <Badge
+              asChild
+              variant="outline"
+              className={cn(
+                "gap-1.5",
+                k.set
+                  ? "border-green-200 bg-green-50 text-green-800 [a&]:hover:bg-green-100 [a&]:hover:text-green-800"
+                  : "bg-muted text-muted-foreground",
+              )}
+            >
+              {/* A plain link: other apps live in their own zone. /settings opens on the API tab. */}
+              <a href="/settings" aria-label={text}>
+                <span className="relative flex size-2">
+                  {k.set ? (
+                    <span className="absolute inset-0 animate-ping rounded-full bg-green-500/60 motion-reduce:hidden" />
+                  ) : null}
+                  <span className={cn("relative size-2 rounded-full", k.set ? "bg-green-600" : "bg-zinc-400")} />
+                </span>
+                {name}
+              </a>
+            </Badge>
+          </Tooltip>
+        )
+      })}
+    </div>
   )
 }
