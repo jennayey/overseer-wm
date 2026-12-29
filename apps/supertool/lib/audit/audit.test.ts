@@ -7,7 +7,7 @@ import { pickPages, teamPages } from "./pages.ts"
 import { computeScores, SCORE_CATEGORIES, tierOf } from "./scoring.ts"
 import type { PageScan, PageSeo } from "./types.ts"
 
-const seo = (o: Partial<PageSeo> = {}): PageSeo => ({ title: "Bright Smile Dental in Austin, TX", description: "Family dentistry in Austin, TX with same day visits and online booking.", canonical: "", robots: "", ogTitle: "", ogImage: "", h1Count: 1, lang: "en", jsonLdTypes: ["Dentist"], ...o })
+const seo = (o: Partial<PageSeo> = {}): PageSeo => ({ title: "Oak Hill Dental in Austin, TX", description: "Family dentistry in Austin, TX with same day visits and online booking.", canonical: "", robots: "", ogTitle: "", ogImage: "", h1Count: 1, lang: "en", jsonLdTypes: ["Dentist"], ...o })
 const now = new Date("2026-12-29")
 const run = (html: string, s = seo(), requested: string[] = []) => codeChecks({ url: "https://a.com", html, requested, seo: s, now })
 

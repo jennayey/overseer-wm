@@ -9,7 +9,7 @@ import { cleanTheme, themeStyle } from "./theme.ts"
 import type { ProposalSite, ProposalType } from "./types.ts"
 
 const site: ProposalSite = {
-  url: "https://www.bright-smile.com",
+  url: "https://www.oak-hill.com",
   audit_data: { platform: ["WordPress"], schemaAgg: { Dentist: 2 }, tracking: { ads: { "AW-1": 1 }, metaPixel: {} } },
   checklist_data: { codeChecks: { onlineBooking: { label: "Online booking", pass: false, detail: "None" }, socialLinks: { pass: true, platforms: ["facebook", "instagram", "youtube"] } } },
   pagespeed_data: { mobile: { scores: { performance: 41, seo: 90 }, metrics: { largestContentfulPaint: "7.7 s", totalBlockingTime: "1,200 ms" } }, desktop: null },
@@ -83,7 +83,7 @@ test("AI answers become fields", () => {
 })
 
 test("names and themes", () => {
-  assert.equal(guessClientName("https://www.bright-smile.com"), "Bright Smile")
+  assert.equal(guessClientName("https://www.oak-hill.com"), "Oak Hill")
   assert.deepEqual(cleanTheme({ accent: "#05F", tint: "#fffff0", x: "#111111", dark: "url(x)" }), { accent: "#0055ff" })
   assert.equal(themeStyle({ theme: { accent: "#05f" } }), "--rpt-accent:#0055ff;")
 })

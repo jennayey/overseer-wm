@@ -82,7 +82,7 @@ export const WEBSITE_INDUSTRIES = [
   "Pet Services", "Photography", "Consulting", "Retail / E-commerce", "Nonprofit", "Other",
 ]
 
-/** "https://www.bright-smile.com" becomes "Bright Smile". People confirm it before AI writes anything. */
+/** "https://www.oak-hill.com" becomes "Oak Hill". People confirm it before AI writes anything. */
 export function guessClientName(url: string): string {
   let host = url
   try {
