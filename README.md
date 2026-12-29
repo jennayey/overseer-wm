@@ -48,6 +48,22 @@ Environment variables:
 Open the suite through the home app's address. The zones' own addresses always ask for a login, because the
 session cookie belongs to the home domain.
 
+## Design help with Impeccable
+
+[Impeccable](https://github.com/pbakaus/impeccable) is a design skill for Claude Code, kept in
+`.claude/skills/impeccable` (version 4.13.22, Apache 2.0). In a Claude Code session on this repo, type:
+
+- `/impeccable critique the settings page` for a design review with a score.
+- `/impeccable audit apps/supertool` for accessibility, speed and small screen problems.
+- `/impeccable polish the audits list` for a careful final pass that edits the code.
+
+It reads `PRODUCT.md` (what Overseer is) and `DESIGN.md` (how it looks). The owner's own designs always
+win over its suggestions; `CLAUDE.md` has that rule. The automatic check on every edit, usage reporting
+and update checks are switched off in `.claude/settings.json` and `.impeccable/config.json`.
+
+To update it, replace the folder with `.claude/skills/impeccable` from a newer `skill-v` release tag, and
+copy that release's `LICENSE` and `NOTICE.md` into it.
+
 ## Keep Supabase awake
 
 `.github/workflows/keep-awake.yml` calls the home app's `/api/health` twice a week so Supabase Free never pauses.
