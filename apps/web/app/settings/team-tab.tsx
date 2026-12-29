@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@overseer
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { toast } from "@overseer/ui/sonner"
-import { messageOf, send } from "./send"
+import { messageOf, send } from "@overseer/settings/send"
 
 function Avatar({ name }: { name: string }) {
   return (

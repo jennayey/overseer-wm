@@ -8,29 +8,11 @@ import { Checkbox } from "@overseer/ui/checkbox"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { Textarea } from "@overseer/ui/textarea"
 import { type ChecklistItem, CODE_CHECK_IDS, DEFAULT_CHECKLIST, hasNoCheck, type Industry } from "@/lib/audit/checklist"
 import { attempt, call } from "@/lib/client"
 
-export function ChecklistSettings({ items, industries }: { items: ChecklistItem[]; industries: Industry[] }) {
-  return (
-    <Tabs defaultValue="shared" className="gap-6">
-      <TabsList>
-        <TabsTrigger value="shared">All audits</TabsTrigger>
-        <TabsTrigger value="industries">Industries</TabsTrigger>
-      </TabsList>
-      <TabsContent value="shared">
-        <Shared items={items} />
-      </TabsContent>
-      <TabsContent value="industries">
-        <Industries industries={industries} />
-      </TabsContent>
-    </Tabs>
-  )
-}
-
-function Shared({ items }: { items: ChecklistItem[] }) {
+export function SharedChecklist({ items }: { items: ChecklistItem[] }) {
   const router = useRouter()
   const [draft, setDraft] = useState(items)
   const [busy, setBusy] = useState(false)
@@ -40,7 +22,7 @@ function Shared({ items }: { items: ChecklistItem[] }) {
     setBusy(false)
   }
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Items items={draft} onChange={setDraft} />
       <div className="flex gap-2">
         <Button onClick={save} disabled={busy}>
@@ -57,15 +39,15 @@ function Shared({ items }: { items: ChecklistItem[] }) {
 function Items({ items, onChange }: { items: ChecklistItem[]; onChange: (items: ChecklistItem[]) => void }) {
   const set = (i: number, patch: Partial<ChecklistItem>) => onChange(items.map((x, n) => (n === i ? { ...x, ...patch } : x)))
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ul className="divide-y rounded-xl border">
         {items.map((item, i) => {
           const builtIn = item.type === "code" && CODE_CHECK_IDS.includes(item.id)
           return (
-            <li key={item.id} className="grid grid-cols-[1.25rem_1fr_auto] items-start gap-3 px-4 py-3">
+            <li key={item.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-3 px-4 py-3">
               <Checkbox className="mt-2.5" aria-label={`Use ${item.label}`} checked={item.enabled} onCheckedChange={(v) => set(i, { enabled: v === true })} />
               <div className="grid gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Input aria-label="Name" value={item.label} onChange={(e) => set(i, { label: e.target.value })} className="max-w-72" />
                   <Badge variant="outline">{item.type === "code" ? "Code" : "Visual"}</Badge>
                   {hasNoCheck(item) && <Badge variant="secondary">No automatic check</Badge>}
@@ -90,7 +72,7 @@ function Items({ items, onChange }: { items: ChecklistItem[]; onChange: (items: 
   )
 }
 
-function Industries({ industries }: { industries: Industry[] }) {
+export function Industries({ industries }: { industries: Industry[] }) {
   const router = useRouter()
   const [draft, setDraft] = useState<Industry | null>(null)
   const [remove, setRemove] = useState<Industry | null>(null)
@@ -123,7 +105,7 @@ function Industries({ industries }: { industries: Industry[] }) {
       </form>
     )
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <Button onClick={() => setDraft({ id: "", name: "", context: "", items: [] })}>New industry</Button>
       </div>

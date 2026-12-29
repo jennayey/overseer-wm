@@ -58,7 +58,7 @@ function Compare() {
     return (
       <Card>
         <CardContent className="text-sm">
-          Pick two scans to compare on the <Link href="/scans" className="underline">History</Link> page.
+          Tick two scans to compare in <Link href="/" className="underline">My scans</Link>.
         </CardContent>
       </Card>
     )
@@ -68,7 +68,7 @@ function Compare() {
     return (
       <Card>
         <CardContent className="text-sm">
-          {result.error} <Link href="/scans" className="underline">Back to history</Link>
+          {result.error} <Link href="/" className="underline">Back to My scans</Link>
         </CardContent>
       </Card>
     )

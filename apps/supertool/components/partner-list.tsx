@@ -43,7 +43,7 @@ export function PartnerList({ partners }: { partners: Partner[] }) {
       {partners.length ? (
         <ul className="divide-y rounded-xl border">
           {partners.map((p) => (
-            <li key={p.id} className="flex items-center gap-4 px-4 py-3">
+            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {p.logoImageId ? <img src={imgUrl(p.logoImageId)} alt="" className="h-10 w-16 rounded border bg-zinc-800 object-contain p-1" /> : <span className="h-10 w-16 rounded border bg-muted" />}
               <span className="min-w-0 flex-1 font-medium wrap-anywhere">{p.name}</span>

@@ -13,7 +13,7 @@ colors:
 typography:
   headline:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "1.5rem"
+    fontSize: "1.25rem"
     fontWeight: 600
     letterSpacing: "-0.025em"
   title:
@@ -75,29 +75,34 @@ shadcn/ui zinc, light mode only.
 - **Background** is white, also inside cards and popovers.
 - **Foreground** is near black, for text.
 - **Primary** is zinc black, for the main button and tooltips.
-- **Muted** is a light gray, for hover, the current page in the top bar, and avatars.
+- **Muted** is a light gray, for hover, filter chips, secondary buttons, and avatars.
 - **Muted foreground** is mid gray, for descriptions and secondary text.
 - **Border** is light gray, for dividers, cards and inputs.
 - **Destructive** is the same near black as primary for now, so a delete button is black, not red.
 
-**The One Exception Rule.** Green appears in one place: the API key badge in the top bar, when a key is
-connected. A key that is not connected is gray. Any other color needs the owner's yes.
+**The Exceptions Rule.** Color appears in two places the owner designed. Green: the badge next to an API
+key in settings, when the key is connected (gray when not). Blue: the edit link at the end of a pick menu,
+such as Edit Partners. Any other color needs the owner's yes.
 
 ## Typography
 
 Geist for everything, Geist Mono for code. Both load through `next/font`.
 
-- **Headline** (24px, semibold, tight tracking): the page title, once per page.
+- **App name** (30px, semibold, tight tracking): on the left of the top bar.
+- **Headline** (20px on list and settings screens, 24px on reports, semibold, tight tracking): the page
+  title, once per page. The new scan screen uses 36px, centered.
 - **Title** (18px, semibold, tight tracking): a section heading.
 - **Body** (14px, regular): most text, tables and buttons (buttons use medium weight).
 - **Label** (12px, medium): badges and small notes.
 
 ## Layout
 
-- The `SuiteHeader` top bar is 56px high, with one bottom border.
-- Page content sits in one centered column, 1152px at most (`max-w-6xl`), with 16px side padding.
+- The `SuiteHeader` top bar is the same in every app and has no border: app name on the left; on the right
+  the main button (New Scan, New Project), settings, the app list, and the profile menu with Log out.
+- List and settings screens use the full window width, with 32px side padding (16px on phones).
+- Reports and forms sit in one centered column, 1152px at most (`max-w-6xl`). The new scan form is 820px.
 - Spacing uses Tailwind's 4px steps.
-- The section title and its main action share one row, with the full-width list below.
+- Each app opens on its list. Other lists of the same app are gray links next to the title (`PageTitle`).
 
 ## Elevation & Depth
 
@@ -112,6 +117,11 @@ Buttons and inputs use 8px corners, cards and dialogs use 14px. Badges and avata
 
 Use the component from `packages/ui` before writing a new one.
 
+- **List screens:** `ListToolbar` (search, a Filters popover, a black Reset Filters and one removable chip
+  per filter), a table in a 10px-cornered border with the last column right aligned, then `ListPagination`.
+- **New scan:** `ScanComposer`, with `ScanSettings` behind Custom scan. The notice and the asterisk show only
+  when the scan differs from the defaults.
+- **Settings:** each app has its own page with `SettingsTabs`. The last tab, Global, is the same in every app.
 - **Buttons:** black for the main action, outline for the rest. Icons come from `lucide-react`.
 - **Icon buttons:** outline, 36px square, always with an `aria-label`.
 - **Inputs:** a visible label above, a gray border, and a 3px focus ring.

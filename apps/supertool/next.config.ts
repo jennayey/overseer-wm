@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
     "/api/proposals/*/pdf": [...browser, ...fonts],
     "/api/fonts/*": fonts,
   },
+  // Old addresses people may have saved.
+  async redirects() {
+    return [
+      { source: "/checklist", destination: "/settings", permanent: false },
+      { source: "/partners", destination: "/settings?tab=partners", permanent: false },
+      { source: "/cases", destination: "/settings?tab=cases", permanent: false },
+    ]
+  },
   turbopack: {
     rules: {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },

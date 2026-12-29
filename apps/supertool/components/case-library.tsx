@@ -42,7 +42,7 @@ export function CaseLibrary({ cases }: { cases: CaseStudy[] }) {
     )
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap gap-2">
         {(Object.keys(CASE_TYPE_LABELS) as CaseType[]).map((t) => (
           <Button key={t} variant="outline" onClick={() => setDraft(blankCase(t))}>
@@ -96,13 +96,13 @@ function CaseEditor({ value, onChange, onSave, onCancel, busy }: { value: CaseSt
     onChange(next)
   }
   const field = (path: string, label: string, current: string, rows?: number) => (
-    <div className="grid gap-1.5" key={path}>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5" key={path}>
       <Label htmlFor={path}>{label}</Label>
       {rows ? <Textarea id={path} rows={rows} value={current} onChange={(e) => set(path, e.target.value)} /> : <Input id={path} value={current} onChange={(e) => set(path, e.target.value)} />}
     </div>
   )
   const list = (path: "metrics" | "stats", parts: [string, string][], blank: object) => (
-    <fieldset className="grid gap-3">
+    <fieldset className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <legend className="mb-2 text-sm font-medium">Numbers</legend>
       {(value[path] as unknown as Record<string, string>[]).map((row, i) => (
         <div key={i} className="grid grid-cols-2 gap-2 rounded-lg border p-3">
@@ -121,13 +121,13 @@ function CaseEditor({ value, onChange, onSave, onCancel, busy }: { value: CaseSt
   )
   return (
     <form
-      className="grid items-start gap-6 lg:grid-cols-[24rem_1fr]"
+      className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[24rem_minmax(0,1fr)]"
       onSubmit={(e) => {
         e.preventDefault()
         onSave()
       }}
     >
-      <div className="grid gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex gap-2">
           <Button type="submit" disabled={busy || !value.name.trim()}>
             {busy ? "Saving" : "Save"}

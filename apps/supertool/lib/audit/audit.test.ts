@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { codeChecks, socialCheck, socialProfiles } from "./business.ts"
 import { CODE_CHECK_IDS, cleanChecklist, DEFAULT_CHECKLIST, mergeChecklist } from "./checklist.ts"
+import { applyChecks, cleanCustom, customNote, hiddenByModules, realChanges } from "./custom.ts"
 import { buildAudit, buildChecklist, groupFindings, teamPhotoVerdict } from "./merge.ts"
 import { pickPages, teamPages } from "./pages.ts"
 import { computeScores, SCORE_CATEGORIES, tierOf } from "./scoring.ts"
@@ -72,4 +73,22 @@ test("score is out of 20", () => {
 test("team photos", () => {
   assert.equal(teamPhotoVerdict([{ url: "a", pass: false, detail: "" }], false)!.pass, null)
   assert.equal(teamPhotoVerdict([{ url: "a", pass: false, detail: "" }, { url: "b", pass: true, detail: "x" }], true)!.pass, true)
+})
+
+test("custom scan", () => {
+  const custom = cleanCustom({ off: ["seo", "pagespeed", "nope"], checks: { ssl: false, contactForm: true, bad: "x" } })
+  assert.deepEqual(custom, { off: ["pagespeed", "seo"], checks: { ssl: false, contactForm: true } })
+  assert.deepEqual(cleanCustom(undefined), { off: [], checks: {} })
+  assert.deepEqual(realChanges(DEFAULT_CHECKLIST, custom.checks), { ssl: false })
+  assert.equal(applyChecks(DEFAULT_CHECKLIST, custom.checks).find((i) => i.id === "ssl")!.enabled, false)
+  assert.equal(customNote(DEFAULT_CHECKLIST, custom), "Custom scan. Turned off: PageSpeed, SEO findings, SSL Certificate. The score can differ from a full scan.")
+  assert.equal(customNote(DEFAULT_CHECKLIST, { off: [], checks: { contactForm: true } }), null)
+  assert.equal(hiddenByModules("a11y-image-alt", ["accessibility"]), true)
+  assert.equal(hiddenByModules("a11y-image-alt", ["seo"]), false)
+
+  const f = { rule: "seo-title-long", title: "T", category: "seo" as const, severity: "warning" as const, message: "m" }
+  const build = (off: string[]) => buildAudit({ url: "https://a.com/", pages: [page({ findings: [f] })], site: null, notes: [], off }).findings!.map((x) => x.rule)
+  assert.ok(build([]).includes("seo-title-long") && build([]).includes("tracking-ga4-missing"))
+  assert.ok(!build(["seo"]).includes("seo-title-long"))
+  assert.ok(!build(["tracking"]).some((r) => r.startsWith("tracking-")))
 })

@@ -4,7 +4,7 @@ import type { Report } from "@/lib/types"
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams
-  const limit = Math.min(Math.max(Number(params.get("limit")) || 50, 1), 200)
+  const limit = Math.min(Math.max(Number(params.get("limit")) || 50, 1), 2000)
   try {
     const scans = await listScans({ site: params.get("site") || undefined, limit })
     return Response.json({ configured: true, scans })

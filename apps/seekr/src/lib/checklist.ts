@@ -50,3 +50,23 @@ export function normalizeDisabled(value: unknown): string[] {
   const ids = new Set(CHECK_GROUPS.map((g) => g.id))
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && ids.has(v)) : []
 }
+
+/** What a new scan does unless someone changes it for that one scan. Shared by the whole team. */
+export interface ScanDefaults {
+  /** Check group ids turned off. */
+  disabled: string[]
+  mode: "single" | "crawl"
+  /** Most pages to read when crawling. */
+  maxPages: number
+}
+
+export function normalizeMaxPages(value: unknown): number {
+  const n = Math.round(Number(value))
+  return n >= 1 ? Math.min(n, 200) : 50
+}
+
+/** Accepts saved values too, including ones from before the mode was saved here. */
+export function normalizeDefaults(value: unknown): ScanDefaults {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>
+  return { disabled: normalizeDisabled(v.disabled), mode: v.mode === "crawl" ? "crawl" : "single", maxPages: normalizeMaxPages(v.maxPages ?? 50) }
+}

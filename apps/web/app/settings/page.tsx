@@ -1,11 +1,10 @@
-import Link from "next/link"
 import { dbConfigured } from "@overseer/db"
 import { summarizeSettings, type SettingSummary } from "@overseer/settings"
 import { listTeammates } from "@overseer/settings/team"
 import type { Teammate } from "@overseer/settings/teammate"
-import { SuiteHeader } from "@overseer/ui/suite-header"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
-import { ApiTab } from "./api-tab"
+import { SettingsTabs } from "@overseer/ui/settings-tabs"
+import { ApiKeys } from "@overseer/settings/api-keys"
+import { Header } from "../header"
 import { TeamTab } from "./team-tab"
 
 export const metadata = { title: "Settings · Overseer" }
@@ -27,30 +26,18 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <SuiteHeader current="home">
-        <Link href="/settings" className="font-medium text-foreground">
-          Settings
-        </Link>
-      </SuiteHeader>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Global settings</h1>
+      <Header />
+      <main className="w-full flex-1 px-4 py-8 sm:px-8">
+        <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
         {data ? (
-          <Tabs defaultValue="api" className="mt-6 gap-8">
-            <TabsList variant="line" className="w-full justify-start gap-6 border-b p-0">
-              <TabsTrigger value="api" className="flex-none px-0.5 after:bottom-[-1px]!">
-                API
-              </TabsTrigger>
-              <TabsTrigger value="team" className="flex-none px-0.5 after:bottom-[-1px]!">
-                Team
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="api">
-              <ApiTab initial={data.settings} />
-            </TabsContent>
-            <TabsContent value="team">
-              <TeamTab initial={data.team} />
-            </TabsContent>
-          </Tabs>
+          <div className="mt-6">
+            <SettingsTabs
+              tabs={[
+                { id: "api", label: "API", content: <ApiKeys initial={data.settings} /> },
+                { id: "team", label: "Team", content: <TeamTab initial={data.team} /> },
+              ]}
+            />
+          </div>
         ) : (
           <p role="alert" className="mt-6 rounded-md border px-4 py-3 text-sm font-medium">
             {problem}

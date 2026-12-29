@@ -89,7 +89,7 @@ export function ImportForm({ existing }: { existing: number }) {
             ))}
           </ul>
           <Button asChild className="justify-self-start">
-            <Link href="/">See the audits</Link>
+            <Link href="/">See your scans</Link>
           </Button>
         </div>
       )}

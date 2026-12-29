@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { useRouter } from "next/navigation"
 import { ScanProgress } from "@overseer/reports/scan-progress"
 import { toast } from "@overseer/ui/sonner"
+import type { CustomScan } from "@/lib/audit/custom"
 import { runAudit } from "@/lib/audit/scan-client"
 import { attempt, call } from "@/lib/client"
 
@@ -15,6 +16,11 @@ export interface ScanJob {
   id: string
   host: string
 }
+/** Left out: the usual pages and checks. */
+export interface ScanOptions {
+  maxPages?: number
+  custom?: CustomScan
+}
 interface ScanState {
   total: number
   done: number
@@ -22,7 +28,7 @@ interface ScanState {
   step: string
 }
 interface ScanApi {
-  start: (jobs: ScanJob[], maxPages?: number) => void
+  start: (jobs: ScanJob[], options?: ScanOptions) => void
   stop: () => void
   /** Ids waiting or being scanned in this tab. */
   active: Set<string>
@@ -33,7 +39,7 @@ export const useScans = () => useContext(Context)
 
 export function ScanProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
-  const queue = useRef<(ScanJob & { maxPages?: number })[]>([])
+  const queue = useRef<(ScanJob & ScanOptions)[]>([])
   const abort = useRef<AbortController | null>(null)
   const [state, setState] = useState<ScanState | null>(null)
   const [active, setActive] = useState<Set<string>>(new Set())
@@ -47,7 +53,7 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       const job = queue.current[0]
       setState((s) => s && { ...s, current: job, step: "Starting" })
       try {
-        const result = await runAudit(job.id, { maxPages: job.maxPages, signal: ctrl.signal, onStep: (step) => setState((s) => s && { ...s, step }) })
+        const result = await runAudit(job.id, { maxPages: job.maxPages, custom: job.custom, signal: ctrl.signal, onStep: (step) => setState((s) => s && { ...s, step }) })
         if (result === "failed") failed++
       } catch (err) {
         if (ctrl.signal.aborted) break
@@ -73,9 +79,9 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   }, [router])
 
   const start = useCallback(
-    (jobs: ScanJob[], maxPages?: number) => {
+    (jobs: ScanJob[], options: ScanOptions = {}) => {
       const known = new Set(queue.current.map((j) => j.id))
-      const fresh = jobs.filter((j) => !known.has(j.id)).map((j) => ({ ...j, maxPages }))
+      const fresh = jobs.filter((j) => !known.has(j.id)).map((j) => ({ ...j, ...options }))
       if (!fresh.length) return
       queue.current.push(...fresh)
       setActive(new Set(queue.current.map((j) => j.id)))

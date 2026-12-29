@@ -30,6 +30,13 @@ const nextConfig: NextConfig = {
       "../../node_modules/.pnpm/@cspell+*/node_modules/@cspell/**/*",
     ],
   },
+  // Old addresses people may have saved.
+  async redirects() {
+    return [
+      { source: "/scans", destination: "/", permanent: false },
+      { source: "/checklist", destination: "/settings", permanent: false },
+    ]
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -1,30 +1,24 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { isPrivateHost, normalizeInputUrl } from "@overseer/browser/url-guard"
-import { parseUrlList } from "@overseer/crawl/queue"
-import { Button } from "@overseer/ui/button"
+import { PickMenu } from "@overseer/reports/pick-menu"
+import { ScanComposer } from "@overseer/reports/scan-composer"
+import { ScanSettings, SettingRow } from "@overseer/reports/scan-settings"
+import { readUrls } from "@overseer/reports/urls"
 import { Input } from "@overseer/ui/input"
-import { Label } from "@overseer/ui/label"
 import { Select } from "@overseer/ui/select"
-import { Textarea } from "@overseer/ui/textarea"
+import { type ChecklistItem, hasNoCheck, type Industry, mergeChecklist } from "@/lib/audit/checklist"
+import { applyChecks, type CustomScan, FULL_SCAN, MODULES, realChanges } from "@/lib/audit/custom"
 import { DEFAULT_PAGES, PAGE_LIMITS } from "@/lib/audit/pages"
 import { attempt, call } from "@/lib/client"
 import { useScans } from "./scan-provider"
 
 type Named = { id: string; name: string }
+const MAX = 500
 
-function check(raw: string): string | null {
-  try {
-    const u = normalizeInputUrl(raw)
-    return u.hostname.includes(".") || isPrivateHost(u.hostname) ? u.href : null
-  } catch {
-    return null
-  }
-}
-
-export function NewAudit({ lists, partners, industries }: { lists: Named[]; partners: Named[]; industries: Named[] }) {
+export function NewAudit({ lists, partners, industries, checklist }: { lists: Named[]; partners: Named[]; industries: Pick<Industry, "id" | "name" | "items">[]; checklist: ChecklistItem[] }) {
   const router = useRouter()
   const scans = useScans()
   const [text, setText] = useState("")
@@ -33,85 +27,131 @@ export function NewAudit({ lists, partners, industries }: { lists: Named[]; part
   const [partner, setPartner] = useState("")
   const [industry, setIndustry] = useState("")
   const [maxPages, setMaxPages] = useState(DEFAULT_PAGES)
+  const [changes, setChanges] = useState<CustomScan>(FULL_SCAN)
+  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const { valid, invalid } = useMemo(() => {
-    const valid = new Set<string>()
-    const invalid: string[] = []
-    for (const raw of parseUrlList(text)) {
-      const url = check(raw)
-      if (url) valid.add(url)
-      else invalid.push(raw)
-    }
-    return { valid: [...valid], invalid }
-  }, [text])
+  const { valid, invalid } = readUrls(text)
+  const items = mergeChecklist(checklist, industries.find((i) => i.id === industry)?.items ?? [])
+  const custom: CustomScan = { off: changes.off, checks: realChanges(items, changes.checks) }
+  const isCustom = maxPages !== DEFAULT_PAGES || custom.off.length > 0 || Object.keys(custom.checks).length > 0
+  const newList = list === "new" ? listName.trim() : ""
+  const listLabel = newList || lists.find((l) => l.id === list)?.name
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
+  async function start() {
     setBusy(true)
     await attempt(async () => {
       const { ids } = await call<{ ids: string[] }>("/api/audits", {
-        body: { urls: valid, listId: list === "new" ? null : list, listName: list === "new" ? listName : "", partnerId: partner, industryId: industry },
+        body: { urls: valid, listId: list === "new" ? null : list, listName: newList, partnerId: partner, industryId: industry },
       })
-      scans.start(ids.map((id, i) => ({ id, host: new URL(valid[i]).hostname })), maxPages)
+      scans.start(ids.map((id, i) => ({ id, host: new URL(valid[i]).hostname })), { maxPages, custom })
       router.push(ids.length === 1 ? `/audits/${ids[0]}` : "/")
       router.refresh()
     })
     setBusy(false)
   }
 
-  const choose = (id: string, label: string, value: string, set: (v: string) => void, options: Named[], none: string) => (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Select id={id} value={value} onChange={(e) => set(e.target.value)} className="w-full">
-        <option value="">{none}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </Select>
-    </div>
-  )
-
   return (
-    <form onSubmit={submit} className="grid max-w-2xl gap-6">
-      <div className="grid gap-2">
-        <Label htmlFor="urls">Websites</Label>
-        <Textarea id="urls" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"example.com\nanother-example.com"} className="font-mono" autoFocus />
-        <p className="text-sm text-muted-foreground" role="status">
-          {valid.length} website{valid.length === 1 ? "" : "s"} ready to scan
-          {invalid.length > 0 && `. ${invalid.length} not recognized: ${invalid.slice(0, 5).join(", ")}${invalid.length > 5 ? "..." : ""}`}
-        </p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {choose("list", "List", list, setList, [{ id: "new", name: "New list" }, ...lists], "No list")}
-        {list === "new" && (
-          <div className="grid gap-2">
-            <Label htmlFor="list-name">Name of the new list</Label>
-            <Input id="list-name" required value={listName} onChange={(e) => setListName(e.target.value)} />
-          </div>
-        )}
-        {choose("partner", "Partner", partner, setPartner, partners, "No partner")}
-        {choose("industry", "Industry", industry, setIndustry, industries, "No industry")}
-        <div className="grid gap-2">
-          <Label htmlFor="pages">Pages per website</Label>
-          <Select id="pages" value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value))} className="w-full">
-            {PAGE_LIMITS.map((n) => (
-              <option key={n} value={n}>
-                {n === 1 ? "Home page only" : `Up to ${n}`}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </div>
-      <p className="text-sm text-muted-foreground">Scanning runs in this tab, one website at a time. Keep the tab open; you can use the rest of Supertool while it runs.</p>
-      <div>
-        <Button type="submit" disabled={busy || !valid.length || valid.length > 500}>
-          {busy ? "Starting" : `Scan ${valid.length || ""} website${valid.length === 1 ? "" : "s"}`}
-        </Button>
-        {valid.length > 500 && <span className="ml-3 text-sm text-destructive">Up to 500 websites at once.</span>}
-      </div>
-    </form>
+    <>
+      <ScanComposer
+        title="It&rsquo;s audit time!"
+        text={text}
+        onText={setText}
+        custom={isCustom}
+        onReset={() => {
+          setChanges(FULL_SCAN)
+          setMaxPages(DEFAULT_PAGES)
+        }}
+        onSettings={() => setOpen(true)}
+        busy={busy}
+        canStart={valid.length > 0 && valid.length <= MAX}
+        onStart={start}
+        controls={
+          <>
+            <PickMenu
+              placeholder="Select Channel Partner"
+              label="Partners"
+              none="No partner"
+              value={partner}
+              onChange={setPartner}
+              options={partners}
+              edit={(icon) => (
+                <Link href="/settings?tab=partners">
+                  {icon}
+                  Edit Partners
+                </Link>
+              )}
+            />
+            <PickMenu
+              placeholder="Select Industry"
+              label="Industry"
+              none="No industry"
+              value={industry}
+              onChange={setIndustry}
+              options={industries}
+              edit={(icon) => (
+                <Link href="/settings?tab=industries">
+                  {icon}
+                  Edit Industries
+                </Link>
+              )}
+            />
+          </>
+        }
+        status={
+          text.trim() || listLabel ? (
+            <>
+              {text.trim() && `${valid.length} website${valid.length === 1 ? "" : "s"} ready to scan. `}
+              {valid.length > MAX && `Up to ${MAX} websites at once. `}
+              {invalid.length > 0 && `Not recognized: ${invalid.slice(0, 5).join(", ")}${invalid.length > 5 ? "…" : ""}. `}
+              {listLabel && `Saving to the list ${listLabel}. `}
+              {valid.length > 0 && "Keep this tab open while it scans; you can use the rest of Supertool."}
+            </>
+          ) : null
+        }
+      />
+      <ScanSettings
+        open={open}
+        onOpenChange={setOpen}
+        modules={MODULES.map((m) => ({ ...m, on: !changes.off.includes(m.id) }))}
+        checklist={applyChecks(items, changes.checks)
+          .filter((i) => !hasNoCheck(i))
+          .map((i) => ({ id: i.id, label: i.label, description: i.text, on: i.enabled }))}
+        onToggle={(tab, id, on) =>
+          setChanges((c) =>
+            tab === "modules" ? { ...c, off: on ? c.off.filter((x) => x !== id) : [...c.off, id] } : { ...c, checks: { ...c.checks, [id]: on } },
+          )
+        }
+        extra={
+          <>
+            <SettingRow label="Pages per website" htmlFor="scan-pages">
+              <Select id="scan-pages" value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value))} className="w-44 shrink-0">
+                {PAGE_LIMITS.map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? "Home page only" : `Up to ${n}`}
+                  </option>
+                ))}
+              </Select>
+            </SettingRow>
+            <SettingRow label="Save to a list" htmlFor="scan-list">
+              <Select id="scan-list" value={list} onChange={(e) => setList(e.target.value)} className="w-44 shrink-0">
+                <option value="">No list</option>
+                <option value="new">New list</option>
+                {lists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+            </SettingRow>
+            {list === "new" && (
+              <SettingRow label="Name of the new list" htmlFor="scan-list-name">
+                <Input id="scan-list-name" value={listName} onChange={(e) => setListName(e.target.value)} className="w-44 shrink-0" />
+              </SettingRow>
+            )}
+          </>
+        }
+      />
+    </>
   )
 }

@@ -3,6 +3,7 @@ import { addTrackers, emptyTracking, trackingFindings } from "@overseer/checks/t
 import type { CheckResult } from "../proposals/types.ts"
 import { socialCheck } from "./business.ts"
 import type { ChecklistItem } from "./checklist.ts"
+import { hiddenByModules } from "./custom.ts"
 import type { AuditData, ChecklistData, GroupedFinding, PageFinding, PageScan, PageSpeedData, PsiSide, SiteFiles } from "./types.ts"
 
 /** Puts the page scans together into one audit. */
@@ -40,7 +41,7 @@ export function psiSide(r: PsiResult | null | undefined): PsiSide | null {
   }
 }
 
-export function buildAudit(input: { url: string; pages: PageScan[]; site: SiteFiles | null; notes: string[] }): AuditData {
+export function buildAudit(input: { url: string; pages: PageScan[]; site: SiteFiles | null; notes: string[]; off?: string[] }): AuditData {
   const read = input.pages.filter((p) => !p.error)
   const home = input.pages[0]
   const tracking = emptyTracking()
@@ -49,7 +50,7 @@ export function buildAudit(input: { url: string; pages: PageScan[]; site: SiteFi
     if (p.trackers) addTrackers(tracking, p.trackers)
     for (const t of p.seo?.jsonLdTypes ?? []) schemaAgg[t] = (schemaAgg[t] ?? 0) + 1
   }
-  const findings = groupFindings([...read, { url: input.url, findings: trackingFindings(tracking) }])
+  const findings = groupFindings([...read, { url: input.url, findings: trackingFindings(tracking) }]).filter((f) => !hiddenByModules(f.rule, input.off ?? []))
   return {
     url: input.url,
     host: new URL(input.url).hostname,
@@ -69,7 +70,7 @@ export function buildAudit(input: { url: string; pages: PageScan[]; site: SiteFi
     },
     assets: { images: read.reduce((n, p) => n + p.images, 0), missingAlt: read.reduce((n, p) => n + p.missingAlt, 0) },
     findings,
-    og: home?.og,
+    og: input.off?.includes("sharing") ? undefined : home?.og,
     notes: input.notes,
   }
 }

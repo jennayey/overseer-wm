@@ -1,6 +1,7 @@
 import { runQueue } from "@overseer/crawl/queue"
 import { ApiError, call } from "../client.ts"
 import type { CheckResult } from "../proposals/types.ts"
+import { type CustomScan, FULL_SCAN } from "./custom.ts"
 import { teamPhotoVerdict } from "./merge.ts"
 import { DEFAULT_PAGES, pickPages, teamPages } from "./pages.ts"
 import type { PageScan, PageSpeedData, SiteFiles } from "./types.ts"
@@ -33,8 +34,8 @@ async function retry<T>(work: () => Promise<T>, signal: AbortSignal, waits: numb
   }
 }
 
-export async function runAudit(id: string, opts: { maxPages?: number; signal: AbortSignal; onStep: (step: string) => void }): Promise<"done" | "failed"> {
-  const { signal, onStep } = opts
+export async function runAudit(id: string, opts: { maxPages?: number; custom?: CustomScan; signal: AbortSignal; onStep: (step: string) => void }): Promise<"done" | "failed"> {
+  const { signal, onStep, custom = FULL_SCAN } = opts
   const post = <T,>(path: string, body: object, waits = [2_000]) => retry(() => call<T>(path, { body: { id, ...body }, signal }), signal, waits)
   const finish = async (body: object) => (await post<{ status: "done" | "failed" }>("/api/scan/finish", body, [1_000, 4_000])).status
   const notes: string[] = []
@@ -59,7 +60,7 @@ export async function runAudit(id: string, opts: { maxPages?: number; signal: Ab
   }
   if (!first.scan) return finish({ problem: first.problem })
 
-  const speedJob = post<{ speed: PageSpeedData | null; error: string | null }>("/api/scan/psi", {}).catch(note("PageSpeed"))
+  const speedJob = custom.off.includes("pagespeed") ? Promise.resolve(null) : post<{ speed: PageSpeedData | null; error: string | null }>("/api/scan/psi", {}).catch(note("PageSpeed"))
   speedJob.catch(() => {})
   const max = opts.maxPages ?? DEFAULT_PAGES
   const urls = pickPages(home, [...found.pages, ...(first.scan.links ?? [])], max)
@@ -87,12 +88,13 @@ export async function runAudit(id: string, opts: { maxPages?: number; signal: Ab
   const pages = [first.scan, ...rest.flatMap((r) => (r.ok && r.value ? [r.value] : []))]
   delete pages[0].links
 
-  onStep("Looking at the design")
-  const look = (kind: string, page: string) => post<VisionAnswer>("/api/scan/vision", { kind, page }, [20_000, 40_000]).catch(note("Visual checks"))
-  const desktop = await look("desktop", home)
+  const visual = !custom.off.includes("visual")
+  if (visual) onStep("Looking at the design")
+  const look = (kind: string, page: string) => post<VisionAnswer>("/api/scan/vision", { kind, page, custom }, [20_000, 40_000]).catch(note("Visual checks"))
+  const desktop = visual ? await look("desktop", home) : null
   let mobile: VisionAnswer | null = null
   if (desktop?.reason === "no-key") notes.push("Visual checks were skipped because no Gemini key is saved in Overseer settings.")
-  else {
+  else if (visual) {
     mobile = await look("mobile", home)
     const dedicated = teamPages(pages.filter((p) => !p.error).map((p) => p.url))
     const answers: { url: string; pass: boolean | null; detail: string }[] = []
@@ -105,10 +107,10 @@ export async function runAudit(id: string, opts: { maxPages?: number; signal: Ab
     if (team && desktop?.results) desktop.results.teamPhotos = team
   }
 
-  onStep("Waiting for PageSpeed")
+  if (!custom.off.includes("pagespeed")) onStep("Waiting for PageSpeed")
   const speed = await speedJob
   if (speed?.error) notes.push(`PageSpeed: ${speed.error}`)
 
   onStep("Saving")
-  return finish({ pages, site: found.site, speed: speed?.speed ?? null, desktop: desktop?.results ?? null, mobile: mobile?.results ?? null, notes: [...new Set(notes)] })
+  return finish({ custom, pages, site: found.site, speed: speed?.speed ?? null, desktop: desktop?.results ?? null, mobile: mobile?.results ?? null, notes: [...new Set(notes)] })
 }

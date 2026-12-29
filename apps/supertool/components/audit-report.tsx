@@ -128,7 +128,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
 
       {a ? (
         <Tabs defaultValue="overview" className="gap-6">
-          <TabsList>
+          <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="findings">Findings</TabsTrigger>
             <TabsTrigger value="pages">Pages</TabsTrigger>
@@ -158,7 +158,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
       <div className="mt-10 grid gap-4 border-t pt-6 sm:grid-cols-2">
         <Pick label="Partner" value={audit.partnerId} options={partners} none="No partner" onChange={(partnerId) => patch({ partnerId }, "Saved.")} />
         <Pick label="Industry" value={audit.industryId} options={industries} none="No industry" onChange={(industryId) => patch({ industryId }, "Saved. Scan again to use this industry's checks.")} />
-        <div className="grid gap-2 sm:col-span-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:col-span-2">
           <Label htmlFor="notes">Notes</Label>
           <Textarea id="notes" defaultValue={audit.notes} rows={3} onBlur={(e) => e.target.value !== audit.notes && patch({ notes: e.target.value }, "Notes saved.")} />
         </div>
@@ -180,7 +180,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
 
 function Pick({ label, value, options, none, onChange }: { label: string; value: string | null; options: Named[]; none: string; onChange: (v: string | null) => void }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <Label htmlFor={label}>{label}</Label>
       <Select id={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="w-full">
         <option value="">{none}</option>
@@ -220,17 +220,17 @@ function Overview({ audit }: { audit: Audit }) {
   const tier = tierOf(total)
   const speeds: [string, PsiSide | null | undefined][] = [["Mobile", audit.speed?.mobile], ["Desktop", audit.speed?.desktop]]
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
         <Section title={`Score: ${total} out of 20`}>
           <p className="mb-4 text-sm text-muted-foreground">
             {tier.label}. {tier.action}.
           </p>
-          <dl className="grid gap-3">
+          <dl className="grid grid-cols-[minmax(0,1fr)] gap-3">
             {SCORE_CATEGORIES.map((c) => {
               const points = audit.scores?.[c.key] ?? 0
               return (
-                <div key={c.key} className="grid grid-cols-[1fr_7rem_3rem] items-center gap-3 text-sm">
+                <div key={c.key} className="grid grid-cols-[minmax(0,1fr)_7rem_3rem] items-center gap-3 text-sm">
                   <dt title={c.hint}>{c.label}</dt>
                   <dd>
                     <Progress value={(points / c.max) * 100} aria-label={c.label} />
@@ -299,7 +299,7 @@ function Overview({ audit }: { audit: Audit }) {
           <Section key={g.title} title={g.title}>
             <ul className="divide-y">
               {rows.map(([id, c]) => (
-                <li key={id} className="grid grid-cols-[4.5rem_1fr] gap-3 py-3 text-sm first:pt-0 last:pb-0">
+                <li key={id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 py-3 text-sm first:pt-0 last:pb-0">
                   <span>
                     <PassBadge pass={c.pass} />
                   </span>
@@ -325,7 +325,7 @@ function Findings({ a }: { a: AuditData }) {
   const categories = [...new Set(a.findings.map((f) => f.category))].sort()
   const rows = a.findings.filter((f) => (!level || f.severity === level) && (!category || f.category === category))
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap gap-2">
         <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="w-40">
           <option value="">All levels</option>
@@ -373,7 +373,7 @@ function Findings({ a }: { a: AuditData }) {
 
 function Pages({ a, busy, onDownload }: { a: AuditData; busy: string; onDownload: (url: string, format: "html" | "mhtml") => void }) {
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <p className="text-sm text-muted-foreground">Downloads open the page again and save it as it is now. MHTML keeps the pictures and styles in one file.</p>
       <Table>
         <TableHeader>
@@ -427,9 +427,9 @@ function Screenshots({ audit, a, shots }: { audit: Audit; a: AuditData; shots: S
     setBusy("")
   }
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <p className="text-sm text-muted-foreground">Screenshots are deleted after 3 days to save space. You can take one again at any time.</p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {wanted.map(({ url, viewport }) => {
           const key = `${viewport} ${url}`
           const src = apiUrl(`/api/audits/${audit.id}/screenshot?viewport=${viewport}&page=${encodeURIComponent(url)}&t=${encodeURIComponent(taken[key] ?? "")}`)
@@ -477,11 +477,11 @@ function Technical({ a }: { a: AuditData }) {
     ["Images without alt text", `${a.assets?.missingAlt ?? 0} of ${a.assets?.images ?? 0}`],
   ]
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Section title="Technology and tracking">
         <dl className="divide-y text-sm">
           {rows.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[14rem_1fr] gap-4 py-2">
+            <div key={k} className="grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[14rem_minmax(0,1fr)] gap-4 py-2">
               <dt className="text-muted-foreground">{k}</dt>
               <dd className="wrap-anywhere">{v}</dd>
             </div>
@@ -492,7 +492,7 @@ function Technical({ a }: { a: AuditData }) {
         <Section title="Social sharing tags, home page">
           <ul className="divide-y text-sm">
             {a.og.map((r) => (
-              <li key={r.tag} className="grid grid-cols-[9rem_5rem_1fr] gap-3 py-2">
+              <li key={r.tag} className="grid grid-cols-[6rem_4rem_minmax(0,1fr)] sm:grid-cols-[9rem_5rem_minmax(0,1fr)] gap-3 py-2">
                 <span>{r.tag}</span>
                 <span>
                   <Badge variant={r.status === "pass" ? "outline" : r.status === "warn" ? "secondary" : "destructive"}>{r.status}</Badge>
@@ -511,7 +511,7 @@ function Technical({ a }: { a: AuditData }) {
         </Section>
       )}
       <p className="text-sm text-muted-foreground">
-        Want the checks changed? Edit the <Link href="/checklist" className="underline underline-offset-4">checklist</Link>.
+        Want the checks changed? Edit the <Link href="/settings" className="underline underline-offset-4">checklist</Link>.
       </p>
     </div>
   )

@@ -3,6 +3,7 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useParams, useRouter } from "next/navigation";
+import { Button } from "@overseer/ui/button";
 import { SuiteHeader } from "@overseer/ui/suite-header";
 
 const TRELLO_BATCH = 20;
@@ -702,7 +703,8 @@ function Workload({ workload }) {
 const DashboardContext = createContext(null);
 export const useDashboard = () => useContext(DashboardContext);
 
-const NAV = [["/", "Projects"], ["/workload", "Workload"], ["/new", "New project"], ["/settings", "Settings"]];
+// The lists. New project and Settings are buttons in the header.
+const NAV = [["/", "Projects"], ["/workload", "Workload"]];
 
 export function Shell({ children }) {
   const pathname = usePathname();
@@ -738,16 +740,19 @@ export function Shell({ children }) {
 
   return (
     <DashboardContext.Provider value={{ config, data, load, loading, replaceProject, flash }}>
-      <SuiteHeader current="dashboard">
-        <nav className="tabs" aria-label="Dashboard">
-          {NAV.map(([href, label]) => (
-            <Link key={href} href={href} className={`tab small ${isActive(href) ? "on" : ""}`} aria-current={isActive(href) ? "page" : undefined}>{label}</Link>
-          ))}
-        </nav>
-      </SuiteHeader>
+      <SuiteHeader
+        current="dashboard"
+        title={<Link href="/">Dashboard</Link>}
+        action={<Button asChild size="sm"><Link href="/new">New Project</Link></Button>}
+        settings={(icon, props) => <Link href="/settings" {...props}>{icon}</Link>}
+      />
       <div className="wrap">
         <div className="top">
-          <h1>Rover-Dashboard</h1>
+          <nav className="tabs" aria-label="Dashboard">
+            {NAV.map(([href, label]) => (
+              <Link key={href} href={href} className={`tab small ${isActive(href) ? "on" : ""}`} aria-current={isActive(href) ? "page" : undefined}>{label}</Link>
+            ))}
+          </nav>
           <button className="btn small" onClick={load} disabled={loading}>{loading ? "Loading..." : "Refresh"}</button>
         </div>
         {err && <div className="error">{err}</div>}
@@ -789,7 +794,7 @@ export function ProjectsPage() {
         <span className="muted small">{shown.length} shown</span>
       </div>
       {shown.length ? (
-        <div className="grid">{shown.map((p) => <ProjectCard key={p.id} p={p} general={config.general} onOpen={() => router.push(`/projects/${p.id}`)} />)}</div>
+        <div className="cards">{shown.map((p) => <ProjectCard key={p.id} p={p} general={config.general} onOpen={() => router.push(`/projects/${p.id}`)} />)}</div>
       ) : (
         <p className="muted">{data.projects.length ? "No projects match." : <>No projects yet. <Link href="/new">Create one</Link>.</>}</p>
       )}

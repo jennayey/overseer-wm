@@ -8,6 +8,13 @@
     "./scan-progress": "./src/scan-progress.tsx",
     "./selection": "./src/selection.ts",
     "./bulk-bar": "./src/bulk-bar.tsx",
+    "./list-toolbar": "./src/list-toolbar.tsx",
+    "./list-pagination": "./src/list-pagination.tsx",
+    "./pages": "./src/pages.ts",
+    "./pick-menu": "./src/pick-menu.tsx",
+    "./scan-composer": "./src/scan-composer.tsx",
+    "./scan-settings": "./src/scan-settings.tsx",
+    "./urls": "./src/urls.ts",
     "./pdf": "./src/pdf.ts"
   },
   "scripts": {
@@ -17,7 +24,8 @@
   "dependencies": {
     "@overseer/ui": "workspace:*",
     "lucide-react": "^1.91.0",
-    "@overseer/browser": "workspace:*"
+    "@overseer/browser": "workspace:*",
+    "@overseer/crawl": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19"
