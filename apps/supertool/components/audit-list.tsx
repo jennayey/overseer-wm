@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation"
 import { zipSync } from "fflate"
 import { BulkBar } from "@overseer/reports/bulk-bar"
 import { downloadBlob, downloadCsv } from "@overseer/reports/export"
+import { type ListFilter, ListToolbar } from "@overseer/reports/list-toolbar"
+import { ListPagination } from "@overseer/reports/list-pagination"
+import { usePages } from "@overseer/reports/pages"
 import { useSelection } from "@overseer/reports/selection"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Checkbox } from "@overseer/ui/checkbox"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
-import { Input } from "@overseer/ui/input"
-import { Select } from "@overseer/ui/select"
 import { toast } from "@overseer/ui/sonner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { type AuditFilters, filterAudits, NO_FILTERS, type ShownStatus, shownStatus, sortAudits, type SortKey, STATUS_LABELS } from "@/lib/audit/list"
@@ -22,31 +23,26 @@ import { useScans } from "./scan-provider"
 import { ScoreBadge } from "./score"
 
 type Named = { id: string; name: string }
-const PER_PAGE = 50
 
 export function AuditList({ audits, lists, partners, industries }: { audits: AuditRow[]; lists: ListRow[]; partners: Named[]; industries: Named[] }) {
   const router = useRouter()
   const scans = useScans()
   const [filters, setFilters] = useState<AuditFilters>(NO_FILTERS)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: true })
-  const [page, setPage] = useState(0)
   const [confirm, setConfirm] = useState<"audits" | "list" | null>(null)
   const [zipping, setZipping] = useState("")
 
   const rows = useMemo(() => sortAudits(filterAudits(audits, filters), sort.key, sort.desc), [audits, filters, sort])
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
   const selection = useSelection(ids)
-  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE))
-  const at = Math.min(page, pages - 1)
-  const shown = rows.slice(at * PER_PAGE, (at + 1) * PER_PAGE)
+  const pages = usePages(rows)
   const picked = rows.filter((r) => selection.isSelected(r.id))
   const waiting = audits.filter((a) => ["queued", "interrupted"].includes(shownStatus(a)) && !scans.active.has(a.id))
   const failed = audits.filter((a) => a.status === "failed")
-  const filtered = Object.values(filters).some(Boolean)
 
-  const set = (key: keyof AuditFilters) => (e: { target: { value: string } }) => {
-    setFilters((f) => ({ ...f, [key]: e.target.value }))
-    setPage(0)
+  const set = (key: string, value: string) => {
+    setFilters((f) => ({ ...f, [key]: value }))
+    pages.setPage(1)
   }
 
   async function rescan(list: AuditRow[]) {
@@ -66,7 +62,7 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
   }
 
   async function removeList() {
-    if (!(await attempt(() => call(`/api/lists/${filters.list}`, { method: "DELETE" }), "List deleted. Its audits are still here."))) return
+    if (!(await attempt(() => call(`/api/lists/${filters.list}`, { method: "DELETE" }), "List deleted. Its scans are still here."))) return
     setConfirm(null)
     setFilters((f) => ({ ...f, list: "" }))
     router.refresh()
@@ -102,11 +98,11 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
   if (!audits.length)
     return (
       <div className="rounded-xl border border-dashed px-6 py-16 text-center">
-        <p className="font-medium">No audits yet</p>
-        <p className="mt-1 text-sm text-muted-foreground">Scan a website, or bring in the audits from the original Supertool.</p>
+        <p className="font-medium">No scans yet</p>
+        <p className="mt-1 text-sm text-muted-foreground">Scan a website, or bring in the scans from the original Supertool.</p>
         <div className="mt-4 flex justify-center gap-2">
           <Button asChild>
-            <Link href="/audits/new">New audit</Link>
+            <Link href="/audits/new">New Scan</Link>
           </Button>
           <Button asChild variant="outline">
             <Link href="/import">Import old data</Link>
@@ -115,49 +111,35 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
       </div>
     )
 
-  const head = (key: SortKey, label: string) => (
-    <TableHead aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
+  const head = (key: SortKey, label: string, className?: string) => (
+    <TableHead className={className} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
       <button type="button" className="hover:underline" onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== "site" }))}>
         {label}
         {sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}
       </button>
     </TableHead>
   )
-  const pick = (key: keyof AuditFilters, label: string, options: [string, string][]) => (
-    <Select aria-label={label} value={filters[key]} onChange={set(key)} className="w-40">
-      <option value="">{label}</option>
-      {options.map(([v, l]) => (
-        <option key={v} value={v}>
-          {l}
-        </option>
-      ))}
-    </Select>
-  )
+  const pick = (id: Exclude<keyof AuditFilters, "search">, label: string, options: [string, string][]): ListFilter => ({ id, label, value: filters[id], options })
   const named = (list: Named[], none: string): [string, string][] => [...list.map((x): [string, string] => [x.id, x.name]), ["none", none]]
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input type="search" aria-label="Search websites" placeholder="Search websites" value={filters.search} onChange={set("search")} className="w-56" />
-        {pick("list", "All lists", named(lists, "No list"))}
-        {pick("status", "Any status", Object.entries(STATUS_LABELS))}
-        {pick("tier", "Any score", [["critical", "Critical, 0 to 10"], ["leaking", "Leaking, 11 to 14"], ["healthy", "Healthy, 15 to 20"]])}
-        {pick("proposal", "Any proposal", [["ready", "Ready"], ["draft", "Draft"], ["none", "No proposal"]])}
-        {partners.length > 0 && pick("partner", "All partners", named(partners, "No partner"))}
-        {industries.length > 0 && pick("industry", "All industries", named(industries, "No industry"))}
-        {pick("days", "Any date", [["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]])}
-        {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => setFilters(NO_FILTERS)}>
-            Clear filters
-          </Button>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span>
-          {rows.length} website{rows.length === 1 ? "" : "s"}
-        </span>
-        <span className="flex-1" />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <ListToolbar
+        search={filters.search}
+        onSearch={(v) => set("search", v)}
+        placeholder="Search Websites"
+        filters={[
+          pick("list", "List", named(lists, "No list")),
+          pick("status", "Status", Object.entries(STATUS_LABELS)),
+          pick("tier", "Score", [["critical", "Critical, 0 to 10"], ["leaking", "Leaking, 11 to 14"], ["healthy", "Healthy, 15 to 20"]]),
+          pick("proposal", "Proposal", [["ready", "Ready"], ["draft", "Draft"], ["none", "No proposal"]]),
+          ...(partners.length ? [pick("partner", "Partner", named(partners, "No partner"))] : []),
+          ...(industries.length ? [pick("industry", "Industry", named(industries, "No industry"))] : []),
+          pick("days", "Scanned", [["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]]),
+        ]}
+        onFilter={set}
+        onReset={() => setFilters((f) => ({ ...NO_FILTERS, search: f.search }))}
+      >
         {waiting.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => rescan(waiting)}>
             Scan {waiting.length} waiting
@@ -173,7 +155,7 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
             Delete this list
           </Button>
         )}
-      </div>
+      </ListToolbar>
 
       <BulkBar count={selection.selected.length} onClear={selection.clear}>
         {zipping ? <span role="status">{zipping}</span> : null}
@@ -192,12 +174,13 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
       </BulkBar>
 
       {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">No website matches these filters.</p>
+        <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">No website matches these filters.</p>
       ) : (
+        <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-8">
+              <TableHead className="w-10 pl-3">
                 <Checkbox aria-label="Select all" checked={selection.allSelected ? true : selection.someSelected ? "indeterminate" : false} onCheckedChange={selection.toggleAll} />
               </TableHead>
               {head("site", "Website")}
@@ -205,15 +188,15 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
               {head("score", "Score")}
               {head("speed", "Mobile speed")}
               <TableHead>Proposal</TableHead>
-              {head("date", "Scanned")}
+              {head("date", "Scanned", "pr-3 text-right")}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((a) => {
+            {pages.shown.map((a) => {
               const status: ShownStatus = scans.active.has(a.id) && a.status !== "running" ? "queued" : shownStatus(a)
               return (
                 <TableRow key={a.id} data-state={selection.isSelected(a.id) ? "selected" : undefined}>
-                  <TableCell>
+                  <TableCell className="pl-3">
                     <Checkbox aria-label={`Select ${a.host}`} checked={selection.isSelected(a.id)} onCheckedChange={() => selection.toggle(a.id)} />
                   </TableCell>
                   <TableCell className="max-w-72 truncate">
@@ -238,32 +221,21 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
                       "-"
                     )}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{shortDate(a.finishedAt)}</TableCell>
+                  <TableCell className="pr-3 text-right text-muted-foreground">{shortDate(a.finishedAt)}</TableCell>
                 </TableRow>
               )
             })}
           </TableBody>
         </Table>
-      )}
-
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-3 text-sm">
-          <Button variant="outline" size="sm" disabled={at === 0} onClick={() => setPage(at - 1)}>
-            Previous
-          </Button>
-          <span className="text-muted-foreground">
-            Page {at + 1} of {pages}
-          </span>
-          <Button variant="outline" size="sm" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>
-            Next
-          </Button>
         </div>
       )}
+
+      <ListPagination pages={pages} noun={["website", "websites"]} />
 
       <ConfirmDialog
         open={confirm === "audits"}
         onOpenChange={() => setConfirm(null)}
-        title={`Delete ${selection.selected.length} audit${selection.selected.length === 1 ? "" : "s"}?`}
+        title={`Delete ${selection.selected.length} scan${selection.selected.length === 1 ? "" : "s"}?`}
         description="Their screenshots and proposals are deleted too. This cannot be undone."
         confirmLabel="Delete"
         onConfirm={remove}
@@ -272,7 +244,7 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
         open={confirm === "list"}
         onOpenChange={() => setConfirm(null)}
         title={`Delete the list "${lists.find((l) => l.id === filters.list)?.name ?? ""}"?`}
-        description="Only the list is deleted. Its audits stay, without a list."
+        description="Only the list is deleted. Its scans stay, without a list."
         confirmLabel="Delete list"
         onConfirm={removeList}
       />

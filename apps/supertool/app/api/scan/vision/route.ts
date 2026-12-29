@@ -1,4 +1,5 @@
 import { analyzeScreenshot, type VisionCriterion } from "@overseer/checks/vision"
+import { applyChecks, cleanCustom } from "@/lib/audit/custom"
 import { TEAM_PHOTOS } from "@/lib/audit/team-photos"
 import type { CheckResult } from "@/lib/proposals/types"
 import { answer, apiKey, checkId, HttpError, readBody } from "@/lib/server/http"
@@ -24,7 +25,7 @@ export const POST = (request: Request) =>
     const criteria: VisionCriterion[] =
       b.kind === "team"
         ? [TEAM_PHOTOS]
-        : items
+        : applyChecks(items, cleanCustom(b.custom).checks)
             .filter((i) => i.type === "gemini" && i.enabled && (viewport === "mobile" || i.id !== "mobileExperience"))
             .map((i) => ({ id: i.id, label: i.label, instruction: i.text }))
     if (!criteria.length) return { results: {} }

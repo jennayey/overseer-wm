@@ -14,6 +14,11 @@ export function PageHead({ title, text, children }: { title: string; text?: Reac
   )
 }
 
+/** For reports and forms, which read better in a narrower column than the lists. */
+export function Centered({ children }: { children: ReactNode }) {
+  return <div className="mx-auto w-full max-w-6xl">{children}</div>
+}
+
 export function Notice({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="rounded-xl border border-dashed px-6 py-12 text-center">

@@ -1,51 +1,84 @@
+"use client"
+
 import type { ReactNode } from "react"
-import { cn } from "../lib/utils"
-import { ApiStatus } from "./api-status"
+import { Gauge, House, LayoutDashboard, LayoutGrid, LogOut, ScanSearch, Settings, UserRound } from "lucide-react"
+import { Button } from "./button"
+import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 
 export type SuiteApp = "home" | "seekr" | "dashboard" | "supertool"
 
-const APPS: { id: SuiteApp; href: string; label: string }[] = [
-  { id: "seekr", href: "/seekr", label: "Seekr" },
-  { id: "dashboard", href: "/dashboard", label: "Dashboard" },
-  { id: "supertool", href: "/supertool", label: "Supertool" },
-]
+const APPS = [
+  { id: "dashboard", href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { id: "seekr", href: "/seekr", label: "Seekr", Icon: ScanSearch },
+  { id: "supertool", href: "/supertool", label: "Supertool", Icon: Gauge },
+  { id: "home", href: "/", label: "Home", Icon: House },
+] as const
+
+const tileClass =
+  "grid cursor-pointer justify-items-center gap-2 rounded-lg px-2 py-3 text-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-8 [&_svg]:text-foreground"
 
 /**
- * The bar across the top of every Overseer app. Apps live in separate zones,
- * so links between them are plain <a> tags (a full page load), not <Link>.
- * `children` is the current app's own navigation.
+ * The bar across the top of every Overseer app: name, main button, settings, apps, profile.
+ * Apps live in separate zones, so links between them are plain <a> tags (a full page load). An app
+ * passes its own <Link>s, so moving around inside it does not reload the page and stop a scan.
  */
-export function SuiteHeader({ current, children }: { current: SuiteApp; children?: ReactNode }) {
+export function SuiteHeader({
+  current,
+  title,
+  action,
+  settings,
+}: {
+  current: SuiteApp
+  /** The app's name, as a link to its first screen. */
+  title: ReactNode
+  /** The main button, such as New Scan. */
+  action?: ReactNode
+  /** Makes the link to the app's settings around the icon. */
+  settings: (icon: ReactNode, props: { "aria-label": string }) => ReactNode
+}) {
   return (
-    <header className="border-b">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>*]:shrink-0">
-        <a href="/" className="text-lg font-semibold tracking-tight">
-          Overseer
-        </a>
-        <nav aria-label="Apps" className="flex items-center gap-1 text-sm">
-          {APPS.map((app) => (
-            <a
-              key={app.id}
-              href={app.href}
-              aria-current={app.id === current ? "page" : undefined}
-              className={cn(
-                "rounded-md px-2.5 py-1.5 transition-colors hover:bg-accent hover:text-foreground",
-                app.id === current ? "bg-accent font-medium text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {app.label}
-            </a>
-          ))}
-        </nav>
-        {children ? <div className="flex items-center gap-4 border-l pl-6 text-sm">{children}</div> : null}
-        <div className="ml-auto flex items-center gap-6">
-          <ApiStatus />
-          <form action="/api/logout" method="post">
-            <button type="submit" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-              Log out
-            </button>
-          </form>
-        </div>
+    <header className="flex w-full items-center justify-between gap-3 px-4 py-5 sm:px-8 sm:pt-10 sm:pb-6">
+      <div className="min-w-0 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{title}</div>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        {action}
+        <Button asChild variant="ghost" size="icon">
+          {settings(<Settings />, { "aria-label": "Settings" })}
+        </Button>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="More apps" className="data-[state=open]:bg-accent">
+              <LayoutGrid />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-[356px] rounded-xl p-3">
+            <p className="text-sm font-medium">More apps</p>
+            <nav aria-label="Apps" className="mt-2 grid grid-cols-3">
+              {APPS.filter((app) => app.id !== current).map(({ id, href, label, Icon }) => (
+                <a key={id} href={href} className={tileClass}>
+                  <Icon aria-hidden />
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </PopoverContent>
+        </Popover>
+        <Popover>
+          <PopoverTrigger
+            aria-label="Profile"
+            className="ml-1 grid size-9 place-items-center rounded-full bg-secondary text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:text-foreground sm:size-12"
+          >
+            <UserRound aria-hidden className="size-5 sm:size-6" />
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-40 rounded-xl p-3">
+            <p className="text-sm font-medium">Profile</p>
+            <form action="/api/logout" method="post" className="mt-2 grid">
+              <button type="submit" className={tileClass}>
+                <LogOut aria-hidden />
+                Log out
+              </button>
+            </form>
+          </PopoverContent>
+        </Popover>
       </div>
     </header>
   )

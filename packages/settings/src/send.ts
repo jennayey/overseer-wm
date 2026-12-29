@@ -1,5 +1,5 @@
 /** Calls one of our own API routes and throws an Error with a message fit for a toast. */
-export async function send<T>(method: "POST" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<T> {
+export async function send<T>(method: "GET" | "POST" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<T> {
   let res: Response
   try {
     res = await fetch(url, {

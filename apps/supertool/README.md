@@ -6,7 +6,7 @@ Audits a website, scores it out of 20, and turns the audit into a proposal. Also
 - **Data** is in Postgres, schema `supertool` (`packages/db`). Screenshots are deleted after 3 days, or sooner past 100 MB. Page HTML and MHTML are made on request and never stored.
 - **Keys**: Gemini and PageSpeed keys come from Overseer settings. Without a Gemini key the visual checks and AI writing are off.
 - **Proposals** print to PDF on the server. Text defaults for paid ads and the paid Mont font live in the database, not in this public repository. Without them, neutral text and Inter are used.
-- **Import** (`/supertool/import`, linked from Checklist) loads a data file made from the original Supertool. It only adds what is missing.
+- **Import** (`/supertool/import`, linked from the Checklist tab in Settings) loads a data file made from the original Supertool. It only adds what is missing.
 
 ## Setup
 

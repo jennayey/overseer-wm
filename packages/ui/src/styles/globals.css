@@ -5,8 +5,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Tailwind skips node_modules, so point it at the shared components. */
+/* Tailwind skips node_modules, so point it at the packages with shared screens. */
 @source "../";
+@source "../../../reports/src";
+@source "../../../settings/src";
 
 @theme inline {
   --color-background: var(--background);

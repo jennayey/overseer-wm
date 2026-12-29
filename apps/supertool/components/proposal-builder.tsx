@@ -395,7 +395,7 @@ function CasePicker({ data, cases, setData }: { data: ProposalData; cases: CaseS
       ) : (
         <p className="text-sm text-muted-foreground">
           No case studies yet. Add them under{" "}
-          <Link href="/cases" className="underline underline-offset-4">
+          <Link href="/settings?tab=cases" className="underline underline-offset-4">
             Case studies
           </Link>
           .

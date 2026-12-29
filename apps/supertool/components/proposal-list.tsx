@@ -4,11 +4,12 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { downloadBlob } from "@overseer/reports/export"
+import { ListPagination } from "@overseer/reports/list-pagination"
+import { ListToolbar } from "@overseer/reports/list-toolbar"
+import { usePages } from "@overseer/reports/pages"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
-import { Input } from "@overseer/ui/input"
-import { Select } from "@overseer/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { attempt, call, fetchFile, shortDate } from "@/lib/client"
 import { PROPOSAL_TYPE_LABELS, type ProposalType } from "@/lib/proposals/types"
@@ -22,6 +23,7 @@ export function ProposalList({ proposals }: { proposals: ProposalRow[] }) {
   const [busy, setBusy] = useState("")
   const [remove, setRemove] = useState<ProposalRow | null>(null)
   const rows = proposals.filter((p) => p.title.toLowerCase().includes(search.trim().toLowerCase()) && (!type || p.type === type) && (!ready || (ready === "ready") === !!p.readyAt))
+  const pages = usePages(rows)
 
   async function create(kind: ProposalType) {
     setBusy(kind)
@@ -41,45 +43,51 @@ export function ProposalList({ proposals }: { proposals: ProposalRow[] }) {
   }
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input type="search" aria-label="Search proposals" placeholder="Search proposals" value={search} onChange={(e) => setSearch(e.target.value)} className="w-56" />
-        <Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} className="w-52">
-          <option value="">All types</option>
-          {Object.entries(PROPOSAL_TYPE_LABELS).map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </Select>
-        <Select aria-label="Ready" value={ready} onChange={(e) => setReady(e.target.value)} className="w-36">
-          <option value="">Any state</option>
-          <option value="ready">Ready</option>
-          <option value="draft">Draft</option>
-        </Select>
-        <span className="flex-1" />
-        <Button variant="outline" disabled={!!busy} onClick={() => create("website")}>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <ListToolbar
+        search={search}
+        onSearch={(v) => {
+          setSearch(v)
+          pages.setPage(1)
+        }}
+        placeholder="Search Proposals"
+        filters={[
+          { id: "type", label: "Type", value: type, options: Object.entries(PROPOSAL_TYPE_LABELS) },
+          { id: "ready", label: "State", value: ready, options: [["ready", "Ready"], ["draft", "Draft"]] },
+        ]}
+        onFilter={(id, v) => {
+          if (id === "type") setType(v)
+          else setReady(v)
+          pages.setPage(1)
+        }}
+        onReset={() => {
+          setType("")
+          setReady("")
+        }}
+      >
+        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => create("website")}>
           New website proposal
         </Button>
-        <Button variant="outline" disabled={!!busy} onClick={() => create("ads")}>
+        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => create("ads")}>
           New paid ads proposal
         </Button>
-      </div>
+      </ListToolbar>
       {rows.length ? (
+        <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Client</TableHead>
+              <TableHead className="pl-3">Client</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>State</TableHead>
               <TableHead>Changed</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="pr-5 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((p) => (
+            {pages.shown.map((p) => (
               <TableRow key={p.id}>
-                <TableCell className="max-w-80 truncate">
+                <TableCell className="max-w-80 truncate pl-3">
                   <Link href={`/proposals/${p.id}`} className="font-medium hover:underline">
                     {p.title}
                   </Link>
@@ -89,7 +97,7 @@ export function ProposalList({ proposals }: { proposals: ProposalRow[] }) {
                   <Badge variant={p.readyAt ? "default" : "outline"}>{p.readyAt ? "Ready" : "Draft"}</Badge>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{shortDate(p.updatedAt)}</TableCell>
-                <TableCell className="text-right">
+                <TableCell className="py-1 pr-2 text-right">
                   <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => pdf(p)}>
                     {busy === p.id ? "Making PDF" : "PDF"}
                   </Button>
@@ -101,9 +109,11 @@ export function ProposalList({ proposals }: { proposals: ProposalRow[] }) {
             ))}
           </TableBody>
         </Table>
+        </div>
       ) : (
-        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{proposals.length ? "No proposal matches these filters." : "No proposals yet."}</p>
+        <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">{proposals.length ? "No proposal matches these filters." : "No proposals yet."}</p>
       )}
+      {rows.length > 0 && <ListPagination pages={pages} noun={["proposal", "proposals"]} />}
       <ConfirmDialog
         open={!!remove}
         onOpenChange={() => setRemove(null)}

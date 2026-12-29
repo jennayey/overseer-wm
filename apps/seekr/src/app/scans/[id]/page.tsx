@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { ReportView } from "@/components/report-view"
+import { useScans } from "@/components/scan-provider"
 import { SiteHeader } from "@/components/site-header"
 import { Card, CardContent } from "@overseer/ui/card"
 import { fetchScan } from "@/lib/saved-scans"
@@ -25,6 +26,7 @@ export default function SavedScanPage() {
 function SavedScan() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
+  const { state, reset } = useScans()
   const [report, setReport] = useState<Report | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -33,14 +35,17 @@ function SavedScan() {
   }, [id])
 
   return report ? (
-    <ReportView report={report} onNew={() => router.push("/")} saved="saved" />
+    <ReportView report={report} onNew={() => {
+        if (state.status !== "running") reset()
+        router.push("/scans/new")
+      }} saved="saved" />
   ) : error ? (
     <Card>
       <CardContent className="text-sm">
         <span className="font-medium">Couldn&apos;t open this scan: </span>
         {error}{" "}
-        <Link href="/scans" className="underline">
-          Back to history
+        <Link href="/" className="underline">
+          Back to My scans
         </Link>
       </CardContent>
     </Card>

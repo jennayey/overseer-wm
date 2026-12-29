@@ -1,27 +1,76 @@
 "use client"
 
-import { useRef, useState } from "react"
-import type { SettingSummary } from "@overseer/settings"
-import { announceApiKeysChanged } from "@overseer/ui/api-status"
+import { useEffect, useRef, useState } from "react"
+import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { toast } from "@overseer/ui/sonner"
-import { messageOf, send } from "./send"
+import { cn } from "@overseer/ui/utils"
+import type { SettingSummary } from "./index.ts"
+import { messageOf, send } from "./send.ts"
 
 function status(s: SettingSummary) {
   if (s.source === "none") return "Not set"
   return `Ends in ${s.hint}${s.source === "env" ? " (from an environment variable)" : ""}`
 }
 
-export function ApiTab({ initial }: { initial: SettingSummary[] }) {
+/**
+ * The API keys every Overseer app shares. Each app's settings page shows this same form. It talks to
+ * the home app, which answers for every app on the shared domain.
+ */
+export function ApiKeys({ initial }: { initial?: SettingSummary[] }) {
+  const [keys, setKeys] = useState(initial)
+  const [problem, setProblem] = useState("")
+
+  useEffect(() => {
+    if (initial) return
+    let live = true
+    send<{ settings: SettingSummary[] }>("GET", "/api/settings").then(
+      (r) => live && setKeys(r.settings),
+      (err) => live && setProblem(messageOf(err)),
+    )
+    return () => {
+      live = false
+    }
+  }, [initial])
+
+  if (problem) return <p role="alert" className="text-sm font-medium">{problem}</p>
+  if (!keys) return <p className="text-sm text-muted-foreground">Loading the API keys…</p>
   return (
     <div className="grid max-w-md gap-6">
-      {initial.map((s) => (
+      {keys.map((s) => (
         <KeyField key={s.key} initial={s} />
       ))}
     </div>
+  )
+}
+
+/** The Global tab of an app's settings page. */
+export function GlobalSettings() {
+  return (
+    <div className="grid gap-6">
+      <p className="text-sm text-muted-foreground">
+        These keys are shared. A change here applies to every Overseer app. The team list is in{" "}
+        {/* A plain link: the home app is its own zone. */}
+        <a href="/settings" className="underline underline-offset-4 hover:text-foreground">
+          Overseer settings
+        </a>
+        .
+      </p>
+      <ApiKeys />
+    </div>
+  )
+}
+
+/** Green when a key is set, gray when not. It does not test the key. */
+function KeyBadge({ on }: { on: boolean }) {
+  return (
+    <Badge variant="outline" className={cn("gap-1.5", on ? "border-green-200 bg-green-50 text-green-800" : "bg-muted text-muted-foreground")}>
+      <span aria-hidden className={cn("size-2 rounded-full", on ? "bg-green-600" : "bg-zinc-400")} />
+      {on ? "Connected" : "Not connected"}
+    </Badge>
   )
 }
 
@@ -41,7 +90,6 @@ function KeyField({ initial }: { initial: SettingSummary }) {
       value: next,
     })
     setSetting(saved)
-    announceApiKeysChanged()
     toast.success(done, { description: setting.label })
   }
 
@@ -70,13 +118,14 @@ function KeyField({ initial }: { initial: SettingSummary }) {
 
   return (
     <div className="grid gap-2">
-      <div className="flex h-5 items-center justify-between">
+      <div className="flex h-6 items-center gap-2">
         <Label htmlFor={setting.key}>{setting.label}</Label>
+        <KeyBadge on={setting.source !== "none"} />
         {setting.source === "saved" ? (
           <Button
             variant="link"
             size="xs"
-            className="px-0 text-muted-foreground"
+            className="ml-auto px-0 text-muted-foreground"
             aria-label={`Remove ${setting.label}`}
             onClick={() => setConfirming(true)}
           >

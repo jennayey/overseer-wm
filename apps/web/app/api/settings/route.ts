@@ -1,10 +1,10 @@
 import { dbErrorResponse } from "@overseer/db"
-import { isSettingKey, setSetting, settingsStatus, summarizeSettings } from "@overseer/settings"
+import { isSettingKey, setSetting, summarizeSettings } from "@overseer/settings"
 
-// Behind the login (see proxy.ts). Says only whether each key is set. The top bar of every app calls it.
+// Behind the login (see proxy.ts). Never answers with a key itself. The settings page of every app calls it.
 export async function GET() {
   try {
-    return Response.json({ keys: await settingsStatus() }, { headers: { "cache-control": "no-store" } })
+    return Response.json({ settings: await summarizeSettings() }, { headers: { "cache-control": "no-store" } })
   } catch (err) {
     return dbErrorResponse(err)
   }
