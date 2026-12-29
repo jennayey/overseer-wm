@@ -22,7 +22,7 @@ export function ImageField({ label, hint, kind, value, onChange }: { label: stri
       <Label htmlFor={id}>{label}</Label>
       <div className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {value ? <img src={imgUrl(value)} alt="" className="h-14 w-20 rounded-md border bg-muted object-contain" /> : null}
+        {value ? <img src={imgUrl(value)} alt="" className={`h-14 w-20 rounded-md border object-contain ${kind === "logo" ? "bg-zinc-800 p-1" : "bg-muted"}`} /> : null}
         <Button asChild variant="outline" size="sm">
           <label htmlFor={id} className="cursor-pointer">
             {busy ? "Uploading" : value ? "Replace" : "Upload"}

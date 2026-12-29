@@ -40,7 +40,7 @@ ${REPORT_CSS}
 .rpt-page:last-child{break-after:auto}
 .rpt-narrative,[contenteditable]{border-color:transparent!important;outline:none!important}
 .rpt-editable:empty::before{content:none!important}
-.rpt-img-replace,.rpt-img-empty-hint{display:none!important}
+.rpt-img-replace,.rpt-img-empty-hint,.rpt-mockup-placeholder,.rpt-empty{display:none!important}
 </style></head><body><div class="rpt-preview-wrapper">${html}</div></body></html>`
 
   const context = await (await getBrowser()).newContext({ viewport: { width: 816, height: 1155 } })

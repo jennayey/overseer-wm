@@ -24,8 +24,8 @@ export function ScanProgress({
 }) {
   const pct = total ? Math.round((done / total) * 100) : 0
   return (
-    <Card>
-      <CardContent className="grid gap-4">
+    <Card className="min-w-0">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
@@ -43,7 +43,7 @@ export function ScanProgress({
             </div>
           </div>
           {onStop && (
-            <Button variant="outline" size="sm" onClick={onStop}>
+            <Button variant="outline" size="sm" className="shrink-0" onClick={onStop}>
               <Square />
               Stop
             </Button>

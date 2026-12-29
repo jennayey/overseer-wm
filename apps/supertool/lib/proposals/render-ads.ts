@@ -267,7 +267,7 @@ export function renderAdsProposal(data: ProposalData, ctx: RenderContext): Html[
       const src = data.screenshots?.[`shot${i}`];
       const box = src
         ? `<div class="rpt-pa-shot-imgbox"><img src="${imgUrl(src)}" alt=""></div>`
-        : `<div class="rpt-pa-shot-imgbox" style="min-height:110px">Upload a screenshot in the form panel</div>`;
+        : `<div class="rpt-pa-shot-imgbox rpt-empty" style="min-height:110px">Upload a screenshot in the form panel</div>`;
       return `<div class="rpt-pa-shot-row">
         <div class="rpt-pa-shot-head">
           <div class="rpt-pa-shot-label">${edt(`shot${i}Label`, f[`shot${i}Label`])}</div>
