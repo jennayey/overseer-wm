@@ -38,7 +38,7 @@ export function SuiteHeader({
 }) {
   return (
     <header className="flex w-full items-center justify-between gap-3 px-4 py-5 sm:px-8 sm:pt-10 sm:pb-6">
-      <div className="min-w-0 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{title}</div>
+      <div className="min-w-0 truncate text-lg font-semibold tracking-tight sm:text-3xl">{title}</div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">
         {action}
         <Button asChild variant="ghost" size="icon">

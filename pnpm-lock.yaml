@@ -23,6 +23,12 @@ importers:
       '@overseer/drive':
         specifier: workspace:*
         version: link:../../packages/drive
+      '@overseer/reports':
+        specifier: workspace:*
+        version: link:../../packages/reports
+      '@overseer/settings':
+        specifier: workspace:*
+        version: link:../../packages/settings
       '@overseer/trello':
         specifier: workspace:*
         version: link:../../packages/trello
