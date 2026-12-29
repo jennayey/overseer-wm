@@ -12,6 +12,8 @@ export interface PsiResult {
   strategy: Strategy
   scores: { performance: number | null; accessibility: number | null; seo: number | null }
   metrics: Record<string, string | null>
+  /** Extra Lighthouse audits, used by Supertool proposals ("why the site is slow"). */
+  details?: Record<string, string | null>
 }
 
 export class PsiError extends Error {
@@ -60,6 +62,14 @@ export async function fetchPageSpeed(url: string, strategy: Strategy, apiKey?: s
       "Total Blocking Time": audit("total-blocking-time"),
       "Cumulative Layout Shift": audit("cumulative-layout-shift"),
       "Speed Index": audit("speed-index"),
+    },
+    details: {
+      timeToInteractive: audit("interactive"),
+      interactionToNextPaint: audit("interaction-to-next-paint") ?? audit("experimental-interaction-to-next-paint"),
+      unusedJavascript: audit("unused-javascript"),
+      unusedCss: audit("unused-css-rules"),
+      modernImages: audit("modern-image-formats"),
+      fontDisplay: audit("font-display"),
     },
   }
 }

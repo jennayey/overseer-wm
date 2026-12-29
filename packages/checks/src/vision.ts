@@ -37,12 +37,16 @@ export async function analyzeScreenshot(opts: {
   criteria: VisionCriterion[]
   apiKey: string
   viewport?: string
+  /** What "pass": true stands for. The default suits criteria that look for problems. */
+  passMeans?: string
+  /** Background about the business, such as Supertool's industry notes. */
+  context?: string
   model?: string
   signal?: AbortSignal
 }): Promise<VisionResult[]> {
   const list = opts.criteria.map((c, i) => `${i + 1}. ${c.label} (id "${c.id}"): ${c.instruction}`).join("\n")
   const prompt = `You are reviewing a ${opts.viewport ?? "desktop"} screenshot of the website ${opts.pageUrl}.
-For EACH criterion, answer with "pass" (true when there is no problem, false when there is one, null when unclear) and a one or two sentence "detail".
+${opts.context ? `${opts.context}\n` : ""}For EACH criterion, answer with "pass" (${opts.passMeans ?? "true when there is no problem, false when there is one, null when unclear"}) and a one or two sentence "detail".
 
 ${list}
 
@@ -53,7 +57,7 @@ Respond with raw JSON only, shaped like {"<id>": {"pass": true, "detail": "..."}
     headers: { "content-type": "application/json", "x-goog-api-key": opts.apiKey },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: opts.mimeType, data: opts.imageBase64 } }] }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 2048, responseMimeType: "application/json" },
+      generationConfig: { temperature: 0.1, maxOutputTokens: 4096, responseMimeType: "application/json" },
     }),
     signal: opts.signal,
   })

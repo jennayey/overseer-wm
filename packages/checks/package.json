@@ -10,7 +10,8 @@
     "./tracking": "./src/tracking.ts",
     "./psi": "./src/psi.ts",
     "./a11y": "./src/a11y.ts",
-    "./vision": "./src/vision.ts"
+    "./vision": "./src/vision.ts",
+    "./collect": "./src/collect.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

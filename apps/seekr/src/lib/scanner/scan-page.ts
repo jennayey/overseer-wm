@@ -3,11 +3,7 @@ import path from "node:path"
 import type { Finding, LinkRef, PageResult, StyleStats } from "@/lib/types"
 import { getBrowser } from "@overseer/browser"
 import { detectBlockedSite, explainNavigationError } from "@overseer/browser/blocked"
-import type { PageMeta } from "@overseer/checks"
-import { AXE_RUN, altTextReview, axeFindings, type AxeViolation, type ImageInfo } from "@overseer/checks/a11y"
-import { ogFindings, ogRows, type OgImageSize } from "@overseer/checks/og"
-import { seoPageChecks } from "@overseer/checks/seo"
-import { detectPlatform, detectTrackers } from "@overseer/checks/tracking"
+import { FACTS_SCRIPT, type PageFacts, runPageChecks } from "@overseer/checks/collect"
 import { isCrawlable, isSameSite, stripHash } from "@overseer/crawl/links"
 import { CLICK_TEST_SCRIPT, COLLECT_SCRIPT } from "./inpage"
 import { DEFAULT_SPELL_LISTS, type SpellLists } from "@/lib/spell-settings"
@@ -23,9 +19,6 @@ function getAxeSource() {
 
 interface Collected {
   title: string
-  lang: string
-  meta: Record<string, string | null>
-  h1: { text: string; selector: string }[]
   links: LinkRef[]
   deadLinks: {
     selector: string
@@ -41,9 +34,6 @@ interface Collected {
   anchorIds: string[]
   text: string
   styles: StyleStats
-  allMeta: Record<string, string>
-  jsonLdTypes: string[]
-  images: ImageInfo[]
 }
 
 interface ClickCandidate {
@@ -163,6 +153,8 @@ export async function scanPage(
   }
 
   const collected = (await page.evaluate(COLLECT_SCRIPT)) as Collected
+  // Read before the click test below, which can change the page.
+  const facts = await page.evaluate<PageFacts>(FACTS_SCRIPT)
 
   // Dead links and buttons: click each candidate and see if anything happens.
   let clicked: ClickCandidate[] = []
@@ -287,35 +279,17 @@ export async function scanPage(
     })
   }
 
-  // Shared checks: deep SEO, social sharing tags, tracking, platform
-  const pageMeta: PageMeta = {
-    url: finalUrl,
-    title: collected.title,
-    lang: collected.lang,
-    meta: collected.allMeta,
-    canonical: collected.meta.canonical,
-    h1: collected.h1,
-    jsonLdTypes: collected.jsonLdTypes,
-  }
-  for (const f of seoPageChecks(pageMeta)) add(f)
-  const ogImage = collected.allMeta["og:image"]
-  const ogImageSize = ogImage ? await measureImage(page, ogImage, finalUrl) : null
-  const og = ogRows(collected.allMeta, finalUrl, ogImageSize)
-  for (const f of ogFindings(og)) add(f)
-  const trackers = detectTrackers(`${html}\n${requested.join("\n")}`)
-  const platform = detectPlatform(`${html}\n${requested.join("\n")}`, headers)
-
-  // Accessibility (axe-core) and the alt text review
-  if (on("accessibility")) {
-    try {
-      await page.addScriptTag({ content: await getAxeSource() })
-      const violations = (await page.evaluate(AXE_RUN)) as AxeViolation[]
-      for (const f of axeFindings(violations)) add(f)
-    } catch (err) {
-      console.error("axe failed", err)
-    }
-  }
-  if (on("alt-text")) for (const f of altTextReview(collected.images)) add(f)
+  // Shared checks: deep SEO, social sharing tags, tracking, platform, accessibility, alt text
+  const shared = await runPageChecks(page, {
+    finalUrl,
+    html,
+    requested,
+    headers,
+    axeSource: on("accessibility") ? await getAxeSource() : null,
+    altText: on("alt-text"),
+    facts,
+  })
+  for (const f of shared.findings) add(f)
 
   // Typos
   if (on("spelling")) try {
@@ -377,37 +351,8 @@ export async function scanPage(
     styles: collected.styles,
     screenshot,
     durationMs: Date.now() - started,
-    seo: { og, trackers, platform, jsonLdTypes: collected.jsonLdTypes },
+    seo: { og: shared.og, trackers: shared.trackers, platform: shared.platform, jsonLdTypes: shared.facts.jsonLdTypes },
   }
-}
-
-/** Loads an image in the page to read its real size (for the og:image check). */
-async function measureImage(page: import("playwright-core").Page, src: string, base: string): Promise<OgImageSize | null> {
-  let abs: string
-  try {
-    abs = new URL(src, base).href
-  } catch {
-    return null
-  }
-  return page
-    .evaluate(
-      (u) =>
-        new Promise<{ width: number; height: number } | null>((resolve) => {
-          const img = new Image()
-          const t = setTimeout(() => resolve(null), 6000)
-          img.onload = () => {
-            clearTimeout(t)
-            resolve({ width: img.naturalWidth, height: img.naturalHeight })
-          }
-          img.onerror = () => {
-            clearTimeout(t)
-            resolve(null)
-          }
-          img.src = u
-        }),
-      abs,
-    )
-    .catch(() => null)
 }
 
 function dedupe(list: string[]) {
