@@ -1,0 +1,518 @@
+"use client"
+
+import { type ReactNode, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { downloadBlob, downloadCsv, downloadJson, exportBaseName } from "@overseer/reports/export"
+import { Badge } from "@overseer/ui/badge"
+import { Button } from "@overseer/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
+import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
+import { Label } from "@overseer/ui/label"
+import { Progress } from "@overseer/ui/progress"
+import { Select } from "@overseer/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
+import { Textarea } from "@overseer/ui/textarea"
+import { apiUrl } from "@/lib/base-path"
+import { shownStatus, STATUS_LABELS } from "@/lib/audit/list"
+import { checkGroups, resultWord } from "@/lib/audit/groups"
+import { SCORE_CATEGORIES, tierOf } from "@/lib/audit/scoring"
+import type { AuditData, PsiSide } from "@/lib/audit/types"
+import { attempt, call, fetchFile, shortDate } from "@/lib/client"
+import type { Audit } from "@/lib/server/store"
+import { useScans } from "./scan-provider"
+import { PassBadge } from "./score"
+
+type Named = { id: string; name: string }
+type Shot = { pageUrl: string; viewport: "desktop" | "mobile"; createdAt: string }
+
+export function AuditReport({ audit, shots, partners, industries }: { audit: Audit; shots: Shot[]; partners: Named[]; industries: Named[] }) {
+  const router = useRouter()
+  const scans = useScans()
+  const [busy, setBusy] = useState("")
+  const [confirm, setConfirm] = useState(false)
+  const a = audit.audit
+  const inTab = scans.active.has(audit.id)
+  const status = inTab ? "running" : shownStatus(audit)
+  const file = exportBaseName("supertool", audit.url, audit.finishedAt ?? audit.createdAt)
+
+  async function run(name: string, work: () => Promise<unknown>, done?: string) {
+    setBusy(name)
+    const ok = await attempt(work, done)
+    setBusy("")
+    return ok
+  }
+
+  const rescan = () =>
+    run("scan", async () => {
+      await call("/api/audits/requeue", { body: { ids: [audit.id] } })
+      scans.start([{ id: audit.id, host: audit.host }])
+      router.refresh()
+    })
+  const openProposal = () =>
+    run("proposal", async () => {
+      const { id, isNew } = await call<{ id: string; isNew: boolean }>("/api/proposals", { body: { type: "audit", auditId: audit.id } })
+      router.push(`/proposals/${id}${isNew ? "?new=1" : ""}`)
+    })
+  const download = (path: string) =>
+    run(path, async () => {
+      const f = await fetchFile(path)
+      downloadBlob(f.blob, f.name)
+    })
+  const patch = (body: object, done?: string) => attempt(() => call(`/api/audits/${audit.id}`, { method: "PATCH", body }).then(() => router.refresh()), done)
+
+  function exportCsv() {
+    downloadCsv(file, [
+      ["Type", "Result", "Name", "Details", "Pages"],
+      ...checkGroups(audit).flatMap((g) => g.checks.map(([, c]) => [g.title, resultWord(c.pass), c.label, c.detail, ""])),
+      ...(a?.findings ?? []).map((f) => ["Finding", f.severity, f.title, [f.message, f.fix].filter(Boolean).join(" Fix: "), f.pages.join("\n")]),
+    ])
+  }
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{audit.host.replace(/^www\./, "")}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            <a href={audit.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+              {audit.url}
+            </a>
+            {" · "}
+            {STATUS_LABELS[status]}
+            {audit.finishedAt && ` · ${shortDate(audit.finishedAt)}`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={openProposal} disabled={!a || !!busy}>
+            {audit.proposalId ? "Open proposal" : "Make proposal"}
+          </Button>
+          <Button variant="outline" onClick={rescan} disabled={inTab || !!busy}>
+            {audit.status === "queued" ? "Scan now" : "Scan again"}
+          </Button>
+          {a && (
+            <>
+              <Button variant="outline" onClick={() => download(`/api/audits/${audit.id}/pdf`)} disabled={!!busy}>
+                {busy.endsWith("/pdf") ? "Making PDF" : "PDF"}
+              </Button>
+              <Button variant="outline" onClick={exportCsv}>
+                CSV
+              </Button>
+              <Button variant="outline" onClick={() => downloadJson(file, { url: audit.url, scannedAt: audit.finishedAt, scores: audit.scores, audit: a, checklist: audit.checklist, pagespeed: audit.speed })}>
+                JSON
+              </Button>
+            </>
+          )}
+          <Button variant="ghost" onClick={() => setConfirm(true)}>
+            Delete
+          </Button>
+        </div>
+      </div>
+
+      {status === "failed" && (
+        <div role="alert" className="mb-6 rounded-lg border border-destructive/40 px-4 py-3 text-sm">
+          <p className="font-medium">{audit.failLabel}</p>
+          <p className="text-muted-foreground">{audit.failDetail}</p>
+          {a && <p className="mt-1 text-muted-foreground">Below are the results of the last scan that worked.</p>}
+        </div>
+      )}
+      {status === "interrupted" && <p className="mb-6 rounded-lg border px-4 py-3 text-sm">This scan was interrupted, probably because its browser tab was closed. Scan it again to finish.</p>}
+      {!!a?.notes?.length && (
+        <ul className="mb-6 rounded-lg border px-4 py-3 text-sm text-muted-foreground">
+          {a.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
+
+      {a ? (
+        <Tabs defaultValue="overview" className="gap-6">
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="findings">Findings</TabsTrigger>
+            <TabsTrigger value="pages">Pages</TabsTrigger>
+            <TabsTrigger value="screenshots">Screenshots</TabsTrigger>
+            <TabsTrigger value="technical">Technical</TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview">
+            <Overview audit={audit} />
+          </TabsContent>
+          <TabsContent value="findings">
+            <Findings a={a} />
+          </TabsContent>
+          <TabsContent value="pages">
+            <Pages a={a} busy={busy} onDownload={(url, format) => download(`/api/audits/${audit.id}/page-file?format=${format}&page=${encodeURIComponent(url)}`)} />
+          </TabsContent>
+          <TabsContent value="screenshots">
+            <Screenshots audit={audit} a={a} shots={shots} />
+          </TabsContent>
+          <TabsContent value="technical">
+            <Technical a={a} />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        status !== "failed" && <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{inTab ? "Scanning now. The results appear here when it finishes." : "This website has not been scanned yet."}</p>
+      )}
+
+      <div className="mt-10 grid gap-4 border-t pt-6 sm:grid-cols-2">
+        <Pick label="Partner" value={audit.partnerId} options={partners} none="No partner" onChange={(partnerId) => patch({ partnerId }, "Saved.")} />
+        <Pick label="Industry" value={audit.industryId} options={industries} none="No industry" onChange={(industryId) => patch({ industryId }, "Saved. Scan again to use this industry's checks.")} />
+        <div className="grid gap-2 sm:col-span-2">
+          <Label htmlFor="notes">Notes</Label>
+          <Textarea id="notes" defaultValue={audit.notes} rows={3} onBlur={(e) => e.target.value !== audit.notes && patch({ notes: e.target.value }, "Notes saved.")} />
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={`Delete the audit of ${audit.host}?`}
+        description="Its screenshots and proposal are deleted too. This cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (await run("delete", () => call("/api/audits", { method: "DELETE", body: { ids: [audit.id] } }))) router.push("/")
+        }}
+      />
+    </>
+  )
+}
+
+function Pick({ label, value, options, none, onChange }: { label: string; value: string | null; options: Named[]; none: string; onChange: (v: string | null) => void }) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={label}>{label}</Label>
+      <Select id={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="w-full">
+        <option value="">{none}</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </Select>
+    </div>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  )
+}
+
+const SPEED: [string, string][] = [
+  ["largestContentfulPaint", "Largest Contentful Paint"],
+  ["firstContentfulPaint", "First Contentful Paint"],
+  ["totalBlockingTime", "Total Blocking Time"],
+  ["cumulativeLayoutShift", "Cumulative Layout Shift"],
+  ["speedIndex", "Speed Index"],
+]
+
+function Overview({ audit }: { audit: Audit }) {
+  const [show, setShow] = useState("all")
+  const groups = checkGroups(audit)
+  const total = audit.total ?? 0
+  const tier = tierOf(total)
+  const speeds: [string, PsiSide | null | undefined][] = [["Mobile", audit.speed?.mobile], ["Desktop", audit.speed?.desktop]]
+  return (
+    <div className="grid gap-6">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title={`Score: ${total} out of 20`}>
+          <p className="mb-4 text-sm text-muted-foreground">
+            {tier.label}. {tier.action}.
+          </p>
+          <dl className="grid gap-3">
+            {SCORE_CATEGORIES.map((c) => {
+              const points = audit.scores?.[c.key] ?? 0
+              return (
+                <div key={c.key} className="grid grid-cols-[1fr_7rem_3rem] items-center gap-3 text-sm">
+                  <dt title={c.hint}>{c.label}</dt>
+                  <dd>
+                    <Progress value={(points / c.max) * 100} aria-label={c.label} />
+                  </dd>
+                  <dd className="text-right tabular-nums">
+                    {points}/{c.max}
+                  </dd>
+                </div>
+              )
+            })}
+          </dl>
+        </Section>
+        <Section title="PageSpeed">
+          {audit.speed ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead />
+                  {speeds.map(([name]) => (
+                    <TableHead key={name}>{name}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(["performance", "accessibility", "seo"] as const).map((k) => (
+                  <TableRow key={k}>
+                    <TableCell className="font-medium">{{ performance: "Performance", accessibility: "Accessibility", seo: "SEO" }[k]}</TableCell>
+                    {speeds.map(([name, s]) => (
+                      <TableCell key={name} className="font-medium tabular-nums">
+                        {s?.scores?.[k] ?? "-"}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+                {SPEED.map(([k, label]) => (
+                  <TableRow key={k}>
+                    <TableCell>{label}</TableCell>
+                    {speeds.map(([name, s]) => (
+                      <TableCell key={name} className="tabular-nums">
+                        {s?.metrics?.[k] ?? "-"}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-sm text-muted-foreground">No PageSpeed results. Scan again to try once more.</p>
+          )}
+        </Section>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Label htmlFor="show">Show checks</Label>
+        <Select id="show" value={show} onChange={(e) => setShow(e.target.value)} className="w-36">
+          <option value="all">All</option>
+          <option value="Fail">Failed</option>
+          <option value="Pass">Passed</option>
+          <option value="Unsure">Unsure</option>
+        </Select>
+      </div>
+      {groups.map((g) => {
+        const rows = g.checks.filter(([, c]) => show === "all" || resultWord(c.pass) === show)
+        if (!rows.length) return null
+        return (
+          <Section key={g.title} title={g.title}>
+            <ul className="divide-y">
+              {rows.map(([id, c]) => (
+                <li key={id} className="grid grid-cols-[4.5rem_1fr] gap-3 py-3 text-sm first:pt-0 last:pb-0">
+                  <span>
+                    <PassBadge pass={c.pass} />
+                  </span>
+                  <div>
+                    <p className="font-medium">{c.label}</p>
+                    <p className="text-muted-foreground wrap-anywhere">{c.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )
+      })}
+    </div>
+  )
+}
+
+function Findings({ a }: { a: AuditData }) {
+  const [level, setLevel] = useState("")
+  const [category, setCategory] = useState("")
+  if (!a.findings) return <p className="text-sm text-muted-foreground">This audit comes from the original Supertool, which did not list findings. Scan again to get them.</p>
+  if (!a.findings.length) return <p className="text-sm text-muted-foreground">Nothing found.</p>
+  const categories = [...new Set(a.findings.map((f) => f.category))].sort()
+  const rows = a.findings.filter((f) => (!level || f.severity === level) && (!category || f.category === category))
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap gap-2">
+        <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="w-40">
+          <option value="">All levels</option>
+          <option value="critical">Critical</option>
+          <option value="warning">Warning</option>
+          <option value="info">Info</option>
+        </Select>
+        <Select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className="w-44">
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c === "seo" ? "SEO" : c[0].toUpperCase() + c.slice(1)}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <ul className="divide-y rounded-xl border">
+        {rows.map((f) => (
+          <li key={f.rule} className="grid gap-1 px-4 py-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={f.severity === "critical" ? "destructive" : f.severity === "warning" ? "secondary" : "outline"}>{f.severity}</Badge>
+              <span className="font-medium">{f.title}</span>
+              <span className="text-muted-foreground">
+                {f.pages.length} page{f.pages.length === 1 ? "" : "s"}
+              </span>
+            </div>
+            <p className="text-muted-foreground wrap-anywhere">{f.message}</p>
+            {f.fix && <p className="wrap-anywhere">Fix: {f.fix}</p>}
+            <details className="text-muted-foreground">
+              <summary className="cursor-pointer">Pages</summary>
+              <ul className="mt-1 grid gap-0.5">
+                {f.pages.map((p) => (
+                  <li key={p} className="truncate">
+                    {p}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Pages({ a, busy, onDownload }: { a: AuditData; busy: string; onDownload: (url: string, format: "html" | "mhtml") => void }) {
+  return (
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">Downloads open the page again and save it as it is now. MHTML keeps the pictures and styles in one file.</p>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Page</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Description</TableHead>
+            <TableHead className="text-right">Download</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {a.results.map((p) => (
+            <TableRow key={p.url}>
+              <TableCell className="max-w-80">
+                <p className="truncate font-medium">{p.title || "No title"}</p>
+                <a href={p.url} target="_blank" rel="noreferrer" className="block truncate text-muted-foreground hover:underline">
+                  {p.url}
+                </a>
+              </TableCell>
+              <TableCell>{p.error ? <span title={p.error}>Failed</span> : (p.status ?? "-")}</TableCell>
+              <TableCell className="max-w-72 truncate text-muted-foreground">{p.seo?.description || "Missing"}</TableCell>
+              <TableCell className="text-right">
+                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => onDownload(p.url, "html")}>
+                  HTML
+                </Button>
+                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => onDownload(p.url, "mhtml")}>
+                  MHTML
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+
+function Screenshots({ audit, a, shots }: { audit: Audit; a: AuditData; shots: Shot[] }) {
+  // A new time makes the browser load the new picture.
+  const [taken, setTaken] = useState<Record<string, string>>(Object.fromEntries(shots.map((s) => [`${s.viewport} ${s.pageUrl}`, s.createdAt])))
+  const [busy, setBusy] = useState("")
+  const wanted: { url: string; viewport: "desktop" | "mobile" }[] = [
+    { url: audit.url, viewport: "desktop" },
+    { url: audit.url, viewport: "mobile" },
+    ...a.results.filter((p) => p.url !== audit.url && !p.error).map((p) => ({ url: p.url, viewport: "desktop" as const })),
+  ]
+  async function take(url: string, viewport: "desktop" | "mobile") {
+    const key = `${viewport} ${url}`
+    setBusy(key)
+    if (await attempt(() => call(`/api/audits/${audit.id}/screenshot`, { body: { page: url, viewport } }))) setTaken((t) => ({ ...t, [key]: new Date().toISOString() }))
+    setBusy("")
+  }
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">Screenshots are deleted after 3 days to save space. You can take one again at any time.</p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {wanted.map(({ url, viewport }) => {
+          const key = `${viewport} ${url}`
+          const src = apiUrl(`/api/audits/${audit.id}/screenshot?viewport=${viewport}&page=${encodeURIComponent(url)}&t=${encodeURIComponent(taken[key] ?? "")}`)
+          return (
+            <figure key={key} className="overflow-hidden rounded-lg border">
+              {taken[key] ? (
+                <a href={src} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={src} alt={`${viewport} screenshot of ${url}`} loading="lazy" className="h-56 w-full bg-muted object-cover object-top" />
+                </a>
+              ) : (
+                <div className="flex h-56 items-center justify-center bg-muted text-sm text-muted-foreground">No screenshot</div>
+              )}
+              <figcaption className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span className="truncate" title={url}>
+                  {new URL(url).pathname} <span className="text-muted-foreground">{viewport}</span>
+                </span>
+                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => take(url, viewport)}>
+                  {busy === key ? "Taking" : "Take again"}
+                </Button>
+              </figcaption>
+            </figure>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function Technical({ a }: { a: AuditData }) {
+  const ids = (o: Record<string, number> | undefined) => Object.keys(o ?? {}).join(", ") || "Not found"
+  const rows: [string, string][] = [
+    ["Platform", a.platform?.join(", ") || "Not detected"],
+    ["Server", a.server || "Not shown"],
+    ["Google Tag Manager", ids(a.tracking?.gtm)],
+    ["Google Analytics 4", ids(a.tracking?.ga4)],
+    ["Universal Analytics (retired)", ids(a.tracking?.ua)],
+    ["Google Ads", ids(a.tracking?.ads)],
+    ["Meta Pixel", ids(a.tracking?.metaPixel)],
+    ["Search Console tag", a.tracking?.gsc ? "Found" : "Not found"],
+    ["robots.txt", a.siteChecks?.robots ? "Found" : "Missing"],
+    ["Sitemap", a.siteChecks?.sitemap ? "Found" : "Missing"],
+    ["llms.txt", a.siteChecks?.llms ? "Found" : "Missing"],
+    ["Schema types", ids(a.schemaAgg)],
+    ["Images without alt text", `${a.assets?.missingAlt ?? 0} of ${a.assets?.images ?? 0}`],
+  ]
+  return (
+    <div className="grid gap-6">
+      <Section title="Technology and tracking">
+        <dl className="divide-y text-sm">
+          {rows.map(([k, v]) => (
+            <div key={k} className="grid grid-cols-[14rem_1fr] gap-4 py-2">
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd className="wrap-anywhere">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+      {!!a.og?.length && (
+        <Section title="Social sharing tags, home page">
+          <ul className="divide-y text-sm">
+            {a.og.map((r) => (
+              <li key={r.tag} className="grid grid-cols-[9rem_5rem_1fr] gap-3 py-2">
+                <span>{r.tag}</span>
+                <span>
+                  <Badge variant={r.status === "pass" ? "outline" : r.status === "warn" ? "secondary" : "destructive"}>{r.status}</Badge>
+                </span>
+                <span className="wrap-anywhere">
+                  {r.value || "Missing"} <span className="text-muted-foreground">{r.note ?? r.rule}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {a.robotsText && (
+        <Section title="robots.txt">
+          <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">{a.robotsText}</pre>
+        </Section>
+      )}
+      <p className="text-sm text-muted-foreground">
+        Want the checks changed? Edit the <Link href="/checklist" className="underline underline-offset-4">checklist</Link>.
+      </p>
+    </div>
+  )
+}

@@ -18,7 +18,7 @@ const APPS: { id: SuiteApp; href: string; label: string }[] = [
 export function SuiteHeader({ current, children }: { current: SuiteApp; children?: ReactNode }) {
   return (
     <header className="border-b">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>*]:shrink-0">
         <a href="/" className="text-lg font-semibold tracking-tight">
           Overseer
         </a>

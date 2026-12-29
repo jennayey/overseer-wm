@@ -1,13 +1,25 @@
-import { SuiteHeader } from "@overseer/ui/suite-header"
+import Link from "next/link"
+import { Button } from "@overseer/ui/button"
+import { AuditList } from "@/components/audit-list"
+import { PageHead, withData } from "@/components/shell"
+import { listAudits, listIndustries, listLists, listPartners } from "@/lib/server/store"
 
-export default function Page() {
+export const metadata = { title: "Audits · Supertool" }
+
+export default async function AuditsPage() {
   return (
     <>
-      <SuiteHeader current="supertool" />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Supertool</h1>
-        <p className="mt-1 text-muted-foreground">Supertool is rebuilt here in phase 6. Until then, keep using the current Supertool.</p>
-      </main>
+      <PageHead title="Audits" text="Websites scored out of 20, with a proposal for each one.">
+        <Button asChild>
+          <Link href="/audits/new">New audit</Link>
+        </Button>
+      </PageHead>
+      {await withData(
+        () => Promise.all([listAudits(), listLists(), listPartners(), listIndustries()]),
+        ([audits, lists, partners, industries]) => (
+          <AuditList audits={audits} lists={lists} partners={partners.map(({ id, name }) => ({ id, name }))} industries={industries.map(({ id, name }) => ({ id, name }))} />
+        ),
+      )}
     </>
   )
 }

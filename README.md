@@ -8,7 +8,7 @@ serves them all on one domain by path (Next.js multi-zones):
 | `/`, `/login`, `/settings` | Home app (owns the domain) | `apps/web` |
 | `/seekr` | Seekr (QA) | `apps/seekr` |
 | `/dashboard` | Rover-Dashboard (projects) | `apps/dashboard` |
-| `/supertool` | Supertool (audits) | `apps/supertool` |
+| `/supertool` | Supertool (audits and proposals) | `apps/supertool` |
 
 Shared code lives in `packages/`:
 
