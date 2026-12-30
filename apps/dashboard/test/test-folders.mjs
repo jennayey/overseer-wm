@@ -72,7 +72,7 @@ const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: 
 const pitch = await add("New site", "Maple  Dental", "prospect");
 const base = `_prospects/Maple Dental/`, home = `${base}${month} New site/`;
 assert.deepEqual(tree(), [
-  "_archive/", "_prospects/", "_team/", base, `${base}Brand/`, home,
+  "_archive/", "_outreach/", "_prospects/", "_team/", base, `${base}Brand/`, home,
   `${home}00 Documentation/`, `${home}00 Documentation/Proposals/`, `${home}00 Documentation/SOW/`, `${home}01 Client files/`,
   `${home}02 Research and audits/`, `${home}03 Design and assets/`, `${home}04 Website Content (Blogs and Copy)/`, `${home}05 QA/`, `${home}06 Handoff/`,
 ].sort());

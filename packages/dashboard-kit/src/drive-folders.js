@@ -2,6 +2,7 @@
 // Folders that already exist in Drive are never renamed or moved by a change in this file.
 //
 //   _prospects/              clients who haven't signed yet, same shape as below
+//   _outreach/               cold proposals to companies who aren't prospects yet
 //   _archive/  _team/
 //   <Client>/
 //     Brand/
@@ -9,7 +10,7 @@
 //
 // "_prospects" is also written in packages/drive/apps-script/Code.gs, which looks for clients there.
 
-export const TOP_FOLDERS = ["_prospects", "_archive", "_team"];
+export const TOP_FOLDERS = ["_prospects", "_outreach", "_archive", "_team"];
 
 export const CLIENT_FOLDERS = ["Brand"];
 
