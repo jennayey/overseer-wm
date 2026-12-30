@@ -40,6 +40,7 @@ function toConfig(d) {
   return {
     board: d.board,
     settings: d.settings,
+    alerts: d.alerts,
     team: d.settings.team,
     general: lists[0]?.name || "General",
     categories: lists.slice(1).map((l) => l.name),
@@ -953,7 +954,7 @@ export function NewProjectPage() {
 export function SettingsPage() {
   const { config, data, load } = useDashboard();
   const tab = useSearchParams().get("tab");
-  return <DashboardSettings settings={config.settings} projects={data.projects} initial={tab} onDone={load} />;
+  return <DashboardSettings settings={config.settings} projects={data.projects} alerts={config.alerts} initial={tab} onDone={load} />;
 }
 
 export function WorkloadPage() {

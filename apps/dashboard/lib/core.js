@@ -25,6 +25,7 @@ import { PLATFORMS, listName, servicesFromLists, sortServices, toWebsite } from 
 import { briefRequest, cleanAnswers, clientBriefRequest, shownDate } from "./brief.js";
 import { cleanMonthly, cleanMonths, isMonth, monthFolder, monthLabel, monthShort, monthTasks, monthlyProblem, monthlySteps } from "./months.js";
 import { monthTab } from "../config/brief.js";
+import { alertFinished, alertMessage, alertMonth, alertsView, cleanAlerts, readAlerts, saveAlerts, sendChat, testMessage } from "./alerts.js";
 import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
 const NEEDED_ENV = ["TRELLO_KEY", "TRELLO_TOKEN", "TRELLO_BOARD_ID", "DRIVE_SCRIPT_URL", "DRIVE_SECRET"];
@@ -158,10 +159,12 @@ async function loadData(env) {
   // Clients are kept in the same list. Removed records stay in the file but are never shown.
   const records = (Array.isArray(stored.projects) ? stored.projects : []).filter((x) => x && !x.removed);
   const clients = records.filter((x) => x.type === "client").map(normalizeClient).filter((c) => c.id && c.name);
-  const projects = records.filter((x) => x.type !== "client").map((p) => normalizeProject(p, clients)).filter((p) => p.id && p.name);
+  // The Google Chat alerts keep their own record there too.
+  const alerts = readAlerts(records);
+  const projects = records.filter((x) => x.type !== "client" && x.type !== "alerts").map((p) => normalizeProject(p, clients)).filter((p) => p.id && p.name);
   // Every brief ever made, also from removed records, so a client never gets a second doc.
   const briefs = (Array.isArray(stored.projects) ? stored.projects : []).filter((x) => x?.briefDocId);
-  return { settings, clients, projects, briefs, version: d.version };
+  return { settings, clients, projects, briefs, alerts, version: d.version };
 }
 
 // ---------- settings ----------
@@ -439,15 +442,65 @@ async function viewOne(env, project, clients) {
 
 // ---------- routes ----------
 
-async function routeDashboard(env) {
-  const [{ settings, clients, projects }, snapshot] = await Promise.all([loadData(env), trelloSnapshot(env)]);
-  await saveTrelloCompletions(env, projects, snapshot);
+// Everything the dashboard shows, with what was completed in Trello saved.
+async function loadView(env) {
+  const [data, snapshot] = await Promise.all([loadData(env), trelloSnapshot(env)]);
+  await saveTrelloCompletions(env, data.projects, snapshot);
+  return { ...data, snapshot, view: buildView(data.projects, snapshot, data.settings.team) };
+}
+
+async function routeDashboard(env, site) {
+  const { settings, clients, alerts, snapshot, view } = await loadView(env);
+  await quietly(alertFinished(env, alerts, view.projects, site));
   return json({
     settings,
     clients,
+    alerts: alertsView(alerts, env),
     board: { name: snapshot.board.name, url: snapshot.board.url, list: trelloListName(env) },
-    ...buildView(projects, snapshot, settings.team),
+    ...view,
   });
+}
+
+// ---------- Google Chat alerts ----------
+
+// An alert that fails never stops the work that caused it. The scheduled check tries it again.
+const quietly = (work) => work.catch((e) => console.error("Google Chat alert failed:", e.message));
+
+// Called every 30 minutes by Vercel (vercel.json), which sends CRON_SECRET along. There is no login on this one.
+async function routeCron(request, env, site) {
+  if (!env.CRON_SECRET || request.headers.get("authorization") !== `Bearer ${env.CRON_SECRET}`) throw new HttpError(401, "Not allowed.");
+  requireEnv(env, NEEDED_ENV);
+  if (!(await loadData(env)).alerts.webhook) return json({ on: false });
+  const { alerts, view } = await loadView(env);
+  // One failing says nothing about the other. An error status makes the run show as failed in Vercel.
+  // One at a time, because Chat takes one message a second.
+  let failed;
+  for (const run of [
+    () => alertFinished(env, alerts, view.projects, site),
+    () => alertMonth(env, alerts, view.projects, site),
+    ...alerts.messages.map((m) => () => alertMessage(env, alerts, m, site)),
+  ]) {
+    try { await run(); } catch (e) { failed ||= e; }
+  }
+  if (failed) throw failed;
+  return json({ on: true });
+}
+
+async function routeSaveAlerts(env, body) {
+  const { alerts, projects } = await loadData(env);
+  const fields = cleanAlerts(alerts, body);
+  // Only turning alerts on needs to know what is finished already, also in Trello.
+  const done = fields.webhook && !alerts.webhook ? (await loadView(env)).view.projects : projects;
+  await saveAlerts(env, alerts, fields, done);
+  return json(alertsView({ ...alerts, ...fields }, env));
+}
+
+async function routeTestAlert(env, body) {
+  const text = testMessage(body.kind, body.text);
+  const { alerts } = await loadData(env);
+  if (!alerts.webhook) throw new HttpError(409, "Save a webhook link first.");
+  await sendChat(alerts.webhook, text);
+  return json({ ok: true });
 }
 
 // Which keys and links are missing, for the banner in every app. Names only, never a value.
@@ -880,8 +933,8 @@ async function routeAddTasks(env, id, body) {
   return json(await viewOne(env, r.project, clients), 201);
 }
 
-async function routeUpdateTask(env, id, taskId, body) {
-  const { project, clients } = await getProject(env, id);
+async function routeUpdateTask(env, id, taskId, body, site) {
+  const { project, clients, alerts } = await getProject(env, id);
   const task = project.tasks.find((t) => t.id === taskId);
   if (!task) throw new HttpError(404, "Task not found.");
   const fields = {};
@@ -898,7 +951,9 @@ async function routeUpdateTask(env, id, taskId, body) {
     }
   }
   const r = await driveCall(env, "updateTasks", { id, updates: [{ taskId, fields }] });
-  return json(await viewOne(env, r.project, clients));
+  const view = await viewOne(env, r.project, clients);
+  if (fields.done) await quietly(alertFinished(env, alerts, [view], site));
+  return json(view);
 }
 
 async function routeDeleteTask(env, id, taskId) {
@@ -1129,14 +1184,19 @@ export async function handle(request, env) {
     // Sign in is the shared Overseer login, checked by proxy.js before any request gets here.
 
     const method = request.method.toUpperCase();
+    // Where links in alerts lead: the home app's address, which people are logged in to.
+    const site = (env.OVERSEER_URL || url.origin).replace(/\/+$/, "");
+    if (path === "/api/cron/alerts" && method === "GET") return await routeCron(request, env, site);
     if (path === "/api/setup" && method === "GET") return await routeSetup(env);
     requireEnv(env, NEEDED_ENV);
     const upload = path.match(/^\/api\/projects\/([^/]+)\/scan-files$/);
     if (upload && method === "POST") return await routeScanFile(env, upload[1], request, url.searchParams);
     const body = ["POST", "PUT", "PATCH"].includes(method) ? await request.json().catch(() => ({})) : {};
 
-    if (path === "/api/dashboard" && method === "GET") return await routeDashboard(env);
+    if (path === "/api/dashboard" && method === "GET") return await routeDashboard(env, site);
     if (path === "/api/settings" && method === "PUT") return await routeSaveSettings(env, body);
+    if (path === "/api/alerts" && method === "PUT") return await routeSaveAlerts(env, body);
+    if (path === "/api/alerts/test" && method === "POST") return await routeTestAlert(env, body);
     if (path === "/api/projects" && method === "GET") return await routeProjectList(env);
     if (path === "/api/projects" && method === "POST") return await routeCreate(env, body);
     if (path === "/api/library" && method === "POST") return await routeSaveToLibrary(env, body);
@@ -1175,7 +1235,7 @@ export async function handle(request, env) {
     m = path.match(/^\/api\/projects\/([^/]+)\/trello$/);
     if (m && method === "POST") return await routeSendToTrello(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/tasks\/([^/]+)$/);
-    if (m && method === "PATCH") return await routeUpdateTask(env, m[1], m[2], body);
+    if (m && method === "PATCH") return await routeUpdateTask(env, m[1], m[2], body, site);
     if (m && method === "DELETE") return await routeDeleteTask(env, m[1], m[2]);
 
     return json({ error: "Not found" }, 404);

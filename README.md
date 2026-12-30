@@ -48,7 +48,8 @@ Environment variables:
 - Every project: `OVERSEER_PASSWORD` (the team password) and `AUTH_SECRET` (any long random string). Use the same values everywhere.
 - Home app: `SEEKR_URL`, `DASHBOARD_URL`, `SUPERTOOL_URL`, each zone's own Vercel address.
 - Home app, Seekr and Supertool: connect the one Supabase project under Storage, which adds `POSTGRES_URL`.
-- Zones, optional: `OVERSEER_URL`, the home app's address, so opening a zone's own address sends you to the right login page.
+- Zones, optional: `OVERSEER_URL`, the home app's address, so opening a zone's own address sends you to the right login page. The dashboard also uses it for links in alerts.
+- Dashboard, optional: `CRON_SECRET` (16 or more random letters and numbers), for the scheduled Google Chat alerts check.
 
 Open the suite through the home app's address. The zones' own addresses always ask for a login, because the
 session cookie belongs to the home domain.

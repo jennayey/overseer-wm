@@ -29,8 +29,8 @@ export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMo
 const utc = (day) => Date.parse(`${day}T00:00:00Z`);
 
 /** The day the reminder starts: 3 days before the month, or the Friday before when that is a weekend. */
-export function reminderDay(month) {
-  let at = utc(`${month}-01`) - 3 * DAY;
+export function reminderDay(month, days = 3) {
+  let at = utc(`${month}-01`) - days * DAY;
   const weekday = new Date(at).getUTCDay();
   if (weekday === 6) at -= DAY;
   if (weekday === 0) at -= 2 * DAY;
@@ -38,9 +38,9 @@ export function reminderDay(month) {
 }
 
 /** The month to get ready: the next one once its reminder starts, else the one we are in. */
-export function dueMonth(today) {
+export function dueMonth(today, days) {
   const next = addMonths(today.slice(0, 7), 1);
-  return today >= reminderDay(next) ? next : today.slice(0, 7);
+  return today >= reminderDay(next, days) ? next : today.slice(0, 7);
 }
 
 /** Whole days until the 1st. 0 or less means the month has started. */

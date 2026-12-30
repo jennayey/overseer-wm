@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server"
 import { guard } from "@overseer/auth/proxy"
 
 export function proxy(request: NextRequest) {
-  return guard(request, { publicPaths: ["/api/health"] })
+  // The scheduled alerts check has no login. It checks CRON_SECRET itself.
+  return guard(request, { publicPaths: ["/api/health", "/api/cron/alerts"] })
 }
 
 export const config = {
