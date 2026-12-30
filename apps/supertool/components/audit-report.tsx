@@ -1,18 +1,20 @@
 "use client"
 
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ChevronDown, Monitor, Smartphone } from "lucide-react"
 import { downloadBlob, downloadCsv, downloadJson, exportBaseName } from "@overseer/reports/export"
+import { ScanProgress } from "@overseer/reports/scan-progress"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@overseer/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@overseer/ui/dropdown-menu"
 import { Label } from "@overseer/ui/label"
 import { Progress } from "@overseer/ui/progress"
 import { Select } from "@overseer/ui/select"
+import { toast } from "@overseer/ui/sonner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { Textarea } from "@overseer/ui/textarea"
@@ -20,6 +22,8 @@ import { Tooltip } from "@overseer/ui/tooltip"
 import { apiUrl } from "@/lib/base-path"
 import { shownStatus, STATUS_LABELS } from "@/lib/audit/list"
 import { checkGroups, resultWord } from "@/lib/audit/groups"
+import { downloadProject } from "@/lib/audit/project-download"
+import { auditJson, reportRows } from "@/lib/audit/project-files"
 import { SCORE_CATEGORIES, tierOf } from "@/lib/audit/scoring"
 import type { AuditData, PsiSide } from "@/lib/audit/types"
 import { attempt, call, fetchFile, shortDate } from "@/lib/client"
@@ -65,6 +69,31 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
       const f = await fetchFile(path)
       downloadBlob(f.blob, f.name)
     })
+  const [project, setProject] = useState<{ done: number; total: number; step: string } | null>(null)
+  const projectAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => projectAbort.current?.abort(), [])
+  const saving = project !== null
+  useEffect(() => {
+    if (!saving) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [saving])
+  const saveProject = () =>
+    run("project", async () => {
+      const ctrl = new AbortController()
+      projectAbort.current = ctrl
+      try {
+        const { blob, missing } = await downloadProject(audit, { signal: ctrl.signal, onStep: setProject })
+        downloadBlob(blob, `${file}.zip`)
+        if (missing) toast.warning("Project downloaded, but some files could not be saved. See not-saved.txt in the zip.")
+        else toast.success("Project downloaded.")
+      } catch (err) {
+        if (!ctrl.signal.aborted) throw err
+      } finally {
+        setProject(null)
+      }
+    })
   const patch = (body: object, done?: string) => attempt(() => call(`/api/audits/${audit.id}`, { method: "PATCH", body }).then(() => router.refresh()), done)
 
   const notesField = (
@@ -73,14 +102,6 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
       <Textarea id="notes" value={notes} rows={8} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== audit.notes && patch({ notes }, "Notes saved.")} />
     </div>
   )
-
-  function exportCsv() {
-    downloadCsv(file, [
-      ["Type", "Result", "Name", "Details", "Pages"],
-      ...checkGroups(audit).flatMap((g) => g.checks.map(([, c]) => [g.title, resultWord(c.pass), c.label, c.detail, ""])),
-      ...(a?.findings ?? []).map((f) => ["Finding", f.severity, f.title, [f.message, f.fix].filter(Boolean).join(" Fix: "), f.pages.join("\n")]),
-    ])
-  }
 
   return (
     <>
@@ -117,8 +138,10 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => download(`/api/audits/${audit.id}/pdf`)}>PDF</DropdownMenuItem>
-                <DropdownMenuItem onSelect={exportCsv}>CSV</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => downloadJson(file, { url: audit.url, scannedAt: audit.finishedAt, scores: audit.scores, audit: a, checklist: audit.checklist, pagespeed: audit.speed })}>JSON</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => downloadCsv(file, reportRows(audit))}>CSV</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => downloadJson(file, auditJson(audit))}>JSON</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={saveProject}>Download project</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -128,6 +151,11 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
         </div>
       </div>
 
+      {project && (
+        <div className="mb-6">
+          <ScanProgress label="Saving the project" done={project.done} total={project.total} current={`${project.step}. Keep this page open.`} onStop={() => projectAbort.current?.abort()} />
+        </div>
+      )}
       {status === "failed" && (
         <div role="alert" className="mb-6 rounded-lg border border-destructive/40 px-4 py-3 text-sm">
           <p className="font-medium">{audit.failLabel}</p>

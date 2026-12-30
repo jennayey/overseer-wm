@@ -22,7 +22,7 @@ type PageAnswer = { scan?: PageScan; problem?: Problem }
 type VisionAnswer = { results: Record<string, CheckResult> | null; reason?: string }
 
 /** Tries again after a dropped connection, a crash or a rate limit. */
-async function retry<T>(work: () => Promise<T>, signal: AbortSignal, waits: number[]): Promise<T> {
+export async function retry<T>(work: () => Promise<T>, signal: AbortSignal, waits: number[]): Promise<T> {
   for (let i = 0; ; i++) {
     try {
       return await work()

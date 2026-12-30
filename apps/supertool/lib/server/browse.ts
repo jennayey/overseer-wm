@@ -9,6 +9,7 @@ import { runPageChecks } from "@overseer/checks/collect"
 import { isCrawlable, isSameSite, stripHash } from "@overseer/crawl/links"
 import { codeChecks, socialProfiles } from "../audit/business.ts"
 import { isKeyPage } from "../audit/pages.ts"
+import { contentText, type PageText } from "../audit/project-files.ts"
 import type { PageScan, PageSeo } from "../audit/types.ts"
 import type { Viewport } from "./shots.ts"
 
@@ -149,6 +150,27 @@ export async function scanPage(url: string, home: boolean): Promise<{ scan: Page
       ...(home ? { platform: shared.platform, og: shared.og, links: [...new Set(links.filter((l) => isSameSite(l, finalUrl) && isCrawlable(l)).map(stripHash))].slice(0, 300) } : {}),
     }
     return { scan, shot }
+  })
+}
+
+/** One visit to a page that brings back everything the project download keeps of it. Nothing is stored. */
+export async function pageBundle(url: string): Promise<{ html: string; mhtml: string; text: string; shot: Buffer | null }> {
+  return openPage(url, "desktop", async ({ page, context }) => {
+    await settle(page)
+    const shot = await capture(page, "desktop", true).catch(() => null)
+    const html = await page.content()
+    const cdp = await context.newCDPSession(page)
+    const { data: mhtml } = (await cdp.send("Page.captureSnapshot", { format: "mhtml" })) as { data: string }
+    const facts = await page.evaluate<PageText>(`(() => {
+      const clean = (s) => (s || "").trim().replace(/\\s+/g, " ");
+      return {
+        title: document.title,
+        description: document.querySelector('meta[name="description"]')?.content || "",
+        headings: [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].slice(0, 250).map((h) => ({ level: +h.tagName[1], text: clean(h.textContent).slice(0, 200) })),
+        body: (document.body ? document.body.innerText : "").slice(0, 200000),
+      };
+    })()`)
+    return { html, mhtml, text: contentText(url, facts), shot }
   })
 }
 
