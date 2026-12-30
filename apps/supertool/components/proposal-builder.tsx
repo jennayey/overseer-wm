@@ -151,7 +151,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
   )
 
   return (
-    <div className="lg:-mx-4 xl:mx-[calc((72rem-min(96vw,92rem))/2)]">
+    <div>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{proposalTitle(type, data)}</h1>
@@ -204,7 +204,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
+      <div className="grid items-start gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
         <div className="grid gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-2">
           {FORM[type].slice(0, 1).map((g) => (
             <Group key={g.title} title={g.title} open>

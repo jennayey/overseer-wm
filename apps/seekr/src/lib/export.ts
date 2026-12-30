@@ -1,8 +1,9 @@
-import { downloadCsv, downloadJson, exportBaseName } from "@overseer/reports/export"
+import { downloadCsv, downloadJson } from "@overseer/reports/export"
+import { reportFileName } from "@overseer/reports/file-name"
 import type { Report } from "@/lib/types"
 import { levelOf } from "@/lib/levels"
 
-export const exportBase = (report: Report) => exportBaseName("seekr", report.options.url, report.finishedAt)
+export const exportBase = (report: Report) => reportFileName(report.options.url, report.pages)
 
 export function exportJson(report: Report) {
   const slim = { ...report, pages: report.pages.map((p) => ({ ...p, screenshot: undefined })) }

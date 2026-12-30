@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./export": "./src/export.ts",
+    "./file-name": "./src/file-name.ts",
     "./scan-progress": "./src/scan-progress.tsx",
     "./selection": "./src/selection.ts",
     "./bulk-bar": "./src/bulk-bar.tsx",
