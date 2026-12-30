@@ -20,7 +20,7 @@ export const PROJECT_FOLDERS = [
   "01 Client files",
   "02 Research and audits",
   "03 Design and assets",
-  "04 Build",
+  "04 Website Content (Blogs and Copy)",
   "05 QA",
   "06 Handoff",
 ];
