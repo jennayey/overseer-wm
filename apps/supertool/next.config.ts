@@ -7,7 +7,7 @@ const fonts = ["./node_modules/@fontsource-variable/inter/files/inter-latin*-wgh
 // Supertool is a zone: the home app forwards /supertool/* here, so every page and asset lives under /supertool.
 const nextConfig: NextConfig = {
   basePath: "/supertool",
-  transpilePackages: ["@overseer/ui", "@overseer/auth", "@overseer/db", "@overseer/settings", "@overseer/browser", "@overseer/reports", "@overseer/checks", "@overseer/crawl"],
+  transpilePackages: ["@overseer/ui", "@overseer/auth", "@overseer/db", "@overseer/settings", "@overseer/browser", "@overseer/projects", "@overseer/reports", "@overseer/checks", "@overseer/crawl"],
   // These packages load files from disk at runtime, so they must not be bundled.
   serverExternalPackages: ["playwright-core", "@sparticuz/chromium", "axe-core", "postgres"],
   // Trace from the monorepo root so files pnpm keeps in the root node_modules/.pnpm are found.

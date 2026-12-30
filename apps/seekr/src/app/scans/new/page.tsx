@@ -46,7 +46,7 @@ export default function NewScanPage() {
   )
 }
 
-function BatchResults({ batch, onOpen, onNew }: { batch: BatchItem[]; onOpen: (r: NonNullable<BatchItem["report"]>) => void; onNew?: () => void }) {
+function BatchResults({ batch, onOpen, onNew }: { batch: BatchItem[]; onOpen: (r: NonNullable<BatchItem["report"]>, saved?: BatchItem["saved"]) => void; onNew?: () => void }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-4">
@@ -80,7 +80,7 @@ function BatchResults({ batch, onOpen, onNew }: { batch: BatchItem[]; onOpen: (r
                     <Badge variant="outline">
                       {c.warnings} {c.warnings === 1 ? "warning" : "warnings"}
                     </Badge>
-                    <Button variant="outline" size="sm" className="h-7" onClick={() => onOpen(b.report!)}>
+                    <Button variant="outline" size="sm" className="h-7" onClick={() => onOpen(b.report!, b.saved)}>
                       Open report
                     </Button>
                   </>

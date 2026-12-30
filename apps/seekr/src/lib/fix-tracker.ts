@@ -44,6 +44,8 @@ export interface Tracker {
   verifying: ScanProgress | null
   lastVerify: (VerifyResult & { pages: number }) | null
   pagesToVerify: string[]
+  /** Shows statuses that another call returned. */
+  apply: (statuses: IssueStatus[]) => void
 }
 
 /** Fix tracker for one report. Statuses are shared by everyone on the team, per site. */
@@ -171,5 +173,5 @@ export function useFixTracker(report: Report, enabled: boolean): Tracker {
 
   const stopVerify = useCallback(() => abortRef.current?.abort(), [])
 
-  return { enabled, error, stateOf, statusOf, set, counts, verify, stopVerify, verifying, lastVerify, pagesToVerify }
+  return { enabled, error, stateOf, statusOf, set, counts, verify, stopVerify, verifying, lastVerify, pagesToVerify, apply: setStatuses }
 }

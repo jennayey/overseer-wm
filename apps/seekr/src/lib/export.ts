@@ -10,10 +10,12 @@ export function exportJson(report: Report) {
   downloadJson(exportBase(report), slim)
 }
 
-export function exportCsv(report: Report) {
+export function csvRows(report: Report) {
   const rows: unknown[][] = [["Level", "Severity", "Category", "Issue", "Details", "Element", "Pages", "Fix"]]
   for (const i of report.issues) {
     rows.push([levelOf(i) === "issue" ? "Issue" : "Warning", i.severity, i.category, i.title, i.message, i.selector ?? "", i.pages.join(" "), i.fix ?? ""])
   }
-  downloadCsv(exportBase(report), rows)
+  return rows
 }
+
+export const exportCsv = (report: Report) => downloadCsv(exportBase(report), csvRows(report))

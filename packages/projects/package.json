@@ -1,0 +1,36 @@
+{
+  "name": "@overseer/projects",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./match": "./src/match.ts",
+    "./platform": "./src/platform.ts",
+    "./client": "./src/client.ts",
+    "./save-files": "./src/save-files.ts",
+    "./use-scan-project": "./src/use-scan-project.ts",
+    "./project-picker": "./src/project-picker.tsx",
+    "./project-bar": "./src/project-bar.tsx",
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@overseer/db": "workspace:*",
+    "@overseer/reports": "workspace:*",
+    "@overseer/ui": "workspace:*",
+    "lucide-react": "^1.91.0",
+    "server-only": "^0.0.1"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "react": "19.3.1",
+    "typescript": "^5"
+  }
+}

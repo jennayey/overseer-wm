@@ -3,6 +3,9 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { saveLink } from "@overseer/projects/client"
+import { ProjectPicker } from "@overseer/projects/project-picker"
+import { useProjects } from "@overseer/projects/use-scan-project"
 import { PickMenu } from "@overseer/reports/pick-menu"
 import { ScanComposer } from "@overseer/reports/scan-composer"
 import { ScanSettings, SettingRow } from "@overseer/reports/scan-settings"
@@ -26,6 +29,8 @@ export function NewAudit({ lists, partners, industries, checklist }: { lists: Na
   const [listName, setListName] = useState("")
   const [partner, setPartner] = useState("")
   const [industry, setIndustry] = useState("")
+  const [projectId, setProjectId] = useState("")
+  const { projects, error: projectsError } = useProjects()
   const [maxPages, setMaxPages] = useState(DEFAULT_PAGES)
   const [changes, setChanges] = useState<CustomScan>(FULL_SCAN)
   const [open, setOpen] = useState(false)
@@ -36,6 +41,9 @@ export function NewAudit({ lists, partners, industries, checklist }: { lists: Na
   const custom: CustomScan = { off: changes.off, checks: realChanges(items, changes.checks) }
   const isCustom = maxPages !== DEFAULT_PAGES || custom.off.length > 0 || Object.keys(custom.checks).length > 0
   const newList = list === "new" ? listName.trim() : ""
+  // Several websites are connected afterwards, each from its own report.
+  const several = valid.length > 1
+  const project = several ? undefined : projects?.find((p) => p.id === projectId)
   const listLabel = newList || lists.find((l) => l.id === list)?.name
 
   async function start() {
@@ -44,6 +52,8 @@ export function NewAudit({ lists, partners, industries, checklist }: { lists: Na
       const { ids } = await call<{ ids: string[] }>("/api/audits", {
         body: { urls: valid, listId: list === "new" ? null : list, listName: newList, partnerId: partner, industryId: industry },
       })
+      // Connected before the scan starts, so the files are saved when it ends.
+      if (project) await attempt(() => saveLink("supertool", ids[0], project))
       scans.start(ids.map((id, i) => ({ id, host: new URL(valid[i]).hostname })), { maxPages, custom })
       router.push(ids.length === 1 ? `/audits/${ids[0]}` : "/")
       router.refresh()
@@ -96,15 +106,18 @@ export function NewAudit({ lists, partners, industries, checklist }: { lists: Na
                 </Link>
               )}
             />
+            {projects && !several && <ProjectPicker projects={projects} value={projectId} onChange={setProjectId} />}
           </>
         }
         status={
-          text.trim() || listLabel ? (
+          text.trim() || listLabel || projectsError ? (
             <>
+              {projectsError && `Projects could not be loaded. ${projectsError} You can still scan. `}
               {text.trim() && `${valid.length} website${valid.length === 1 ? "" : "s"} ready to scan. `}
               {valid.length > MAX && `Up to ${MAX} websites at once. `}
               {invalid.length > 0 && `Not recognized: ${invalid.slice(0, 5).join(", ")}${invalid.length > 5 ? "…" : ""}. `}
               {listLabel && `Saving to the list ${listLabel}. `}
+              {several && "Connect each one to its project from its report. "}
               {valid.length > 0 && "Keep this tab open while it scans; you can use the rest of Supertool."}
             </>
           ) : null

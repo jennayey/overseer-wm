@@ -1,5 +1,7 @@
 import { answer, checkId, optionalId, readBody } from "@/lib/server/http"
-import { patchAudit } from "@/lib/server/store"
+import { needAudit, patchAudit } from "@/lib/server/store"
+
+export const GET = (_request: Request, ctx: RouteContext<"/api/audits/[id]">) => answer(async () => ({ audit: await needAudit(checkId((await ctx.params).id)) }))
 
 export const PATCH = (request: Request, ctx: RouteContext<"/api/audits/[id]">) =>
   answer(async () => {

@@ -1,5 +1,5 @@
 import { dbErrorResponse } from "@overseer/db"
-import { listStatuses, setStatus } from "@/lib/server/status"
+import { listStatuses, setStatus, syncFromTasks } from "@/lib/server/status"
 
 export async function GET(request: Request) {
   const site = new URL(request.url).searchParams.get("site")
@@ -36,6 +36,23 @@ export async function POST(request: Request) {
     if (err instanceof Error && err.message.startsWith("Status must")) {
       return Response.json({ error: err.message }, { status: 400 })
     }
+    return dbErrorResponse(err)
+  }
+}
+
+/** Brings the fix tracker in line with the QA tasks on the connected dashboard project. */
+export async function PUT(request: Request) {
+  const body = await request.json().catch(() => ({}))
+  if (typeof body.scanId !== "string" || !Array.isArray(body.tasks)) return Response.json({ error: "scanId and tasks are required" }, { status: 400 })
+  const tasks = (body.tasks as Record<string, unknown>[])
+    .filter((t) => t && typeof t.key === "string" && typeof t.done === "boolean")
+    .map((t) => ({ key: t.key as string, done: t.done as boolean, doneAt: new Date(String(t.doneAt)) }))
+    .filter((t) => !t.done || !Number.isNaN(t.doneAt.getTime()))
+  try {
+    const statuses = await syncFromTasks(body.scanId, tasks)
+    if (!statuses) return Response.json({ error: "Scan not found" }, { status: 404 })
+    return Response.json({ configured: true, statuses })
+  } catch (err) {
     return dbErrorResponse(err)
   }
 }

@@ -15,13 +15,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { FixTrackerBar, IssueTracker, STATE_LABEL } from "@/components/fix-tracker"
+import { ProjectPanel, TaskBadge, TaskLine } from "@/components/project-panel"
 import { SiteChecksView } from "@/components/site-checks"
 import { StyleAudit } from "@/components/style-audit"
-import { apiUrl, BASE_PATH } from "@/lib/base-path"
+import { BASE_PATH } from "@/lib/base-path"
+import { reportPdf } from "@/lib/drive-files"
 import { exportBase, exportCsv, exportJson } from "@/lib/export"
 import { type Tracker, type TrackerState, useFixTracker } from "@/lib/fix-tracker"
 import { addIgnoreWords, useIgnoreWords } from "@/lib/ignore-words"
 import { type Level, levelOf } from "@/lib/levels"
+import { useProjectPanel } from "@/lib/project-panel"
+import { problemKey } from "@/lib/qa"
 import { modeLabel, type SaveStatus } from "@/lib/saved-scans"
 import type { Category, Report, ReportIssue } from "@/lib/types"
 import { downloadBlob } from "@overseer/reports/export"
@@ -60,6 +64,8 @@ export function ReportView({
   const [states, setStates] = useState<Set<TrackerState>>(new Set(TRACKER_STATES.filter((s) => s !== "ignored")))
   const tracker = useFixTracker(report, saved === "saved")
 
+  const panel = useProjectPanel(report, saved === "saved", tracker.apply)
+
   const savedIgnore = useIgnoreWords()
   const ignored = useMemo(() => new Set(savedIgnore.map((w) => w.toLowerCase())), [savedIgnore])
   const ignoreWord = (word: string) => addIgnoreWords([word])
@@ -94,7 +100,7 @@ export function ReportView({
     // Issues first, then warnings.
     const sorted = [...filtered].sort((a, b) => Number(levelOf(a) === "warning") - Number(levelOf(b) === "warning"))
     for (const i of sorted) {
-      const key = `${i.rule}|${i.title}`
+      const key = problemKey(i)
       map.set(key, [...(map.get(key) ?? []), i])
     }
     return Array.from(map.values())
@@ -159,6 +165,8 @@ export function ReportView({
           </Button>
         </div>
       </div>
+
+      {saved === "saved" && <ProjectPanel report={report} panel={panel} issues={issues} stateOf={tracker.stateOf} />}
 
       {failedPages.length > 0 && (
         <Card className="border-foreground">
@@ -258,9 +266,11 @@ export function ReportView({
                             · {fixedCount} of {items.length} fixed
                           </span>
                         )}
+                        <TaskBadge task={panel.taskOf(first)} />
                       </div>
                     </AccordionTrigger>
                     <AccordionContent>
+                      <TaskLine task={panel.taskOf(first)} projectId={panel.scan.linked?.id} />
                       <ul className="grid gap-3">
                         {items.slice(0, 100).map((issue) => (
                           <IssueRow key={issue.id} issue={issue} onIgnoreWord={ignoreWord} tracker={tracker} />
@@ -311,14 +321,7 @@ function PdfButton({ report }: { report: Report }) {
         setBusy(true)
         setFailed(false)
         try {
-          const slim = { ...report, pages: report.pages.map((p) => ({ ...p, screenshot: undefined, findings: [], links: [], internalLinks: [], fragmentLinks: [], anchorIds: [] })) }
-          const res = await fetch(apiUrl("/api/pdf"), {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ report: slim }),
-          })
-          if (!res.ok) throw new Error(`${res.status}`)
-          downloadBlob(await res.blob(), `${exportBase(report)}.pdf`)
+          downloadBlob(await reportPdf(report), `${exportBase(report)}.pdf`)
         } catch {
           setFailed(true)
         } finally {

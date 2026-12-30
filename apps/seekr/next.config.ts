@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
     "@overseer/db",
     "@overseer/settings",
     "@overseer/browser",
+    "@overseer/projects",
     "@overseer/reports",
     "@overseer/checks",
     "@overseer/crawl",

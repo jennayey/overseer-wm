@@ -4,6 +4,10 @@ import { useCallback, useRef, useState } from "react"
 import { runQueue } from "@overseer/crawl/queue"
 import type { PsiResult } from "@overseer/checks/psi"
 import type { VisionResult } from "@overseer/checks/vision"
+import { type Project, saveLink } from "@overseer/projects/client"
+import { saveIfConnected } from "@overseer/projects/save-files"
+import { toast } from "@overseer/ui/sonner"
+import { driveFiles } from "@/lib/drive-files"
 import { buildReport, type SiteInput } from "@/lib/analyze"
 import { saveToHistory } from "@/lib/history"
 import { type SaveStatus, saveScanToServer } from "@/lib/saved-scans"
@@ -241,7 +245,7 @@ export function useScan() {
 
   const stop = useCallback(() => abortRef.current?.abort(), [])
 
-  const start = useCallback(async (options: ScanOptions) => {
+  const start = useCallback(async (options: ScanOptions, project?: Pick<Project, "id" | "name">) => {
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
@@ -255,6 +259,16 @@ export function useScan() {
     saveToHistory(report)
     setState({ status: "done", report, saved: "saving" })
     const saved = await saveScanToServer(report)
+    // Connect before showing it as saved, so the report opens with its project.
+    if (project && saved.status === "saved") {
+      try {
+        await saveLink("seekr", report.id, project)
+        const { folder, files } = driveFiles(report)
+        void saveIfConnected("seekr", report.id, folder, () => files).catch((err: Error) => toast.error("The files weren't saved to Drive", { description: err.message }))
+      } catch (err) {
+        toast.error(`The scan wasn't connected to ${project.name}`, { description: `${(err as Error).message} You can connect it from the report.` })
+      }
+    }
     setState((s) => (s.status === "done" && s.report.id === report.id ? { ...s, saved: saved.status } : s))
   }, [])
 
@@ -296,7 +310,7 @@ export function useScan() {
     setState({ status: "batch-done", batch: batch.map((b) => (b.status === "waiting" || b.status === "running" ? { ...b, status: "error", error: "Stopped" } : b)) })
   }, [])
 
-  const show = useCallback((report: Report) => setState({ status: "done", report }), [])
+  const show = useCallback((report: Report, saved?: SaveStatus) => setState({ status: "done", report, saved }), [])
   const reset = useCallback(() => setState({ status: "idle" }), [])
 
   return { state, start, startBatch, stop, show, reset }

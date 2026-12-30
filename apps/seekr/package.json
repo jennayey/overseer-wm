@@ -15,6 +15,7 @@
     "@overseer/checks": "workspace:*",
     "@overseer/crawl": "workspace:*",
     "@overseer/db": "workspace:*",
+    "@overseer/projects": "workspace:*",
     "@overseer/reports": "workspace:*",
     "@overseer/settings": "workspace:*",
     "@overseer/ui": "workspace:*",

@@ -9,6 +9,7 @@
 @source "../";
 @source "../../../reports/src";
 @source "../../../settings/src";
+@source "../../../projects/src";
 
 @theme inline {
   --color-background: var(--background);

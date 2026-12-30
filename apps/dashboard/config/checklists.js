@@ -91,7 +91,7 @@ export const DEFAULT_LISTS = [
     ],
   },
   {
-    name: "Webflow",
+    name: "Website",
     tasks: [
       "[SAMPLE] Confirm sitemap and page list",
       "[SAMPLE] Collect website copy for every page",

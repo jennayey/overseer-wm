@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
 import { ListToolbar } from "@overseer/reports/list-toolbar";
@@ -19,6 +19,7 @@ import { SuiteHeader } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
 import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
+import { PLATFORMS, SERVICES, servicesFromLists, servicesLabel, toWebsite } from "../../lib/entry.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 
 const TRELLO_BATCH = 20;
@@ -84,6 +85,50 @@ function StatusPill({ status }) {
   return <Badge variant={status === "done" ? "default" : status === "on hold" ? "outline" : "secondary"}>{status}</Badge>;
 }
 
+const KINDS = { project: "Project", prospect: "Prospect" };
+function KindTag({ kind }) {
+  return <Badge variant={kind === "prospect" ? "outline" : "secondary"}>{KINDS[kind]}</Badge>;
+}
+
+function ServiceTag({ services }) {
+  const label = servicesLabel(services);
+  return label ? <Badge variant="secondary">{label}</Badge> : null;
+}
+
+// What the site is built on, only when Website is one of the services.
+function PlatformTag({ p }) {
+  return p.platform && p.services.includes("Website") ? <Badge variant="outline">{p.platform}</Badge> : null;
+}
+
+function PlatformField({ value, onChange }) {
+  return (
+    <Field label="Website platform (what you're building on, not their current site)">
+      <Select className="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not set</option>
+        {PLATFORMS.map((x) => <option key={x} value={x}>{x}</option>)}
+      </Select>
+    </Field>
+  );
+}
+
+const WEBSITE_PROBLEM = "Enter a web address, such as example.com.";
+
+// Takes only a web address. https:// is added when it's left out.
+function WebsiteField({ label, value, onChange }) {
+  const ref = useRef(null);
+  const [bad, setBad] = useState(false);
+  // Blocks the form from being sent while the address is wrong.
+  useEffect(() => { ref.current?.setCustomValidity(toWebsite(value) === null ? WEBSITE_PROBLEM : ""); }, [value]);
+  const leave = () => { const url = toWebsite(value); setBad(url === null); if (url !== null) onChange(url); };
+  return (
+    <Field label={label}>
+      <Input ref={ref} type="text" inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="example.com" value={value} aria-invalid={bad}
+        onChange={(e) => { onChange(e.target.value); setBad(false); }} onBlur={leave} />
+      {bad && <span role="alert" className="text-sm font-medium">{WEBSITE_PROBLEM}</span>}
+    </Field>
+  );
+}
+
 function LinksEditor({ links, onChange }) {
   const set = (i, k, v) => onChange(links.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   return (
@@ -110,7 +155,12 @@ function ProjectCard({ p, general }) {
         <CardHeader className="px-5">
           <div className="flex items-start justify-between gap-2">
             <CardTitle className="min-w-0 leading-snug wrap-anywhere">{p.name}</CardTitle>
-            {p.status !== "active" && <StatusPill status={p.status} />}
+            <span className="flex max-w-3/5 flex-wrap justify-end gap-1.5">
+              {p.status !== "active" && <StatusPill status={p.status} />}
+              <KindTag kind={p.kind} />
+              <ServiceTag services={p.services} />
+              <PlatformTag p={p} />
+            </span>
           </div>
           <CardDescription>{p.client || "No client set"}</CardDescription>
         </CardHeader>
@@ -139,6 +189,7 @@ function TaskRow({ task, busy, onToggle, onTrello, onDelete, onRename }) {
         <span className={cn("min-w-48 flex-1 text-sm wrap-anywhere", task.done && "text-muted-foreground line-through")} onDoubleClick={() => setEditing(true)} title="Double-click to rename">{task.name}</span>
       )}
       <span className="flex flex-wrap items-center gap-1">
+        {task.link && <a className={cn("px-3 text-sm text-muted-foreground", linkClass)} href={task.link} target="_blank" rel="noreferrer">Seekr report</a>}
         {task.trello ? (
           <a className={cn("px-3 text-sm text-muted-foreground", linkClass)} href={task.trello.url || undefined} target="_blank" rel="noreferrer">
             {task.trello.state === "missing" ? "Archived in Trello" : `In Trello${task.trello.state === "open" && task.trello.list ? `: ${task.trello.list}` : ""}`}
@@ -200,6 +251,12 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
   });
   const makeDrive = () => run("drive", () => api(`${base}/drive`, { method: "POST", body: { subfolders } }));
 
+  const convert = () => run("convert", async () => {
+    const r = await api(base, { method: "PATCH", body: { kind: "project" } });
+    setInfo(`"${p.name}" is now a project. Its tasks, links and Drive folder stay the same.`);
+    return r;
+  });
+
   const unusedCats = config.categories.filter((c) => !p.categories.some((x) => x.name === c));
   const [info, setInfo] = useState("");
   const saveToLibrary = (c, tasks) => run(`lib-${c.name}`, async () => {
@@ -221,7 +278,13 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">{p.name}</h2>
+          <KindTag kind={p.kind} />
+          <ServiceTag services={p.services} />
+          <PlatformTag p={p} />
           <StatusPill status={p.status} />
+          {p.kind === "prospect" && (
+            <Button size="sm" className="ml-auto" onClick={convert} disabled={busy.convert}>{busy.convert ? "Converting..." : "Convert to project"}</Button>
+          )}
         </div>
         <div className="grid gap-2">
           <div className="flex justify-between gap-2 text-sm"><span className="font-medium">Overall</span><Hint>{p.done}/{p.total} tasks, {p.percent}%</Hint></div>
@@ -229,6 +292,7 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
         </div>
         <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_minmax(0,1fr)] [&_dd]:max-sm:mb-2 [&_dt]:text-muted-foreground">
           <dt>Client</dt><dd>{p.client || <Hint>Not set</Hint>}</dd>
+          <dt>Website</dt><dd className="wrap-anywhere">{p.website ? <a className={linkClass} href={p.website} target="_blank" rel="noreferrer">{p.website.replace(/^https?:\/\//, "")}</a> : <Hint>Not set</Hint>}</dd>
           <dt>Team</dt><dd>{p.team.length ? p.team.join(", ") : <Hint>No one assigned</Hint>}</dd>
           {p.categories.map((c) => (
             <Fragment key={c.name}>
@@ -244,6 +308,7 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
             {p.links.map((l, i) => <a key={i} href={l.url} target="_blank" rel="noreferrer">{l.label}</a>)}
           </dd>
           {p.notes && (<><dt>Notes</dt><dd className="whitespace-pre-wrap">{p.notes}</dd></>)}
+          {p.scanNotes?.length > 0 && (<><dt>Notes from scans</dt><dd>{p.scanNotes.map((n, i) => <p key={i}>{n.date}: {n.text}</p>)}</dd></>)}
         </dl>
         <Button variant="outline" className="justify-self-start" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {editing && <EditProject p={p} config={config} onSaved={(x) => { setEditing(false); onChange(x); }} />}
@@ -378,7 +443,7 @@ function AddList({ config, unused, busy, onAdd }) {
 function EditProject({ p, config, onSaved }) {
   const teamOptions = useMemo(() => [...new Set([...config.team, ...p.team])], [config.team, p.team]);
   const [f, setF] = useState({
-    client: p.client, status: p.status, team: p.team, notes: p.notes,
+    kind: p.kind, services: p.services, platform: p.platform, client: p.client, website: p.website, status: p.status, team: p.team, notes: p.notes,
     briefUrl: p.briefUrl, driveFolderUrl: p.driveFolderUrl,
     owners: Object.fromEntries(p.categories.map((c) => [c.name, c.owner || ""])),
     links: p.links.length ? p.links : [],
@@ -397,7 +462,14 @@ function EditProject({ p, config, onSaved }) {
   return (
     <div className="grid gap-4 border-t pt-5">
       {err && <Problem>{err}</Problem>}
+      <Field label="Type"><Select className="w-full" value={f.kind} onChange={(e) => set("kind", e.target.value)}>
+          {Object.entries(KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+        </Select>
+      </Field>
+      <Group label="Services"><Chips options={SERVICES} value={f.services} onChange={(v) => set("services", v)} /></Group>
+      {f.services.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
       <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+      <WebsiteField label="Website" value={f.website} onChange={(v) => set("website", v)} />
       <Field label="Status"><Select className="w-full" value={f.status} onChange={(e) => set("status", e.target.value)}>
           <option value="active">active</option><option value="on hold">on hold</option><option value="done">done</option>
         </Select>
@@ -422,13 +494,39 @@ function EditProject({ p, config, onSaved }) {
 
 // ---------- new project ----------
 
+// Asked before the form: is this a signed client, or a company still being pitched?
+function PickKind({ onPick }) {
+  const options = [
+    ["project", "A signed client. You're building or looking after their site."],
+    ["prospect", "A company you're still pitching to. You can convert it to a project when they sign."],
+  ];
+  return (
+    <div role="group" aria-labelledby="pick-kind" className="grid max-w-3xl gap-4">
+      <Heading id="pick-kind">Is this a project or a prospect?</Heading>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {options.map(([kind, text]) => (
+          <button key={kind} type="button" onClick={() => onPick(kind)}
+            className="grid content-start gap-1 rounded-xl border bg-card p-5 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <span className="font-semibold">{KINDS[kind]}</span>
+            <span className="text-sm text-muted-foreground">{text}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function NewProject({ config, onCreated }) {
-  const [f, setF] = useState({ name: "", client: "", categories: [], team: [], owners: {}, briefUrl: "", createDrive: true, links: [] });
+  const [kind, setKind] = useState("");
+  const [f, setF] = useState({ name: "", client: "", website: "", platform: "", categories: [], team: [], owners: {}, briefUrl: "", createDrive: true, links: [] });
   // Custom lists made just for this project: { key, name, tasks, save }
   const [custom, setCustom] = useState([]);
   const setCustomField = (key, k, v) => setCustom((cs) => cs.map((c) => (c.key === key ? { ...c, [k]: v } : c)));
   const [lists, setLists] = useState({ [config.general]: toText(config.checklists[config.general]) });
   const [types, setTypes] = useState({}); // list -> chosen type, for lists that have types
+  // null until someone picks services by hand; until then they follow the categories.
+  const [services, setServices] = useState(null);
+  const picked = services ?? servicesFromLists(f.categories.map((c) => ({ name: c, type: types[c] })));
   const chooseType = (c, t) => { setTypes({ ...types, [c]: t }); setLists({ ...lists, [c]: stepsFor(config, c, t) }); };
   const [subfolders, setSubfolders] = useState(toText(config.settings.subfolders));
   const [busy, setBusy] = useState(false);
@@ -455,7 +553,7 @@ function NewProject({ config, onCreated }) {
       for (const c of customs) { checklists[c.name] = c.tasks; owners[c.name] = c.owner || ""; }
       const created = await api("/api/projects", {
         method: "POST",
-        body: { ...f, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists, subfolders },
+        body: { ...f, kind, services: picked, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists, subfolders },
       });
       // Save the custom lists that were ticked for reuse.
       for (const c of customs.filter((x) => x.save)) {
@@ -467,15 +565,25 @@ function NewProject({ config, onCreated }) {
     } finally { setBusy(false); }
   };
 
+  if (!kind) return <PickKind onPick={setKind} />;
+  const noun = kind === "prospect" ? "prospect" : "project";
+
   return (
     <form onSubmit={submit} className="max-w-3xl">
       <Panel>
-                {err && <Problem>{err}</Problem>}
-        <Field label="Project name (used for the Drive folder and Trello card titles)"><Input type="text" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={100} />
+        <div className="flex flex-wrap items-center gap-2">
+          <KindTag kind={kind} />
+          <Button type="button" variant="ghost" size="sm" onClick={() => setKind("")}>Change</Button>
+        </div>
+        {err && <Problem>{err}</Problem>}
+        <Field label={`${KINDS[kind]} name (used for the Drive folder and Trello card titles)`}><Input type="text" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={100} />
         </Field>
         <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+        <WebsiteField label="Website (optional, can add later)" value={f.website} onChange={(v) => set("website", v)} />
         <Group label="Task categories (General is always added)"><Chips options={config.categories} value={f.categories} onChange={setCategories} /></Group>
-        <Group label="Team on this project"><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></Group>
+        <Group label="Services (filled in from the categories above, change it if needed)"><Chips options={SERVICES} value={picked} onChange={setServices} /></Group>
+        {picked.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
+        <Group label={`Team on this ${noun}`}><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></Group>
 
         {shown.map((c) => (
           <Panel key={c} inset>
@@ -519,14 +627,14 @@ function NewProject({ config, onCreated }) {
         <Group label="Other links (optional)"><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></Group>
 
         <Panel inset>
-          <Check checked={f.createDrive} onChange={(on) => set("createDrive", on)}><strong className="font-medium">Create a Google Drive folder named after the project</strong></Check>
+          <Check checked={f.createDrive} onChange={(on) => set("createDrive", on)}><strong className="font-medium">Create a Google Drive folder named after the {noun}</strong></Check>
           {f.createDrive && (
             <Field label="Subfolders inside it (one per line, use / for a folder inside a folder, e.g. 02 Assets/Logos)"><Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
             </Field>
           )}
         </Panel>
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || !f.name.trim()}>{busy ? "Creating..." : f.createDrive ? "Create project and Drive folder" : "Create project"}</Button>
+          <Button disabled={busy || !f.name.trim()}>{busy ? "Creating..." : f.createDrive ? `Create ${noun} and Drive folder` : `Create ${noun}`}</Button>
           <Hint>Nothing is added to Trello until you click "Add to Trello" on a task.</Hint>
         </div>
   </Panel>
@@ -694,7 +802,7 @@ export const useDashboard = () => useContext(DashboardContext);
 function Title({ pathname }) {
   if (pathname === "/") return <PageTitle title="Projects"><Link href="/workload">Workload</Link></PageTitle>;
   if (pathname.startsWith("/workload")) return <PageTitle title="Workload"><Link href="/">Projects</Link></PageTitle>;
-  if (pathname.startsWith("/new")) return <PageTitle title="New project" />;
+  if (pathname.startsWith("/new")) return <PageTitle title="New project or prospect" />;
   if (pathname.startsWith("/settings")) return <PageTitle title="Settings" />;
   return null;
 }
@@ -757,26 +865,32 @@ export function Shell({ children }) {
 export function ProjectsPage() {
   const { config, data } = useDashboard();
   const [q, setQ] = useState("");
+  const [kind, setKind] = useState("");
+  const [service, setService] = useState("");
   const [status, setStatus] = useState("");
   const [person, setPerson] = useState("");
   const shown = useMemo(() => data.projects.filter((p) => {
+    if (kind && p.kind !== kind) return false;
+    if (service === "all" ? p.services.length < SERVICES.length : service && !p.services.includes(service)) return false;
     if (!status && p.status === "done") return false;
     if (status && status !== "all" && p.status !== status) return false;
     if (person && !p.team.includes(person) && !p.categories.some((c) => c.owner === person)) return false;
-    const hay = `${p.name} ${p.client}`.toLowerCase();
+    const hay = `${p.name} ${p.client} ${p.website}`.toLowerCase();
     return !q || hay.includes(q.toLowerCase());
-  }), [data.projects, q, status, person]);
+  }), [data.projects, q, kind, service, status, person]);
 
   return (
     <>
-      <ListToolbar search={q} onSearch={setQ} placeholder="Search projects or clients"
+      <ListToolbar search={q} onSearch={setQ} placeholder="Search name, client or website"
         filters={[
+          { id: "kind", label: "Type", value: kind, any: "Projects and prospects", options: [["project", "Projects"], ["prospect", "Prospects"]] },
+          { id: "service", label: "Service", value: service, any: "Any service", options: [...SERVICES.map((x) => [x, x]), ["all", "All services"]] },
           // Without a status filter the list shows active and on hold projects, as before.
           { id: "status", label: "Status", value: status, any: "Active and on hold", options: [["active", "Active"], ["on hold", "On hold"], ["done", "Done"], ["all", "All"]] },
           { id: "person", label: "Person", value: person, any: "Everyone", options: data.workload.map((w) => [w.name, w.name]) },
         ]}
-        onFilter={(id, v) => (id === "status" ? setStatus(v) : setPerson(v))}
-        onReset={() => { setStatus(""); setPerson(""); }}>
+        onFilter={(id, v) => ({ kind: setKind, service: setService, status: setStatus, person: setPerson })[id](v)}
+        onReset={() => { setKind(""); setService(""); setStatus(""); setPerson(""); }}>
         <Hint>{shown.length} shown</Hint>
       </ListToolbar>
       {shown.length ? (
