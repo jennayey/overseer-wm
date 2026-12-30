@@ -2,7 +2,7 @@
 
 // Settings for the one-way alerts to a Google Chat space: the webhook link, and the list of alerts.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CircleHelp, Pencil, Trash2 } from "lucide-react";
 import { SecretField } from "@overseer/settings/api-keys";
 import { Badge } from "@overseer/ui/badge";
@@ -15,7 +15,7 @@ import { toast } from "@overseer/ui/sonner";
 import { Switch } from "@overseer/ui/switch";
 import { Textarea } from "@overseer/ui/textarea";
 import { Tooltip } from "@overseer/ui/tooltip";
-import { ALERTS, MAX_DAYS, MAX_NAME, NEW_MESSAGE, TIMES, WEEK, WEEKDAYS, chatParts, fill, textProblem, timeLabel, whenLabel } from "./alert-text.js";
+import { ALERTS, MAX_DAYS, MAX_NAME, NEW_MESSAGE, TIMES, WEEK, WEEKDAYS, chatParts, fill, tagsAll, textProblem, timeLabel, whenLabel } from "./alert-text.js";
 import { api } from "./api.js";
 import { Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 
@@ -46,7 +46,7 @@ const AlertsHelp = () => (
     <ul className="grid list-disc gap-1.5 pl-5 text-sm">
       <li>Two alerts come with Overseer. One reminds you to add the new month to your retainers. The other says when a project reaches 100%.</li>
       <li>You can add your own messages too, such as a reminder to fill in time logs. Pick the days and the time, and Overseer sends them.</li>
-      <li>You can change what each one says, or switch it off.</li>
+      <li>You can change what each one says, or switch it off. Type @all to notify everyone in the space.</li>
       <li>It only goes one way. Overseer can&rsquo;t read the space or answer anyone there.</li>
     </ul>
   </Help>
@@ -71,7 +71,7 @@ const LinkHelp = () => (
 function Preview({ text }) {
   return (
     <p className="rounded-md border bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere">
-      {chatParts(text).map((x, i) => <span key={i} className={x.bold ? "font-semibold" : x.italic ? "italic" : x.link ? "underline underline-offset-4" : undefined}>{x.text}</span>)}
+      {chatParts(text).map((x, i) => <span key={i} className={x.tag ? "rounded bg-foreground/10 px-1 font-medium" : x.bold ? "font-semibold" : x.italic ? "italic" : x.link ? "underline underline-offset-4" : undefined}>{x.text}</span>)}
     </p>
   );
 }
@@ -115,10 +115,17 @@ function EditDialog({ kind, alert, connected, onSave, onClose }) {
   const [value, setValue] = useState({ ...NEW_MESSAGE, ...alert, text: alert.text || ALERTS[kind].text });
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const box = useRef(null);
   const set = (fields) => setValue((v) => ({ ...v, ...fields }));
   const own = kind === "message";
   const problem = textProblem(kind, value.text.trim());
 
+  // Puts it where the cursor is, over anything selected.
+  const insert = (piece) => {
+    box.current.focus();
+    box.current.setRangeText(piece, box.current.selectionStart, box.current.selectionEnd, "end");
+    set({ text: box.current.value });
+  };
   const save = async (e) => {
     e.preventDefault();
     setBusy("save"); setErr("");
@@ -174,15 +181,18 @@ function EditDialog({ kind, alert, connected, onSave, onClose }) {
             </>
           )}
           <Field label="Message">
-            <Textarea className="field-sizing-content min-h-20" value={value.text} aria-invalid={Boolean(problem)} onChange={(e) => set({ text: e.target.value })}
+            <Textarea ref={box} className="field-sizing-content min-h-20" value={value.text} aria-invalid={Boolean(problem)} onChange={(e) => set({ text: e.target.value })}
               placeholder={own ? "Please fill in your time logs for {day}." : undefined} />
           </Field>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Hint>You can use</Hint>
-            {Object.keys(ALERTS[kind].placeholders).map((x) => <code key={x} className="rounded bg-muted px-1.5 py-0.5 text-xs">{`{${x}}`}</code>)}
-            <Hint>and *bold*.</Hint>
+            <Hint>Click to add</Hint>
+            {[...Object.keys(ALERTS[kind].placeholders).map((x) => `{${x}}`), "@all"].map((x) => (
+              <Button key={x} type="button" variant="secondary" size="xs" className="font-mono font-normal" aria-label={`Add ${x} to the message`} onClick={() => insert(x)}>{x}</Button>
+            ))}
+            <Hint>or type *bold*.</Hint>
           </div>
           {problem ? <Problem>{problem}</Problem> : value.text.trim() && <Group label="Preview, with examples"><Preview text={fill(value.text.trim(), ALERTS[kind].placeholders)} /></Group>}
+          {tagsAll(value.text) && <Hint>@all notifies everyone in the space, also when you send a test.</Hint>}
           {err && <Problem>{err}</Problem>}
           <div className="flex flex-wrap justify-end gap-2">
             {!own && value.text.trim() !== ALERTS[kind].text && <Button type="button" variant="ghost" className="mr-auto" onClick={() => set({ text: ALERTS[kind].text })}>Use the default message</Button>}
