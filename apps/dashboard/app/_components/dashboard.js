@@ -16,6 +16,7 @@ import { Input } from "@overseer/ui/input";
 import { PageTitle } from "@overseer/ui/page-title";
 import { Progress } from "@overseer/ui/progress";
 import { Select } from "@overseer/ui/select";
+import { toast } from "@overseer/ui/sonner";
 import { StatusDot } from "@overseer/ui/status-dot";
 import { BarActions, BarSwitcher, SuiteShell } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
@@ -23,10 +24,12 @@ import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
 import { shownDate } from "../../lib/brief.js";
 import { STATUSES, STATUS_LABELS, clientLinks } from "../../lib/clients.js";
+import { localDay, monthShort } from "../../lib/months.js";
 import { api } from "@overseer/dashboard-kit/api.js";
 import { DashboardSettings } from "@overseer/dashboard-kit/settings.js";
 import { plural, toText } from "@overseer/dashboard-kit/text.js";
 import { PLATFORMS, servicesLabel, toWebsite } from "../../lib/entry.js";
+import { AddMonthDialog, MonthsPanel, RepeatingLists, RetainerAlert } from "./months.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "@overseer/dashboard-kit/parts.js";
 
 const TRELLO_BATCH = 20;
@@ -53,7 +56,7 @@ function stepsFor(config, list, type) {
   return toText(config.checklists[list]);
 }
 
-function TypePicker({ config, list, value, onChange }) {
+export function TypePicker({ config, list, value, onChange }) {
   const types = config.types[list];
   if (!types) return null;
   return (
@@ -136,7 +139,8 @@ export const cardLink = "group rounded-lg outline-none focus-visible:ring-[3px] 
 
 /** `client` shows whose project it is, where the page doesn't say it. */
 export function ProjectCard({ p, general, client }) {
-  const services = p.categories.filter((c) => c.name !== general);
+  // A retainer's repeating lists count too, once each.
+  const services = [...new Set([...p.categories, ...(p.retainer ? p.monthly : [])].map((c) => c.name))].filter((name) => name !== general);
   return (
     <Link href={`/projects/${p.id}`} aria-label={`Open ${p.name}`} className={cardLink}>
       <Card className="h-full gap-2.5 py-3 shadow-none transition-colors group-hover:bg-accent/50">
@@ -153,7 +157,7 @@ export function ProjectCard({ p, general, client }) {
           {client && <CardDescription>{p.client || "No client name"}</CardDescription>}
         </CardHeader>
         <CardContent className="mt-auto flex flex-wrap gap-1.5 px-3.5">
-          {services.length ? services.map((c) => <Badge key={c.name} variant="secondary">{c.name}</Badge>) : <Hint>General only</Hint>}
+          {services.length ? services.map((name) => <Badge key={name} variant="secondary">{name}</Badge>) : <Hint>General only</Hint>}
         </CardContent>
       </Card>
     </Link>
@@ -162,7 +166,7 @@ export function ProjectCard({ p, general, client }) {
 
 // ---------- project view ----------
 
-function TaskRow({ task, busy, onToggle, onTrello, onDelete, onRename }) {
+export function TaskRow({ task, busy, onToggle, onTrello, onDelete, onRename }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(task.name);
@@ -200,15 +204,18 @@ function readSync() {
   try { return localStorage.getItem(SYNC_KEY) !== "no"; } catch { return true; }
 }
 
-function AddTask({ onAdd, disabled }) {
+// With `lists` it also asks which list the task goes in.
+export function AddTask({ onAdd, disabled, lists }) {
+  const [list, setList] = useState(lists?.[0]);
   const [v, setV] = useState("");
   const [sync, setSync] = useState(true);
   useEffect(() => { setSync(readSync()); }, []);
   const toggleSync = (on) => { setSync(on); try { localStorage.setItem(SYNC_KEY, on ? "yes" : "no"); } catch {} };
-  const submit = (e) => { e.preventDefault(); if (v.trim()) { onAdd(v.trim(), sync); setV(""); } };
+  const submit = (e) => { e.preventDefault(); if (v.trim()) { onAdd(v.trim(), sync, list); setV(""); } };
   return (
     <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
       <Input type="text" className="min-w-48 flex-1" aria-label="Add a task" placeholder="Add a task" value={v} onChange={(e) => setV(e.target.value)} />
+      {lists?.length > 1 && <Select className="w-40" aria-label="List" value={list} onChange={(e) => setList(e.target.value)}>{lists.map((x) => <option key={x} value={x}>{x}</option>)}</Select>}
       <Check checked={sync} onChange={(on) => toggleSync(on)}>Also add to Trello</Check>
       <Button size="sm" disabled={disabled || !v.trim()}>{disabled ? "Adding..." : "Add task"}</Button>
     </form>
@@ -279,7 +286,12 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
   const client = clients.find((c) => c.id === p.clientId);
   const [busy, setBusy] = useState({}); // taskId or key -> true
   const [err, setErr] = useState("");
-  const [editing, setEditing] = useState(false);
+  // The retainer bar links here with ?settings=1 to pick the repeating lists.
+  const wantsSettings = useSearchParams().get("settings") === "1";
+  const [editing, setEditing] = useState(wantsSettings);
+  useEffect(() => { if (wantsSettings) setEditing(true); }, [wantsSettings]);
+  const [month, setMonth] = useState(""); // the open month; empty means this month
+  const [addingMonth, setAddingMonth] = useState(false);
   const [list, setList] = useState(""); // the open task list; empty means the first one
 
   const run = async (key, fn) => {
@@ -290,7 +302,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
   const toggle = (t, done) => run(t.id, () => api(`${base}/tasks/${t.id}`, { method: "PATCH", body: { done } }));
   const rename = (t, name) => run(t.id, () => api(`${base}/tasks/${t.id}`, { method: "PATCH", body: { name } }));
   const remove = (t) => run(t.id, () => api(`${base}/tasks/${t.id}`, { method: "DELETE" }));
-  const addTask = (category, name, trello) => run(`add-${category}`, () => api(`${base}/tasks`, { method: "POST", body: { category, name, trello } }));
+  const addTask = (category, name, trello, inMonth) => run(`add-${inMonth || category}`, () => api(`${base}/tasks`, { method: "POST", body: { category, name, trello, month: inMonth } }));
   const sendToTrello = (key, ids) => run(key, async () => {
     let last = p;
     for (let i = 0; i < ids.length; i += TRELLO_BATCH) {
@@ -332,6 +344,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <BarActions>
+        {p.retainer && <Button variant="outline" size="sm" onClick={() => setAddingMonth(true)}>Add month</Button>}
         <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {(p.briefUrl || client) && (
           <Button asChild variant="outline" size="sm">
@@ -341,6 +354,11 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
       </BarActions>
       {err && <Problem>{err}</Problem>}
       {info && <Note>{info}</Note>}
+      {addingMonth && (
+        <AddMonthDialog project={p} config={config} onClose={() => setAddingMonth(false)}
+          onAdded={(x, added) => { onChange(x); setMonth(added); setAddingMonth(false); toast.success(`${x.months.find((m) => m.month === added)?.label} added`); }}
+          onPickLists={() => { setAddingMonth(false); setEditing(true); }} />
+      )}
 
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
@@ -370,6 +388,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
               <dd>{c.owner || <Hint>Unassigned</Hint>}</dd>
             </Fragment>
           ))}
+          {p.retainer && <><dt>Every month</dt><dd>{p.monthly.length ? p.monthly.map((x) => x.name).join(", ") : <Hint>No repeating lists picked yet</Hint>}</dd></>}
           <dt>Links</dt>
           <dd className="flex flex-wrap gap-x-4 gap-y-1 [&_a]:underline [&_a]:underline-offset-4">
             {p.driveFolderUrl ? <a href={p.driveFolderUrl} target="_blank" rel="noreferrer">Drive folder</a> : <Hint>No Drive folder yet</Hint>}
@@ -398,8 +417,10 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
         )}
       </Panel>
 
+      {(p.retainer || p.months.length > 0) && <MonthsPanel project={p} open={month} onOpen={setMonth} busy={busy} run={run} actions={{ toggle, rename, remove, addTask, sendToTrello }} />}
+
       {[p.categories.find((c) => c.name === list) || p.categories[0]].filter(Boolean).map((c) => {
-        const tasks = p.tasks.filter((t) => t.category === c.name);
+        const tasks = p.tasks.filter((t) => !t.month && t.category === c.name);
         const notSent = tasks.filter((t) => !t.trello);
         const key = `trello-${c.name}`;
         return (
@@ -470,7 +491,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
           }
           return r;
         })} />
-      <p className="text-sm text-muted-foreground">Tick a task to mark it done. "Add to Trello" puts it in the {config.board?.list || "Backlog"} list as "{p.client ? `${p.client} - ` : ""}{p.name} - Category | Task". Ticking a task that's on Trello also completes the card.</p>
+      <p className="text-sm text-muted-foreground">Tick a task to mark it done. "Add to Trello" puts it in the {config.board?.list || "Backlog"} list as "{p.client ? `${p.client} - ` : ""}{p.name} - Category | Task"{p.retainer && <>, or "Category | {monthShort(p.months[0]?.month || localDay())} - Task" for a monthly task</>}. Ticking a task that's on Trello also completes the card.</p>
     </div>
   );
 }
@@ -547,7 +568,7 @@ export function ProjectExtras({ f, set }) {
 function EditProject({ p, clients, config, onSaved, onRemoved }) {
   const teamOptions = useMemo(() => [...new Set([...config.team, ...p.team])], [config.team, p.team]);
   const [f, setF] = useState({
-    services: p.services, types: {}, platform: p.platform, clientId: p.clientId, website: p.website, retainer: p.retainer, startDate: p.startDate, dueDate: p.dueDate, team: p.team, notes: p.notes,
+    services: p.services, types: {}, platform: p.platform, clientId: p.clientId, website: p.website, retainer: p.retainer, monthly: p.monthly, startDate: p.startDate, dueDate: p.dueDate, team: p.team, notes: p.notes,
     briefUrl: p.briefUrl, driveFolderUrl: p.driveFolderUrl,
     owners: Object.fromEntries(p.categories.map((c) => [c.name, c.owner || ""])),
     links: p.links.length ? p.links : [],
@@ -557,7 +578,7 @@ function EditProject({ p, clients, config, onSaved, onRemoved }) {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
   const hasList = (s) => p.categories.some((c) => c.name.toLowerCase() === s.toLowerCase());
-  const newLists = f.services.filter((s) => !p.services.includes(s) && !hasList(s) && config.categories.includes(s));
+  const newLists = f.services.filter((s) => !p.services.includes(s) && !hasList(s) && config.categories.includes(s) && !(f.retainer && f.monthly.some((x) => x.name === s)));
   const keptLists = p.services.filter((s) => !f.services.includes(s) && hasList(s));
 
   const [removing, setRemoving] = useState(false);
@@ -586,6 +607,7 @@ function EditProject({ p, clients, config, onSaved, onRemoved }) {
       {p.clientId && <Field label="Client"><ClientSelect className="w-full" clients={clients} value={f.clientId} onChange={(v) => set("clientId", v)} /></Field>}
       {f.clientId !== p.clientId && <Hint>Only the dashboard changes. Its Drive folder and brief tab stay where they are.</Hint>}
       <ProjectExtras f={f} set={set} />
+      {f.retainer && <RepeatingLists config={config} team={teamOptions} owners={f.owners} value={f.monthly} onChange={(v) => set("monthly", v)} />}
       <WebsiteField label="Website (leave empty to use the client's)" value={f.website} onChange={(v) => set("website", v)} />
       <Group label="Team"><Chips options={teamOptions} value={f.team} onChange={(v) => set("team", v)} /></Group>
       {p.categories.map((c) => (
@@ -635,7 +657,7 @@ function AskClient({ clients, onPick }) {
 }
 
 function NewProject({ config, client, onCreated }) {
-  const [f, setF] = useState({ name: "", status: client.stage === "prospect" ? "prospect" : "active", retainer: false, startDate: "", dueDate: "", website: "", platform: "", categories: [], team: [], owners: {}, briefUrl: "", createDrive: true, links: [] });
+  const [f, setF] = useState({ name: "", status: client.stage === "prospect" ? "prospect" : "active", retainer: false, monthly: [], startDate: "", dueDate: "", website: "", platform: "", categories: [], team: [], owners: {}, briefUrl: "", createDrive: true, links: [] });
   // Custom lists made just for this project: { key, name, tasks, save }
   const [custom, setCustom] = useState([]);
   const setCustomField = (key, k, v) => setCustom((cs) => cs.map((c) => (c.key === key ? { ...c, [k]: v } : c)));
@@ -645,7 +667,10 @@ function NewProject({ config, client, onCreated }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const shown = [config.general, ...config.categories.filter((c) => f.categories.includes(c))];
+  // A list that repeats comes with each month, so the project doesn't get it once more now.
+  const repeats = (c) => f.retainer && f.monthly.some((x) => x.name === c);
+  const once = f.categories.filter((c) => !repeats(c));
+  const shown = [config.general, ...config.categories.filter((c) => once.includes(c))];
 
   const setCategories = (v) => {
     set("categories", v);
@@ -666,7 +691,7 @@ function NewProject({ config, client, onCreated }) {
       for (const c of customs) { checklists[c.name] = c.tasks; owners[c.name] = c.owner || ""; }
       const created = await api("/api/projects", {
         method: "POST",
-        body: { ...f, clientId: client.id, services: f.categories, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists },
+        body: { ...f, clientId: client.id, monthly: f.retainer ? f.monthly : [], services: f.categories, owners, types, categories: [...once, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists },
       });
       // Save the custom lists that were ticked for reuse.
       for (const c of customs.filter((x) => x.save)) {
@@ -697,6 +722,7 @@ function NewProject({ config, client, onCreated }) {
         </Field>
         <ProjectExtras f={f} set={set} />
         <WebsiteField label={client.website ? `Website (leave empty to use ${shownSite(client.website)})` : "Website (optional, can add later)"} value={f.website} onChange={(v) => set("website", v)} />
+        {f.retainer && <RepeatingLists config={config} team={config.team} value={f.monthly} onChange={(v) => set("monthly", v)} />}
         <Group label="Services (each one adds its task list, General is always added)"><Chips options={config.categories} value={f.categories} onChange={setCategories} /></Group>
         {f.categories.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
         <Group label="Team on this project"><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></Group>
@@ -874,6 +900,7 @@ export function Shell({ children }) {
         action={<NewButton />}
       >
       <MissingSettings app="dashboard" />
+      <RetainerAlert />
       <main className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-3 px-4 pt-4 pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden">
           <Title pathname={pathname} />

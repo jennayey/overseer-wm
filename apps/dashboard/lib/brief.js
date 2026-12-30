@@ -39,7 +39,7 @@ export function prefill(p, dashboardLink, client) {
     driveFolder: p.driveFolderUrl,
     dashboardLink,
   };
-  for (const [key, , list] of TEAM_ROLES) a[key] = ownerOf(p, list)?.owner;
+  for (const [key, , list] of TEAM_ROLES) a[key] = ownerOf(p, list)?.owner || (list && p.monthly?.find((x) => x.name === list)?.owner);
   for (const l of p.links) {
     const key = linkField(l);
     if (key && !a[key]) a[key] = l.url;

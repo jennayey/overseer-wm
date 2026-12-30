@@ -9,7 +9,8 @@
 //     The Apps Script also creates project folders.
 //   * Trello: nothing is created until you click "Add to Trello" on a task.
 //     Then one card goes into the board's "Backlog" list (TRELLO_LIST_NAME),
-//     titled "<Client> - <Project> - <Category> | <Task>".
+//     titled "<Client> - <Project> - <Category> | <Task>". A retainer's monthly
+//     task has its month before the task: "... | Jan 2027 - <Task>".
 //   * Done: tick a task in the dashboard. If the task is on Trello, ticking it
 //     also marks the Trello card complete, and completing the card in Trello
 //     shows the task as done here.
@@ -22,6 +23,8 @@ import { STATUSES, clientKey, isClientName, readStatus } from "./clients.js";
 import { genericSteps, missingItems } from "@overseer/dashboard-kit/checklists.js";
 import { PLATFORMS, listName, servicesFromLists, sortServices, toWebsite } from "./entry.js";
 import { briefRequest, cleanAnswers, clientBriefRequest, shownDate } from "./brief.js";
+import { cleanMonthly, cleanMonths, isMonth, monthFolder, monthLabel, monthShort, monthTasks, monthlyProblem, monthlySteps } from "./months.js";
+import { monthTab } from "../config/brief.js";
 import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
 const NEEDED_ENV = ["TRELLO_KEY", "TRELLO_TOKEN", "TRELLO_BOARD_ID", "DRIVE_SCRIPT_URL", "DRIVE_SECRET"];
@@ -29,6 +32,7 @@ const MAX_TRELLO_PER_CALL = 20;
 const MAX_TASK_CHARS = 20000;
 const NEEDED_SCRIPT_VERSION = 3;
 const CLIENT_FOLDER_VERSION = 5; // the first script that knows client folders
+const MONTH_TAB_VERSION = 7; // the first script that adds month tabs to a brief
 
 // ---------- helpers ----------
 
@@ -104,7 +108,7 @@ function newId() {
 }
 
 function cardTitle(project, task) {
-  return `${project.client ? `${project.client} - ` : ""}${project.name} - ${task.category} | ${task.name}`.slice(0, 500);
+  return `${project.client ? `${project.client} - ` : ""}${project.name} - ${task.category} | ${task.month ? `${monthShort(task.month)} - ` : ""}${task.name}`.slice(0, 500);
 }
 
 function cardDescription(project, task) {
@@ -218,6 +222,7 @@ function normalizeTask(t = {}) {
     trelloCardId: t.trelloCardId || "",
     trelloUrl: t.trelloUrl || "",
     doneAt: t.done ? cleanText(t.doneAt, 40) : "",
+    ...(isMonth(t.month) ? { month: t.month } : {}),
     // Tasks added from a Seekr report link back to it.
     ...(t.link ? { link: String(t.link) } : {}),
     ...(cleanSource(t.source) ? { source: cleanSource(t.source) } : {}),
@@ -287,7 +292,10 @@ function normalizeProject(m = {}, clients = []) {
     website: cleanText(m.website, 300),
     clientWebsite: client?.website || "",
     categories,
-    tasks: Array.isArray(m.tasks) ? m.tasks.filter((t) => !t?.removed).map(normalizeTask).filter((t) => t.id && t.name) : [],
+    tasks: Array.isArray(m.tasks) ? firstOfEach(m.tasks).filter((t) => !t.removed).map(normalizeTask).filter((t) => t.id && t.name) : [],
+    // Retainers: the lists that repeat every month, and the months added so far.
+    monthly: cleanMonthly(m.monthly),
+    months: cleanMonths(m.months),
     team: Array.isArray(m.team) ? m.team.map((t) => cleanText(t, 80)).filter(Boolean) : [],
     links: Array.isArray(m.links)
       ? m.links.filter((l) => l && l.url).map((l) => ({ label: cleanText(l.label, 60) || "Link", url: String(l.url) }))
@@ -308,8 +316,28 @@ function normalizeProject(m = {}, clients = []) {
   };
 }
 
+// Two people adding a month at once save its tasks twice under the same ids. The Apps Script
+// changes the first one, so that is the one to read.
+function firstOfEach(tasks) {
+  const seen = new Set();
+  return tasks.filter((t) => t && !seen.has(t.id) && seen.add(t.id));
+}
+
 function makeTasks(category, names) {
   return asLines(names).map((name) => ({ id: newId(), category, name, done: false, trelloCardId: "", trelloUrl: "" }));
+}
+
+// A tab counts only in the doc it was made in: a brief that was made again starts without month tabs.
+const hasTab = (p, m) => Boolean(m.tabId && p.briefDocId && m.tabDocId === p.briefDocId);
+
+// The lists people own on a project, with the open tasks of every month counted in the list they belong to.
+function ownedLists(p) {
+  const lists = p.categories.map(({ name, owner, total, done }) => ({ name, owner, total, done }));
+  for (const x of [...p.monthly.map((m) => ({ name: m.name, owner: m.owner, total: 0, done: 0 })), ...p.months.flatMap((m) => m.lists)]) {
+    const same = lists.find((l) => sameName(l.name, x.name) && (l.owner === x.owner || !x.owner));
+    if (same) { same.total += x.total; same.done += x.done; } else lists.push({ ...x });
+  }
+  return lists;
 }
 
 // Adds Trello status and progress to each project, and builds the workload table.
@@ -330,9 +358,10 @@ function buildView(projects, snapshot, team) {
       };
     });
     const names = [...p.categories.map((c) => c.name)];
-    for (const t of tasks) if (!names.includes(t.category)) names.push(t.category);
+    const setup = tasks.filter((t) => !t.month);
+    for (const t of setup) if (!names.includes(t.category)) names.push(t.category);
     const categories = names.map((name) => {
-      const ct = tasks.filter((t) => t.category === name);
+      const ct = setup.filter((t) => t.category === name);
       const done = ct.filter((t) => t.done).length;
       return {
         name,
@@ -343,20 +372,33 @@ function buildView(projects, snapshot, team) {
         percent: ct.length ? Math.round((done / ct.length) * 100) : 0,
       };
     });
+    // A month's lists, each with its owner: the one picked for the month, else the owner of the project's own list.
+    const ownerOf = (name) => p.monthly.find((x) => sameName(x.name, name))?.owner || p.categories.find((c) => sameName(c.name, name))?.owner || "";
+    const months = p.months.filter((m) => !m.removed).map((m) => {
+      const mt = tasks.filter((t) => t.month === m.month);
+      const lists = [...new Set(mt.map((t) => t.category))].map((name) => {
+        const lt = mt.filter((t) => t.category === name);
+        return { name, owner: ownerOf(name), total: lt.length, done: lt.filter((t) => t.done).length };
+      });
+      return {
+        month: m.month, label: monthLabel(m.month), folderUrl: m.folderUrl, lists, total: mt.length, done: mt.filter((t) => t.done).length,
+        tabUrl: hasTab(p, m) ? `https://docs.google.com/document/d/${p.briefDocId}/edit?tab=${m.tabId}` : "",
+      };
+    });
     const total = tasks.length;
     const done = tasks.filter((t) => t.done).length;
-    return { ...p, tasks, categories, total, done, percent: total ? Math.round((done / total) * 100) : 0 };
+    return { ...p, months, tasks, categories, total, done, percent: total ? Math.round((done / total) * 100) : 0 };
   });
 
   const names = new Set(team);
   for (const p of view) {
     p.team.forEach((n) => names.add(n));
-    p.categories.forEach((c) => c.owner && names.add(c.owner));
+    ownedLists(p).forEach((c) => c.owner && names.add(c.owner));
   }
   const active = view.filter((p) => p.status === "active" || p.status === "prospect");
   const workload = [...names].map((name) => {
-    const onProjects = active.filter((p) => p.team.includes(name) || p.categories.some((c) => c.owner === name));
-    const owned = active.flatMap((p) => p.categories.filter((c) => c.owner === name));
+    const onProjects = active.filter((p) => p.team.includes(name) || ownedLists(p).some((c) => c.owner === name));
+    const owned = active.flatMap((p) => ownedLists(p).filter((c) => c.owner === name));
     return {
       name,
       activeProjects: onProjects.length,
@@ -500,6 +542,7 @@ async function routeCreate(env, body) {
     clientId: client?.id,
     status: imported ? "done" : STATUSES.includes(body.status) ? body.status : client?.stage === "prospect" ? "prospect" : "active",
     retainer: body.retainer,
+    monthly: body.monthly,
     ...dates,
     ...imported,
     services: body.services,
@@ -571,15 +614,17 @@ async function signFor(env, data, project, client) {
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 // The task lists that newly picked services bring with them. A list the project already has stays as it is.
-function listsForServices(project, settings, services, types) {
+function listsForServices(project, settings, services, types, repeating) {
   const lists = [], tasks = [];
   for (const name of services) {
     const list = settings.lists.find((l) => sameName(l.name, name));
     if (!list || project.services.includes(name) || project.categories.some((c) => sameName(c.name, name))) continue;
+    // A repeating list comes with each month instead.
+    if (repeating.some((x) => sameName(x.name, name))) continue;
     const type = pickType(settings, list.name, types?.[list.name]);
     lists.push({ name: list.name, owner: "", type: type?.name || "" });
     // Tasks that are there already come from a save that stopped half way.
-    const have = project.tasks.filter((t) => t.category === list.name).map((t) => t.name);
+    const have = project.tasks.filter((t) => !t.month && t.category === list.name).map((t) => t.name);
     tasks.push(...makeTasks(list.name, (type?.tasks || list.tasks).filter((t) => !have.includes(t))));
   }
   return { lists, tasks };
@@ -598,6 +643,7 @@ async function routeUpdate(env, id, body) {
   }
   if ("clientId" in body) fields.clientId = findClient(clients, body.clientId).id;
   if ("retainer" in body) fields.retainer = Boolean(body.retainer);
+  if (Array.isArray(body.monthly)) fields.monthly = cleanMonthly(body.monthly);
   if ("startDate" in body) fields.startDate = cleanDay(body.startDate);
   if ("dueDate" in body) fields.dueDate = cleanDay(body.dueDate);
   if (Array.isArray(body.services)) fields.services = cleanServices(body.services);
@@ -629,7 +675,7 @@ async function routeUpdate(env, id, body) {
     await signFor(env, data, project, clients.find((c) => c.id === clientId));
   }
   // A new service brings its task list. A service that is taken off leaves its list and tasks on the project.
-  const added = listsForServices(project, settings, fields.services || [], body.types);
+  const added = listsForServices(project, settings, fields.services || [], body.types, fields.retainer ?? project.retainer ? fields.monthly ?? project.monthly : []);
   if (added.lists.length) {
     if (added.tasks.length) await driveCall(env, "addTasks", { id, tasks: added.tasks });
     fields.categories = [...(fields.categories || project.categories), ...added.lists];
@@ -780,9 +826,10 @@ async function routeAddTasks(env, id, body) {
   const { project, clients, settings } = await getProject(env, id);
   const category = cleanCategory(body.category);
   if (!category) throw new HttpError(400, "Pick a category.");
-  const tasks = makeTasks(category, body.names ?? body.name);
+  const month = body.month ? hasMonth(project, body.month).month : "";
+  const tasks = makeTasks(category, body.names ?? body.name).map((t) => (month ? { ...t, month } : t));
   if (!tasks.length) throw new HttpError(400, "Type a task first.");
-  if (!project.categories.some((c) => c.name === category)) {
+  if (!month && !project.categories.some((c) => c.name === category)) {
     const type = body.type ? pickType(settings, category, body.type)?.name || "" : "";
     // A list from Settings is also a service. The team's own one-off lists aren't.
     const isService = settings.lists.some((l) => sameName(l.name, category));
@@ -836,16 +883,8 @@ async function routeDeleteTask(env, id, taskId) {
   return json(await viewOne(env, r.project, clients));
 }
 
-// Removes a whole list from a project, with its tasks and their Trello cards. A task whose
-// card can't be deleted is kept, and so is the list, so the removal can be tried again.
-// The service of the same name goes too, so picking it again brings the list back.
-async function routeRemoveList(env, id, body) {
-  const { project, clients } = await getProject(env, id);
-  const name = cleanCategory(body.name);
-  if (name === GENERAL) throw new HttpError(400, "General is on every project, so it can't be removed.");
-  const tasks = project.tasks.filter((t) => t.category === name);
-  if (!tasks.length && !project.categories.some((c) => c.name === name)) throw new HttpError(404, "That list isn't on this project.");
-
+// Deletes many tasks with their Trello cards. `gone` has the ids that were deleted; a task whose card can't be deleted is kept.
+async function deleteTasks(env, id, tasks) {
   const gone = [];
   let error = "";
   for (let i = 0; i < tasks.length; i += 5) {
@@ -862,6 +901,20 @@ async function routeRemoveList(env, id, body) {
   // The Apps Script deletes one task per call, which is slow for a long list. Marking them
   // removed takes one call, and a removed task is never read again.
   if (gone.length) await driveCall(env, "updateTasks", { id, updates: gone.map((taskId) => ({ taskId, fields: { removed: true } })) });
+  return { gone, error };
+}
+
+// Removes a whole list from a project, with its tasks and their Trello cards. A task whose
+// card can't be deleted is kept, and so is the list, so the removal can be tried again.
+// The service of the same name goes too, so picking it again brings the list back.
+async function routeRemoveList(env, id, body) {
+  const { project, clients } = await getProject(env, id);
+  const name = cleanCategory(body.name);
+  if (name === GENERAL) throw new HttpError(400, "General is on every project, so it can't be removed.");
+  const tasks = project.tasks.filter((t) => !t.month && t.category === name);
+  if (!tasks.length && !project.categories.some((c) => c.name === name)) throw new HttpError(404, "That list isn't on this project.");
+
+  const { gone, error } = await deleteTasks(env, id, tasks);
   const kept = tasks.length - gone.length;
   if (!kept) {
     await driveCall(env, "updateProject", { id, fields: { platform: project.platform, services: project.services.filter((x) => !sameName(x, name)), categories: project.categories.filter((c) => c.name !== name) } });
@@ -898,6 +951,73 @@ async function sendTasks(env, project, tasks) {
     // Save whatever was created, even if a later card failed, so nothing is sent twice.
     if (updates.length) await driveCall(env, "updateTasks", { id: project.id, updates });
   }
+}
+
+// ---------- monthly retainers ----------
+
+function hasMonth(project, month) {
+  const found = project.months.find((m) => m.month === month && !m.removed);
+  if (!found) throw new HttpError(404, "That month isn't on this project. Refresh the page and try again.");
+  return found;
+}
+
+// Adds a month to a retainer: its tasks, a folder in the project's Drive folder, and a tab in the brief.
+// Asked again for the same month it only makes the folder or tab that is still missing, so nothing is
+// doubled. A folder or tab that fails doesn't undo the tasks; `problems` says what to try again.
+async function routeAddMonth(env, id, body) {
+  const { project, clients, settings, version } = await getProject(env, id);
+  const month = String(body.month || "");
+  if (!isMonth(month)) throw new HttpError(400, "Pick a month.");
+  const label = monthLabel(month);
+  const problems = [];
+  const before = project.months.find((m) => m.month === month);
+  const isNew = !before || before.removed;
+  const entry = isNew ? { month, turn: before ? before.turn + 1 : 0, removed: false, folderUrl: before?.folderUrl || "", tabId: before?.tabId || "", tabDocId: before?.tabDocId || "" } : { ...before };
+
+  if (isNew) {
+    if (!project.retainer) throw new HttpError(409, `${project.name} isn't a monthly retainer. Tick Monthly retainer in the project settings first.`);
+    const problem = monthlyProblem(project.monthly, settings.lists);
+    if (problem) throw new HttpError(409, `${problem}. Pick the lists that repeat in the settings of ${project.name}.`);
+    // Tasks that are there already come from a try that stopped half way.
+    const tasks = monthTasks(entry, monthlySteps(project.monthly, settings.lists).found).filter((t) => !project.tasks.some((x) => x.id === t.id));
+    if (tasks.length) await driveCall(env, "addTasks", { id, tasks });
+  }
+  let madeFolder = false;
+  if (!entry.folderUrl && (project.driveFolderId || project.driveFolderUrl)) {
+    try {
+      const parentId = project.driveFolderId || driveFolderId(project.driveFolderUrl);
+      entry.folderUrl = (await driveCall(env, "createFolder", { parentId, name: monthFolder(month) })).url;
+      madeFolder = true;
+    } catch (e) { problems.push(`The ${label} folder wasn't made. ${e.message}`); }
+  }
+  let saved = project;
+  if (isNew || madeFolder) {
+    const months = [...project.months.filter((m) => m.month !== month), entry];
+    saved = (await driveCall(env, "updateProject", { id, fields: { months } })).project;
+  }
+  if (!hasTab(project, entry) && project.briefDocId && project.briefTabId) {
+    if (version < MONTH_TAB_VERSION) problems.push("The brief has no tab for this month yet. That needs the new version of your Google Apps Script.");
+    else {
+      try { saved = (await driveCall(env, "addBriefMonth", { id, month, tab: monthTab(label) })).project; }
+      catch (e) { problems.push(`The brief tab wasn't added. ${e.message}`); }
+    }
+  }
+  return json({ project: await viewOne(env, saved, clients), problems }, isNew ? 201 : 200);
+}
+
+// Takes a month off: its tasks and their Trello cards. The Drive folder and brief tab hold the team's work, so they stay.
+async function routeRemoveMonth(env, id, month) {
+  const { project, clients } = await getProject(env, id);
+  hasMonth(project, month);
+  const tasks = project.tasks.filter((t) => t.month === month);
+  const { gone, error } = await deleteTasks(env, id, tasks);
+  const kept = tasks.length - gone.length;
+  if (!kept) await driveCall(env, "updateProject", { id, fields: { months: project.months.map((m) => (m.month === month ? { ...m, removed: true } : m)) } });
+  const fresh = await getProject(env, id);
+  return json({
+    project: await viewOne(env, fresh.project, clients),
+    error: kept ? `Couldn't delete ${kept} Trello card${kept > 1 ? "s" : ""}, so ${kept > 1 ? "those tasks were" : "that task was"} kept. Try removing the month again. ${error}` : "",
+  });
 }
 
 // ---------- scans from Seekr and Supertool ----------
@@ -1008,6 +1128,10 @@ export async function handle(request, env) {
     if (m && method === "POST") return await routeAddTasks(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/lists\/remove$/);
     if (m && method === "POST") return await routeRemoveList(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/months$/);
+    if (m && method === "POST") return await routeAddMonth(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/months\/([^/]+)$/);
+    if (m && method === "DELETE") return await routeRemoveMonth(env, m[1], m[2]);
     m = path.match(/^\/api\/projects\/([^/]+)\/qa$/);
     if (m && method === "GET") return await routeQaTasks(env, m[1]);
     if (m && method === "POST") return await routeAddQaTasks(env, m[1], body);
