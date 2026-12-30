@@ -8,7 +8,7 @@ import { CalendarPlus, ChevronDown } from "lucide-react";
 import { Button } from "@overseer/ui/button";
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog";
 import { CountBadge } from "@overseer/ui/count-badge";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@overseer/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@overseer/ui/dialog";
 import { Progress } from "@overseer/ui/progress";
 import { Select } from "@overseer/ui/select";
 import { toast } from "@overseer/ui/sonner";
@@ -75,11 +75,13 @@ export function AddMonthDialog({ project: p, config, onClose, onAdded, onPickLis
   };
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
-        <div className="grid gap-1">
-          <DialogTitle>Add a month</DialogTitle>
-          <DialogDescription>{p.name}{p.client ? `, ${p.client}` : ""}</DialogDescription>
-        </div>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>Add a month</DialogTitle>
+        <dl className="grid grid-cols-2 gap-4 text-sm">
+          {[["Client", p.client || "Not set"], ["Project", p.name]].map(([label, value]) => (
+            <div key={label} className="grid content-start gap-1"><dt className="text-muted-foreground">{label}</dt><dd className="font-medium wrap-anywhere">{value}</dd></div>
+          ))}
+        </dl>
         {err && <Problem>{err}</Problem>}
         {!options.length ? <p className="text-sm">This month and the next two are already added.</p> : problem ? (
           <p className="text-sm">{problem}. Pick the lists that repeat every month first.</p>

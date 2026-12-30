@@ -146,6 +146,7 @@ Use the component from `packages/ui` before writing a new one.
 - **Missing settings:** `MissingSettings` sits under the top bar of every screen while a key or link is missing. One
   item shows right away. Two or more fold into one line with See details, which opens a divider and one compact
   row per item, its button on the right. It has no close button on purpose.
+- **Long explanations:** behind a ghost button with a question mark icon, such as "How do Lists work?", that opens a dialog.
 - **Buttons:** black for the main action, outline for the rest. Icons come from `lucide-react`.
 - **Icon buttons:** outline, 32px square (36px on touch screens), always with an `aria-label`.
 - **Inputs:** a visible label above, a gray border, and a 3px focus ring.

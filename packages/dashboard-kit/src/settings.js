@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GlobalSettings } from "@overseer/settings/api-keys";
 import { recheckSettings } from "@overseer/settings/missing-settings";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleHelp, Trash2 } from "lucide-react";
 import { Button } from "@overseer/ui/button";
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@overseer/ui/dialog";
 import { Input } from "@overseer/ui/input";
 import { SettingsTabs } from "@overseer/ui/settings-tabs";
 import { toast } from "@overseer/ui/sonner";
@@ -98,6 +99,26 @@ function SaveSummary({ changes, targets, losing }) {
   );
 }
 
+// The rules for lists, behind a button so they don't push the lists down.
+function ListsHelp() {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" className="-ml-2 justify-self-start text-muted-foreground"><CircleHelp aria-hidden />How do Lists work?</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>How do Lists work?</DialogTitle>
+        <DialogDescription>
+          Use these lists once on a project, or every month on a retainer. A new item is also added to current projects that use the list, not ticked.
+          Finished projects are left alone. Deleting or renaming an item only affects new projects. Retainers get every change from the next month you add.
+          To bring a project fully up to date, remove the list from that project and add it again. Nothing changes until you save.
+        </DialogDescription>
+        <div className="flex justify-end"><DialogClose asChild><Button type="button" variant="outline">Close</Button></DialogClose></div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
   const [team, setTeam] = useState(toText(settings.team));
   const [driveParent, setDriveParent] = useState(settings.driveParent || "");
@@ -151,11 +172,7 @@ function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
       tabs={[
         { id: "checklists", label: "Checklists", content: page(
           <>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Use these lists once on a project, or every month on a retainer. A new item is also added to current projects that use the list, not ticked.
-          Finished projects are left alone. Deleting or renaming an item only affects new projects. Retainers get every change from the next month you add. To bring a project fully up to date, remove
-          the list from that project and add it again. Nothing changes until you save.
-        </p>
+        <ListsHelp />
         {lists.map((l, i) => (
           <Panel key={l.key} inset>
             <div className="flex flex-wrap items-center gap-2">
