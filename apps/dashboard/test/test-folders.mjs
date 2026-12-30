@@ -27,7 +27,7 @@ function folder(name, parent = null) {
 const path = (f) => (f.parent ? path(f.parent) + f.name + "/" : "");
 const tree = () => [...all.values()].map(path).filter(Boolean).sort();
 const root = folder("root");
-let data = "{}", oldScript = false, broken = "";
+let asked, data = "{}", oldScript = false, broken = "";
 const google = {
   DriveApp: {
     getRootFolder: () => root, getFolderById: (id) => { if (!all.has(id)) throw new Error("no folder"); return all.get(id); },
@@ -48,6 +48,11 @@ vm.runInContext(readFileSync(new URL("../../../packages/drive/apps-script/Code.g
 
 globalThis.fetch = async (url, opts = {}) => {
   const u = new URL(url);
+  if (u.pathname.startsWith("/supertool/")) {
+    asked = { url, cookie: opts.headers.cookie };
+    if (url.includes("gone")) return new Response('{"error":"This proposal does not exist."}', { status: 404 });
+    return new Response("%PDF", { headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="Kip-Proposal.pdf"' } });
+  }
   if (u.hostname === "script.google.com") {
     const { action } = JSON.parse(opts.body);
     if (action === broken) return new Response('{"ok":false,"error":"Google is busy"}');
@@ -213,6 +218,31 @@ broken = "";
 assert.equal(readmes("Reed"), 0);
 await project(readmeB.id, "One");
 assert.equal(readmes("Reed"), 1);
+
+// ---- proposals from Supertool ----
+const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila", dateStyle: "short" }).format(new Date());
+const saveProposal = async (body) => {
+  const res = await handle(new Request("http://localhost/dashboard/api/proposals", { method: "POST", headers: { "content-type": "application/json", cookie: "other=1; overseer_session=abc" }, body: JSON.stringify(body) }), env);
+  return { status: res.status, data: await res.json() };
+};
+r = await saveProposal({ proposalId: "p1", projectId: kipSite.id });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.deepEqual(asked, { url: "http://localhost/supertool/api/proposals/p1/pdf", cookie: "overseer_session=abc" }, "only the login cookie is passed on");
+assert.match(made.at(-1), new RegExp(`^Kip/${month} Site/00 Documentation/Proposals/${today} \\d{4} Kip-Proposal\\.pdf$`));
+r = await saveProposal({ proposalId: "p1", projectId: "" });
+assert.equal(r.status, 409, "no parent folder in Settings");
+const dataBefore = data;
+data = JSON.stringify({ ...JSON.parse(data), settings: { ...JSON.parse(data).settings, driveParent: root.getUrl() } });
+r = await saveProposal({ proposalId: "p1", partner: "A/B Partners" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.match(made.at(-1), new RegExp(`^_outreach/A-B Partners/${month} [A-Z][a-z]+/${today} \\d{4} Kip-Proposal\\.pdf$`));
+await saveProposal({ proposalId: "p1" });
+assert.match(made.at(-1), /^_outreach\/No partner\//);
+data = dataBefore;
+const savedSoFar = made.length;
+assert.equal((await saveProposal({ proposalId: "../x" })).status, 400);
+r = await saveProposal({ proposalId: "gone", projectId: kipSite.id });
+assert.deepEqual([r.status, r.data.error, made.length], [502, "This proposal does not exist.", savedSoFar]);
 
 // ---- a client's folder is made when the client is saved ----
 const homeOf = (c) => path(all.get(c.clientFolderId));

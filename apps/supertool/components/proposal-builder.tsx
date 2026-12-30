@@ -23,6 +23,7 @@ import { CASE_TYPE_LABELS } from "@overseer/supertool-kit/proposals/render-case.
 import { type CaseStudy, type Fields, type Partner, PROPOSAL_TYPE_LABELS, type ProposalData, type ProposalSite } from "@overseer/supertool-kit/proposals/types.ts"
 import type { Proposal } from "@/lib/server/store"
 import { ImageField } from "@overseer/supertool-kit/image-field.tsx"
+import { SaveProposalDialog } from "./save-proposal-dialog"
 import { ProposalPreview } from "@overseer/supertool-kit/proposal-preview.tsx"
 
 type SaveState = "saved" | "saving" | "failed"
@@ -86,6 +87,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
   const [writing, setWriting] = useState<{ done: number; total: number } | null>(null)
   const [problem, setProblem] = useState("")
   const [exporting, setExporting] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [askName, setAskName] = useState(isNew && hasAi)
   const [confirm, setConfirm] = useState<"rewrite" | "delete" | null>(null)
   const { state, flush } = useAutosave(proposal.id, data)
@@ -184,6 +186,9 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
           )}
           <Button variant="outline" onClick={toggleReady} aria-pressed={ready}>
             {ready ? "Ready ✓" : "Mark as ready"}
+          </Button>
+          <Button variant="outline" onClick={() => setSaving(true)} disabled={!!writing}>
+            Save to Drive
           </Button>
           <Button onClick={pdf} disabled={exporting || !!writing}>
             {exporting ? "Making PDF" : "Download PDF"}
@@ -296,6 +301,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
         </div>
       </div>
 
+      <SaveProposalDialog open={saving} onClose={() => setSaving(false)} proposalId={proposal.id} auditId={proposal.auditId} partner={partner?.name ?? ""} flush={flush} />
       <NameDialog
         open={askName}
         name={f[nameKey] ?? ""}

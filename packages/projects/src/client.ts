@@ -73,6 +73,10 @@ export const addScanNote = (id: string, note: string) => send<{ scanNotes: Proje
 export const uploadScanFile = (id: string, query: { tool: Tool; folder: string; name: string }, file: Blob) =>
   request<{ folderUrl: string }>(`${project(id)}/scan-files?${new URLSearchParams(query)}`, { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file })
 
+/** Saves a proposal's PDF in its project, or in _outreach under the partner when there is no project. */
+export const saveProposalFile = (body: { proposalId: string; projectId: string; partner: string }) =>
+  send<{ folderUrl: string; fileUrl: string }>(`${DASHBOARD}/api/proposals`, "POST", body)
+
 export const fetchQa = (id: string) => request<{ project: Project; tasks: QaTask[] }>(`${project(id)}/qa`)
 export const addQa = (id: string, body: { site: string; link: string; scannedAt: string; trello: boolean; items: { key: string; name: string }[] }) =>
   send<{ project: Project; tasks: QaTask[]; added: number; trelloError?: string }>(`${project(id)}/qa`, "POST", body)

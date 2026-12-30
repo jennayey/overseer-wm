@@ -3,6 +3,8 @@
 import { handle } from "../../../lib/core.js";
 
 export const dynamic = "force-dynamic";
+// Saving a proposal waits for Supertool to make the PDF and for Google to store it.
+export const maxDuration = 120;
 
 const run = (request) => handle(request, process.env);
 export const GET = run;

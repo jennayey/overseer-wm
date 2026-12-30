@@ -32,7 +32,7 @@ export const SCAN_FOLDERS = { supertool: "02 Research and audits", seekr: "05 QA
 /** What goes in each folder, for the README in every client's folder. Plain letters only: Drive's preview can garble others. */
 const FOLDER_NOTES = {
   "00 Documentation": "Checklists, trackers, meeting notes, Webflow build notes and GHL workflow maps.",
-  "00 Documentation/Proposals": "Proposals sent to the client.",
+  "00 Documentation/Proposals": "Proposals for this client. Supertool saves them here.",
   "00 Documentation/SOW": "The signed scope of work and any changes to it.",
   "01 Client files": "Anything the client sends us: photos, documents, old content.",
   "02 Research and audits": "Audits, competitor and keyword research, backups of the old site. Supertool scans are saved here. The SEO spreadsheet goes here too, unless the client has a monthly blog retainer.",
@@ -41,6 +41,10 @@ const FOLDER_NOTES = {
   "05 QA": "Lists of fixes and test results. Seekr scans are saved here.",
   "06 Handoff": "What the client gets at the end: guides, final files and the handoff document.",
 };
+
+/** Where Supertool's proposals go: in the project they are for, or in _outreach when there is none. */
+export const PROPOSALS_FOLDER = "00 Documentation/Proposals";
+export const OUTREACH_FOLDER = "_outreach";
 
 export const README_NAME = "README - What goes in each folder.txt";
 

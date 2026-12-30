@@ -16,7 +16,7 @@
 //     shows the task as done here.
 
 import { GENERAL, DEFAULT_TEAM, DEFAULT_LISTS } from "../config/checklists.js";
-import { CLIENT_FOLDERS, PROJECT_FOLDERS, README_NAME, SCAN_FOLDERS, TOP_FOLDERS, readmeText } from "@overseer/dashboard-kit/drive-folders.js";
+import { CLIENT_FOLDERS, OUTREACH_FOLDER, PROJECT_FOLDERS, PROPOSALS_FOLDER, README_NAME, SCAN_FOLDERS, TOP_FOLDERS, readmeText } from "@overseer/dashboard-kit/drive-folders.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall, driveConfigured } from "@overseer/drive";
 import { STATUSES, clientKey, isClientName, readStatus } from "./clients.js";
@@ -1134,6 +1134,51 @@ async function routeProjectList(env) {
   return json({ projects: projects.map(projectSummary) });
 }
 
+function projectFolderId(project) {
+  if (!project.driveFolderId && !project.driveFolderUrl) throw new HttpError(409, `${project.name} has no Drive folder yet.`);
+  try {
+    return project.driveFolderId || driveFolderId(project.driveFolderUrl);
+  } catch {
+    throw new HttpError(409, `The Drive link on ${project.name} isn't a link to a Drive folder.`);
+  }
+}
+
+// Saves a Supertool proposal as a PDF: in its project, or in _outreach by partner and month.
+// The PDF is fetched here because it can be larger than a request to Vercel may be.
+async function routeSaveProposal(env, body, request, site) {
+  const id = String(body.proposalId || "");
+  if (!/^[\w-]{1,64}$/.test(id)) throw new HttpError(400, "Which proposal?");
+  let folderId, path;
+  const now = new Date();
+  if (body.projectId) {
+    folderId = projectFolderId((await getProject(env, String(body.projectId))).project);
+    path = PROPOSALS_FOLDER;
+  } else {
+    folderId = driveFolderId((await loadData(env)).settings.driveParent);
+    if (!folderId) throw new HttpError(409, "Add the Drive parent folder in the dashboard settings first.");
+    path = `${OUTREACH_FOLDER}/${cleanFileName(body.partner, 100) || "No partner"}/${monthFolder(manilaTime(now).slice(0, 7))}`;
+  }
+  const session = (request.headers.get("cookie") || "").match(/(?:^|;\s*)(overseer_session=[^;]+)/)?.[1] || "";
+  let res;
+  try {
+    res = await fetch(`${site}/supertool/api/proposals/${id}/pdf`, { headers: { cookie: session }, redirect: "manual" });
+  } catch {
+    throw new HttpError(502, "Could not reach Supertool to make the PDF. Try again.");
+  }
+  if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/pdf")) {
+    throw new HttpError(502, (await res.json().catch(() => null))?.error || "Supertool didn't make the PDF. Try again.");
+  }
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const given = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "")?.[1];
+  // Every save is kept, so the date and time tell the versions apart.
+  const name = `${manilaTime(now).replace(":", "")} ${cleanFileName(given) || "Proposal.pdf"}`;
+  const r = await driveCall(env, "saveFile", { folderId, path, name, mimeType: "application/pdf", data: bytes.toString("base64") });
+  return json({ folderUrl: r.folderUrl, fileUrl: r.fileUrl }, 201);
+}
+
+/** "2026-12-30 23:51" */
+const manilaTime = (date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila", dateStyle: "short", timeStyle: "short" }).format(date);
+
 // One file of a report. The body is the file itself; the server puts it in Drive.
 async function routeScanFile(env, id, request, params) {
   const folder = SCAN_FOLDERS[params.get("tool")];
@@ -1145,14 +1190,7 @@ async function routeScanFile(env, id, request, params) {
   const bytes = Buffer.from(await request.arrayBuffer());
   if (!bytes.length) throw new HttpError(400, "The file is empty.");
   if (bytes.length > MAX_FILE_BYTES) throw new HttpError(413, `${name} is too large to save to Drive.`);
-  const { project, clients } = await getProject(env, id);
-  if (!project.driveFolderId && !project.driveFolderUrl) throw new HttpError(409, `${project.name} has no Drive folder yet.`);
-  let folderId = project.driveFolderId;
-  try {
-    folderId ||= driveFolderId(project.driveFolderUrl);
-  } catch {
-    throw new HttpError(409, `The Drive link on ${project.name} isn't a link to a Drive folder.`);
-  }
+  const folderId = projectFolderId((await getProject(env, id)).project);
   const r = await driveCall(env, "saveFile", { folderId, path: `${folder}/${run}`, name, mimeType, data: bytes.toString("base64") });
   return json({ folderUrl: r.folderUrl, fileUrl: r.fileUrl }, 201);
 }
@@ -1216,6 +1254,7 @@ export async function handle(request, env) {
     if (path === "/api/alerts/test" && method === "POST") return await routeTestAlert(env, body);
     if (path === "/api/projects" && method === "GET") return await routeProjectList(env);
     if (path === "/api/projects" && method === "POST") return await routeCreate(env, body);
+    if (path === "/api/proposals" && method === "POST") return await routeSaveProposal(env, body, request, site);
     if (path === "/api/library" && method === "POST") return await routeSaveToLibrary(env, body);
 
     if (path === "/api/checklists/add-to-projects" && method === "POST") return await routeAddToProjects(env, body);
