@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { findClients } from "../lib/clients.js";
 import { handle } from "../lib/core.js";
+import { README_NAME, readmeText } from "@overseer/dashboard-kit/drive-folders.js";
 
 // ---- fake Google Drive ----
-const all = new Map(), files = new Map(), props = {};
+const all = new Map(), files = new Map(), made = [], props = {};
 let n = 0, locked = false;
 const iter = (list) => { const l = [...list]; return { hasNext: () => l.length > 0, next: () => l.shift() }; };
 function folder(name, parent = null) {
@@ -18,7 +19,7 @@ function folder(name, parent = null) {
     getParents: () => iter(f.parent ? [f.parent] : []), getFolders: () => iter(kids()), getFoldersByName: (x) => iter(kids().filter((k) => k.name === x)),
     createFolder: (x) => { assert.ok(locked, "folders are only made while holding the lock"); return folder(x, f); },
     moveTo: (x) => { f.parent = x; },
-    createFile: (blob) => { files.set(path(f) + blob.name, blob); return { getUrl: () => "https://drive.google.com/file/d/1" }; },
+    createFile: (blob) => { made.push(path(f) + blob.name); files.set(path(f) + blob.name, blob); return { getUrl: () => "https://drive.google.com/file/d/1" }; },
   };
   all.set(id, f);
   return f;
@@ -194,6 +195,24 @@ const kipSite = await project(kip.id, "Site");
 await call("PATCH", `/clients/${kip.id}`, { stage: "client" });
 assert.equal(where(kipSite), `Kip/${month} Site/`);
 assert.equal((await call("DELETE", `/clients/${kip.id}`)).status, 409, "a client with projects stays");
+
+// ---- the README in a client's folder ----
+assert.ok(!/undefined|\u2014/.test(readmeText()), "every folder has a note");
+const readmes = (name) => made.filter((x) => x.endsWith(`${name}/${README_NAME}`)).length;
+const readmeA = await client({ name: "Fern", stage: "client" });
+assert.equal(readmes("Fern"), 1);
+assert.equal(files.get(`Fern/${README_NAME}`).text, readmeText());
+await project(readmeA.id, "One");
+await project(readmeA.id, "Two");
+assert.equal(readmes("Fern"), 1, "more projects don't add another README");
+// a README that can't be saved stops nothing, and comes with the next project
+broken = "saveFile";
+const readmeB = await client({ name: "Reed", stage: "client" });
+assert.ok(readmeB.clientFolderId && !readmeB.folderProblem);
+broken = "";
+assert.equal(readmes("Reed"), 0);
+await project(readmeB.id, "One");
+assert.equal(readmes("Reed"), 1);
 
 // ---- a client's folder is made when the client is saved ----
 const homeOf = (c) => path(all.get(c.clientFolderId));

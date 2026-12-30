@@ -16,7 +16,7 @@
 //     shows the task as done here.
 
 import { GENERAL, DEFAULT_TEAM, DEFAULT_LISTS } from "../config/checklists.js";
-import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "@overseer/dashboard-kit/drive-folders.js";
+import { CLIENT_FOLDERS, PROJECT_FOLDERS, README_NAME, SCAN_FOLDERS, TOP_FOLDERS, readmeText } from "@overseer/dashboard-kit/drive-folders.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall, driveConfigured } from "@overseer/drive";
 import { STATUSES, clientKey, isClientName, readStatus } from "./clients.js";
@@ -263,6 +263,7 @@ function normalizeClient(m = {}) {
     folderName: cleanText(m.folderName, 100) || name,
     // Their folder in Drive, made when the client was saved. Empty on clients from before that.
     clientFolderId: m.clientFolderId || "",
+    readmeFolderId: m.readmeFolderId || "", // the client folder that has its README
     clientFolderUrl: m.clientFolderUrl || "",
     // Set when the brief was made on the client's page.
     briefDocId: m.briefDocId || "",
@@ -543,6 +544,18 @@ async function routeAddToProjects(env, body) {
   return json({ updated, failed });
 }
 
+// Puts the README in a client's folder, once for each folder. A failure is tried again with
+// their next folder and never stops anything. Returns the fields to save on the client.
+async function addReadme(env, client, folderId) {
+  if (!folderId || client.readmeFolderId === folderId) return {};
+  try {
+    await driveCall(env, "saveFile", { folderId, path: "", name: README_NAME, mimeType: "text/plain", data: Buffer.from(readmeText()).toString("base64") });
+    return { readmeFolderId: folderId };
+  } catch {
+    return {};
+  }
+}
+
 // Makes the project's folder, with everything in it, inside the client's folder.
 // Returns the fields to save on the project. The client's record keeps the client folder too.
 async function makeProjectFolder(env, settings, { name, client, status, createdAt }, record) {
@@ -553,7 +566,10 @@ async function makeProjectFolder(env, settings, { name, client, status, createdA
   });
   const folder = { clientFolderUrl: r.clientUrl, clientFolderId: r.clientId };
   // The project keeps the link as well, so a failure here loses nothing.
-  if (record && record.clientFolderId !== r.clientId) await driveCall(env, "updateProject", { id: record.id, fields: folder }).then(() => Object.assign(record, folder), () => null);
+  if (record) {
+    const fields = { ...(record.clientFolderId !== r.clientId ? folder : {}), ...(await addReadme(env, record, r.clientId)) };
+    if (Object.keys(fields).length) await driveCall(env, "updateProject", { id: record.id, fields }).then(() => Object.assign(record, fields), () => null);
+  }
   return { driveFolderUrl: r.url, driveFolderId: r.id, ...folder };
 }
 
@@ -771,7 +787,8 @@ async function makeClientFolder(env, { settings, version }, client) {
     parentId: driveFolderId(settings.driveParent), client: client.folderName, clientFolderId: client.clientFolderId, prospect: client.stage === "prospect",
     topFolders: TOP_FOLDERS, clientFolders: CLIENT_FOLDERS,
   });
-  return normalizeClient((await driveCall(env, "updateProject", { id: client.id, fields: { clientFolderId: r.id, clientFolderUrl: r.url } })).project);
+  const readme = await addReadme(env, client, r.id);
+  return normalizeClient((await driveCall(env, "updateProject", { id: client.id, fields: { clientFolderId: r.id, clientFolderUrl: r.url, ...readme } })).project);
 }
 
 // The client is saved first, so a problem in Drive never loses what was typed.
