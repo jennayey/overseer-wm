@@ -15,6 +15,7 @@ import { Input } from "@overseer/ui/input";
 import { BarActions } from "@overseer/ui/suite-header";
 import { Select } from "@overseer/ui/select";
 import { Textarea } from "@overseer/ui/textarea";
+import { leaveForm, useUnsavedChanges } from "@overseer/ui/unsaved-changes";
 import { cn } from "@overseer/ui/utils";
 import { STAGES, STATUSES, STATUS_LABELS, findClients } from "../../lib/clients.js";
 import { SERVICES, hasAllServices, sortServices } from "../../lib/entry.js";
@@ -86,7 +87,7 @@ export function ClientsPage() {
         <section aria-labelledby="no-client" className="grid grid-cols-[minmax(0,1fr)] gap-4 pt-6">
           <div className="grid gap-1">
             <Heading id="no-client">No client yet</Heading>
-            <Hint>These projects are from before clients. Open one to pick its client, or to remove it.</Hint>
+            <Hint>These projects are from before clients. Edit one to pick its client, or delete it.</Hint>
           </div>
           <div className={grid}>{looseShown.map((p) => <ProjectCard key={p.id} p={p} general={config.general} client />)}</div>
         </section>
@@ -99,8 +100,11 @@ export function ClientsPage() {
 
 const emptyContact = { name: "", role: "", email: "", phone: "" };
 
+const DETAILS_FORM = "client-details";
+
 function ClientForm({ start, onSave, children }) {
   const [f, setF] = useState(start);
+  useUnsavedChanges(f, { id: DETAILS_FORM });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -208,7 +212,7 @@ export function ClientPage() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <BarActions>
-        <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>{editing ? "Close client details" : "Edit client details"}</Button>
+        <Button variant="outline" size="sm" onClick={() => leaveForm(DETAILS_FORM, () => setEditing((v) => !v))}>{editing ? "Close client details" : "Edit client details"}</Button>
         <Button asChild variant="outline" size="sm">{c.briefUrl ? <a href={c.briefUrl} target="_blank" rel="noreferrer">See client brief <ExternalLink aria-hidden /></a> : <Link href={`/clients/${c.id}/brief`}>Create client brief</Link>}</Button>
         <Button asChild variant="outline" size="sm"><Link href={`/import?client=${c.id}`}>Import project</Link></Button>
         <Button asChild variant="outline" size="sm"><Link href={`/new?client=${c.id}`}>Add project</Link></Button>
@@ -275,6 +279,7 @@ export function ImportPage() {
   const picked = useSearchParams().get("client");
   const c = data.clients.find((x) => x.id === picked);
   const [f, setF] = useState({ name: "", driveFolderUrl: "", website: "", services: [], retainer: false, startDate: "", dueDate: "" });
+  useUnsavedChanges(f);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));

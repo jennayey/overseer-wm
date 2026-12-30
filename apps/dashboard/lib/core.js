@@ -310,6 +310,8 @@ function normalizeProject(m = {}, clients = []) {
       : [],
     driveFolderUrl: m.driveFolderUrl || "",
     driveFolderId: m.driveFolderId || "",
+    // The name its Drive folder was made with, only set once the project got another name.
+    folderName: cleanText(m.folderName, 100),
     // The client's own folder, which holds this project's folder. Empty on entries from before that layout.
     clientFolderId: m.clientFolderId || "",
     clientFolderUrl: m.clientFolderUrl || "",
@@ -573,9 +575,25 @@ async function makeProjectFolder(env, settings, { name, client, status, createdA
   return { driveFolderUrl: r.url, driveFolderId: r.id, ...folder };
 }
 
-async function routeCreate(env, body) {
-  const name = cleanText(body.name, 100).replace(/[|]/g, "-");
+function projectName(value) {
+  const name = cleanText(value, 100).replace(/[|]/g, "-");
   if (!name) throw new HttpError(400, "Project name is required.");
+  return name;
+}
+
+// `others` are the projects it is compared with. The script finds a project's folder by name, so the name
+// a renamed project's folder still has isn't free either.
+function checkProjectName(name, client, others) {
+  const mine = others.filter((p) => p.clientId === (client?.id || ""));
+  if (mine.some((p) => sameName(p.name, name))) {
+    throw new HttpError(409, `${client ? `${client.name} already has a project` : "There is already a project"} named "${name}".`);
+  }
+  const folder = mine.find((p) => sameName(p.folderName, name));
+  if (folder) throw new HttpError(409, `The Drive folder of ${folder.name} is still named "${name}". Pick another name.`);
+}
+
+async function routeCreate(env, body) {
+  const name = projectName(body.name);
   const owners = body.owners && typeof body.owners === "object" ? body.owners : {};
   const briefUrl = cleanUrl(body.briefUrl);
   const website = cleanWebsite(body.website);
@@ -589,9 +607,7 @@ async function routeCreate(env, body) {
   const { settings, clients, projects } = data;
   // The screens always send a client. A project without one waits under "No client yet".
   const client = body.clientId ? findClient(clients, body.clientId) : null;
-  if (projects.some((p) => p.clientId === (client?.id || "") && sameName(p.name, name))) {
-    throw new HttpError(409, `${client ? `${client.name} already has a project` : "There is already a project"} named "${name}".`);
-  }
+  checkProjectName(name, client, projects);
   // A finished project from before: it only points to the folder it already has.
   const imported = body.imported ? importedFolder(body.driveFolderUrl) : null;
   const same = imported && projects.find((p) => p.driveFolderId === imported.driveFolderId || p.driveFolderUrl === imported.driveFolderUrl);
@@ -708,7 +724,7 @@ function listsForServices(project, settings, services, types, repeating) {
 
 async function routeUpdate(env, id, body) {
   const data = await getProject(env, id);
-  const { project, clients, settings } = data;
+  const { project, projects, clients, settings } = data;
   const fields = {};
   if ("status" in body) {
     if (!STATUSES.includes(body.status)) throw new HttpError(400, "Pick Active, Prospect, On hold or Done.");
@@ -718,6 +734,16 @@ async function routeUpdate(env, id, body) {
     if (body.status === "prospect") fields.kind = "prospect";
   }
   if ("clientId" in body) fields.clientId = findClient(clients, body.clientId).id;
+  if ("name" in body) {
+    fields.name = projectName(body.name);
+    // Only the dashboard changes. The folder in Drive, the brief's tab and cards already in Trello keep their names.
+    if (fields.name !== project.name && project.driveFolderUrl) fields.folderName = project.folderName || project.name;
+  }
+  const name = fields.name ?? project.name;
+  const moved = fields.clientId !== undefined && fields.clientId !== project.clientId;
+  if (moved || !sameName(name, project.name)) {
+    checkProjectName(name, clients.find((c) => c.id === (fields.clientId ?? project.clientId)), projects.filter((p) => p !== project));
+  }
   if ("retainer" in body) fields.retainer = Boolean(body.retainer);
   if (Array.isArray(body.monthly)) fields.monthly = cleanMonthly(body.monthly);
   if ("startDate" in body) fields.startDate = cleanDay(body.startDate);
