@@ -141,7 +141,7 @@ export function briefRequest(project, client, answers) {
 export function clientBriefRequest(client, answers) {
   const tabs = clientTabs({ ...answers, client: client.name });
   return {
-    id: client.id, client: client.folderName, docTitle: `${client.name} - Client brief`, prospect: client.stage === "prospect",
+    id: client.id, client: client.folderName, clientFolderId: client.clientFolderId, docTitle: `${client.name} - Client brief`, prospect: client.stage === "prospect",
     clientTabs: tabs.slice(0, -1), projectTab: { ...tabs.at(-1), children: [] },
   };
 }

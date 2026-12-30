@@ -14,7 +14,7 @@ function folder(name, parent = null) {
   const id = `folder-${String(++n).padStart(6, "0")}`;
   const kids = () => [...all.values()].filter((x) => x.parent === f);
   const f = {
-    name, parent, getId: () => id, getName: () => f.name, getUrl: () => `https://drive.google.com/drive/folders/${id}`,
+    name, parent, getId: () => id, getName: () => f.name, isTrashed: () => Boolean(f.trashed), getUrl: () => `https://drive.google.com/drive/folders/${id}`,
     getParents: () => iter(f.parent ? [f.parent] : []), getFolders: () => iter(kids()), getFoldersByName: (x) => iter(kids().filter((k) => k.name === x)),
     createFolder: (x) => { assert.ok(locked, "folders are only made while holding the lock"); return folder(x, f); },
     moveTo: (x) => { f.parent = x; },
@@ -26,7 +26,7 @@ function folder(name, parent = null) {
 const path = (f) => (f.parent ? path(f.parent) + f.name + "/" : "");
 const tree = () => [...all.values()].map(path).filter(Boolean).sort();
 const root = folder("root");
-let data = "{}";
+let data = "{}", oldScript = false, broken = "";
 const google = {
   DriveApp: {
     getRootFolder: () => root, getFolderById: (id) => { if (!all.has(id)) throw new Error("no folder"); return all.get(id); },
@@ -47,7 +47,12 @@ vm.runInContext(readFileSync(new URL("../../../packages/drive/apps-script/Code.g
 
 globalThis.fetch = async (url, opts = {}) => {
   const u = new URL(url);
-  if (u.hostname === "script.google.com") return new Response(google.doPost({ postData: { contents: opts.body } }));
+  if (u.hostname === "script.google.com") {
+    const { action } = JSON.parse(opts.body);
+    if (action === broken) return new Response('{"ok":false,"error":"Google is busy"}');
+    const answer = google.doPost({ postData: { contents: opts.body } });
+    return new Response(oldScript && action === "getData" ? JSON.stringify({ ...JSON.parse(answer), version: 7 }) : answer);
+  }
   return new Response(JSON.stringify(/(cards|lists)$/.test(u.pathname) ? [] : { id: "b", name: "Board", url: "https://trello.com/b/x" }));
 };
 const env = { TRELLO_KEY: "k", TRELLO_TOKEN: "t", TRELLO_BOARD_ID: "x", DRIVE_SCRIPT_URL: "https://script.google.com/macros/s/x/exec", DRIVE_SECRET: "s3cret" };
@@ -189,6 +194,56 @@ const kipSite = await project(kip.id, "Site");
 await call("PATCH", `/clients/${kip.id}`, { stage: "client" });
 assert.equal(where(kipSite), `Kip/${month} Site/`);
 assert.equal((await call("DELETE", `/clients/${kip.id}`)).status, 409, "a client with projects stays");
+
+// ---- a client's folder is made when the client is saved ----
+const homeOf = (c) => path(all.get(c.clientFolderId));
+const named = (name) => [...all.values()].filter((x) => x.name.toLowerCase() === name.toLowerCase());
+const fig = await client({ name: "Fig", stage: "client" });
+const gum = await client({ name: "Gum", stage: "prospect" });
+assert.deepEqual([homeOf(fig), homeOf(gum)], ["Fig/", "_prospects/Gum/"]);
+assert.ok(tree().includes("Fig/Brand/") && tree().includes("_prospects/Gum/Brand/"));
+assert.equal(fig.clientFolderUrl, all.get(fig.clientFolderId).getUrl());
+assert.equal((await seen(fig.id)).clientFolderUrl, fig.clientFolderUrl);
+// projects use that folder, even after someone renames it in Drive
+all.get(gum.clientFolderId).name = "Gum Studio";
+const gumSite = await project(gum.id, "Site");
+assert.equal(gumSite.clientFolderId, gum.clientFolderId);
+assert.equal(where(gumSite), `_prospects/Gum Studio/${month} Site/`);
+assert.equal(named("Gum").length, 0);
+// signing without a project moves the folder and keeps the link
+const hop = await client({ name: "Hop", stage: "prospect" });
+r = await call("PATCH", `/clients/${hop.id}`, { stage: "client" });
+assert.deepEqual([homeOf(r.data), r.data.clientFolderId], ["Hop/", hop.clientFolderId]);
+// a folder that is already there is used, wherever it is and whatever its capitals
+const ivy = folder("IVY", root), jay = folder("Jay", root.getFoldersByName("_prospects").next());
+assert.equal((await client({ name: "Ivy", stage: "prospect" })).clientFolderId, ivy.getId());
+assert.equal((await client({ name: "Jay", stage: "client" })).clientFolderId, jay.getId());
+assert.deepEqual([path(ivy), path(jay), named("ivy").length, named("jay").length], ["IVY/", "Jay/", 1, 1]);
+// a folder in the trash isn't used, and the client gets the new link
+all.get(fig.clientFolderId).trashed = true; all.get(fig.clientFolderId).parent = null;
+const figSite = await project(fig.id, "Site");
+assert.notEqual(figSite.clientFolderId, fig.clientFolderId);
+assert.equal((await seen(fig.id)).clientFolderId, figSite.clientFolderId);
+// Drive fails: the client is saved, and the button makes the folder later without doubling it
+broken = "createClientFolder";
+const koa = await client({ name: "Koa", stage: "client" });
+assert.match(koa.folderProblem, /Google is busy/);
+assert.equal((await seen(koa.id)).clientFolderUrl, "");
+assert.equal((await call("POST", `/clients/${koa.id}/drive`)).status, 502);
+broken = "";
+r = await call("POST", `/clients/${koa.id}/drive`);
+assert.deepEqual([r.status, homeOf(r.data)], [200, "Koa/"]);
+r = await call("POST", `/clients/${koa.id}/drive`);
+assert.deepEqual([r.data.clientFolderId, named("Koa").length], [(await seen(koa.id)).clientFolderId, 1]);
+assert.equal((await call("POST", "/clients/nope/drive")).status, 404);
+// an older script: saved with a clear message, and the first project still makes the folder
+oldScript = true;
+const lim = await client({ name: "Lim", stage: "client" });
+assert.match(lim.folderProblem, /new version of your Google Apps Script/);
+const limSite = await project(lim.id, "Site");
+assert.equal(where(limSite), `Lim/${month} Site/`);
+assert.equal((await seen(lim.id)).clientFolderId, limSite.clientFolderId);
+oldScript = false;
 
 // importing makes no folder and no task
 const done = folder("2024 Old shop", all.get(kipSite.clientFolderId));

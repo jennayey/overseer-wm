@@ -32,7 +32,7 @@ const PARENT_FOLDER_ID = ''; // optional fallback, see step 3
 
 const DATA_FILE_NAME = 'Rover Dashboard Data (do not delete).json';
 const PROSPECTS_FOLDER = '_prospects'; // clients who haven't signed yet
-const API_VERSION = 7;
+const API_VERSION = 8;
 
 function doPost(e) {
   try {
@@ -44,6 +44,8 @@ function doPost(e) {
         return reply({ ok: true, version: API_VERSION });
       case 'createFolder':
         return reply(createFolder(body));
+      case 'createClientFolder':
+        return reply(createClientFolder(body));
       case 'createProjectFolder':
         return reply(createProjectFolder(body));
       case 'signClient':
@@ -157,10 +159,15 @@ function findProspect_(root, client) {
 
 // The client's own folder. Signed clients sit at the top of the parent folder and unsigned
 // ones in _prospects. It looks in both places first, so a client never gets two folders.
+// The dashboard sends the folder's id when it knows it, which also finds a folder that was renamed.
 // It takes no lock: the caller holds it.
-function clientFolder_(parentId, client, prospect) {
+function clientFolder_(parentId, client, prospect, knownId) {
   if (!clientKey(client)) throw new Error('Missing client name');
   const root = parentFolder(parentId);
+  try {
+    const known = knownId ? DriveApp.getFolderById(knownId) : null;
+    if (known && !known.isTrashed()) return known;
+  } catch (e) { /* it was deleted, look for it by name */ }
   const found = findClient_(root, client) || findProspect_(root, client);
   if (found) return found;
   const home = prospect ? openPath(root, PROSPECTS_FOLDER) : root;
@@ -179,18 +186,32 @@ function leaveProspects_(root, folder) {
   return true;
 }
 
-// body: { parentId, client, prospect, name, date, topFolders, clientFolders, folders }
+// body: { parentId, client, clientFolderId, prospect, topFolders, clientFolders }
+// Makes <Client>/ and the folders every client has, before there is a project. Folders that exist are reused.
+function createClientFolder(body) {
+  return locked_(function () {
+    const client = openClient_(body);
+    return { ok: true, id: client.getId(), url: client.getUrl() };
+  });
+}
+
+function openClient_(body) {
+  const root = parentFolder(body.parentId);
+  (body.topFolders || []).forEach(function (path) { openPath(root, path); });
+  const client = clientFolder_(body.parentId, body.client, body.prospect, body.clientFolderId);
+  // Not a prospect means they signed, so their folder doesn't wait in _prospects.
+  if (!body.prospect) leaveProspects_(root, client);
+  (body.clientFolders || []).forEach(function (path) { openPath(client, path); });
+  return client;
+}
+
+// body: { parentId, client, clientFolderId, prospect, name, date, topFolders, clientFolders, folders }
 // Makes <Client>/<YYYY-MM name>/ and every folder in it. Folders that exist are reused.
 function createProjectFolder(body) {
   const name = String(body.name || '').trim().slice(0, 100);
   if (!name) return { ok: false, error: 'Missing folder name' };
   return locked_(function () {
-    const root = parentFolder(body.parentId);
-    (body.topFolders || []).forEach(function (path) { openPath(root, path); });
-    const client = clientFolder_(body.parentId, body.client, body.prospect);
-    // A new project for someone in _prospects means they signed.
-    if (!body.prospect) leaveProspects_(root, client);
-    (body.clientFolders || []).forEach(function (path) { openPath(client, path); });
+    const client = openClient_(body);
     const month = Utilities.formatDate(body.date ? new Date(body.date) : new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
     const title = month + ' ' + name;
     const existing = client.getFoldersByName(title);
@@ -256,7 +277,7 @@ function saveFile(body) {
 
 const MAX_TABS = 100; // Google's limit for one document
 
-// body: { id, client, docTitle, parentId, prospect, clientTabs: [tab], projectTab: tab + children: [tab] }
+// body: { id, client, clientFolderId, docTitle, parentId, prospect, clientTabs: [tab], projectTab: tab + children: [tab] }
 function createBrief(body) {
   needDocsService();
   return change(function (data) {
@@ -291,7 +312,7 @@ function createBrief(body) {
         newFile = DriveApp.getFileById(docId);
         const firstTabId = doc.getTabs()[0].getId();
         doc.saveAndClose();
-        newFile.moveTo(clientFolder_(body.parentId, body.client, body.prospect));
+        newFile.moveTo(clientFolder_(body.parentId, body.client, body.prospect, body.clientFolderId));
         Docs.Documents.batchUpdate({ requests: [{
           updateDocumentTabProperties: { tabProperties: { tabId: firstTabId, title: tabTitle(body.clientTabs[0].title) }, fields: 'title' }
         }] }, docId);
