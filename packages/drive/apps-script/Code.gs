@@ -1,7 +1,7 @@
 /**
  * Google Apps Script web app for the project dashboard. Runs as YOUR Google
  * account and does three things:
- *   1. Creates project folders (and their subfolders) in Google Drive.
+ *   1. Creates client folders, with a folder for each project, in Google Drive.
  *   2. Saves the dashboard's settings, projects and tasks in one private
  *      file in your Drive: "Rover Dashboard Data (do not delete).json".
  *   3. Saves scan reports from Seekr and Supertool in a project's folder.
@@ -26,7 +26,8 @@ const SECRET = 'PASTE_A_LONG_RANDOM_SECRET_HERE';
 const PARENT_FOLDER_ID = ''; // optional fallback, see step 3
 
 const DATA_FILE_NAME = 'Rover Dashboard Data (do not delete).json';
-const API_VERSION = 4;
+const PROSPECTS_FOLDER = '_prospects'; // clients who haven't signed yet
+const API_VERSION = 5;
 
 function doPost(e) {
   try {
@@ -38,6 +39,10 @@ function doPost(e) {
         return reply({ ok: true, version: API_VERSION });
       case 'createFolder':
         return reply(createFolder(body));
+      case 'createProjectFolder':
+        return reply(createProjectFolder(body));
+      case 'signClient':
+        return reply(signClient(body));
       case 'saveFile':
         return reply(saveFile(body));
       case 'getData':
@@ -94,18 +99,11 @@ function doGet() {
 
 // ---------- folders ----------
 
+// Used by dashboards from before client folders.
 function createFolder(body) {
   const name = String(body.name || '').trim().slice(0, 100);
   if (!name) return { ok: false, error: 'Missing folder name' };
-  // Parent folder: from the dashboard's Settings page (can be a shared drive
-  // or a folder inside one), else PARENT_FOLDER_ID, else the top of My Drive.
-  const parentId = String(body.parentId || PARENT_FOLDER_ID || '').trim();
-  let parent;
-  try {
-    parent = parentId ? DriveApp.getFolderById(parentId) : DriveApp.getRootFolder();
-  } catch (e) {
-    return { ok: false, error: 'Cannot open the Drive parent folder. Check the link in Settings and that your Google account can add files there' };
-  }
+  const parent = parentFolder(body.parentId);
   const existing = parent.getFoldersByName(name);
   const folder = existing.hasNext() ? existing.next() : parent.createFolder(name);
   (Array.isArray(body.subfolders) ? body.subfolders : []).forEach(function (path) {
@@ -115,7 +113,102 @@ function createFolder(body) {
   return { ok: true, id: folder.getId(), url: folder.getUrl() };
 }
 
-// Walks a path like "06-qa/scans" inside a folder and makes the parts that are missing.
+// Parent folder: from the dashboard's Settings page (can be a shared drive
+// or a folder inside one), else PARENT_FOLDER_ID, else the top of My Drive.
+function parentFolder(id) {
+  const parentId = String(id || PARENT_FOLDER_ID || '').trim();
+  try {
+    return parentId ? DriveApp.getFolderById(parentId) : DriveApp.getRootFolder();
+  } catch (e) {
+    throw new Error('Cannot open the Drive parent folder. Check the link in Settings and that your Google account can add files there');
+  }
+}
+
+// Names that differ only in capitals or spaces are the same client.
+function clientKey(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function findClient_(parent, client) {
+  const key = clientKey(client);
+  const all = parent.getFolders();
+  while (key && all.hasNext()) {
+    const f = all.next();
+    if (clientKey(f.getName()) === key) return f;
+  }
+  return null;
+}
+
+function findProspect_(root, client) {
+  const waiting = root.getFoldersByName(PROSPECTS_FOLDER);
+  return waiting.hasNext() ? findClient_(waiting.next(), client) : null;
+}
+
+// The client's own folder. Signed clients sit at the top of the parent folder and unsigned
+// ones in _prospects. It looks in both places first, so a client never gets two folders.
+// It takes no lock: the caller holds it.
+function clientFolder_(parentId, client, prospect) {
+  if (!clientKey(client)) throw new Error('Missing client name');
+  const root = parentFolder(parentId);
+  const found = findClient_(root, client) || findProspect_(root, client);
+  if (found) return found;
+  const home = prospect ? openPath(root, PROSPECTS_FOLDER) : root;
+  return home.createFolder(String(client).trim().replace(/\s+/g, ' ').slice(0, 100));
+}
+
+// Moves a client's folder from _prospects to the top. It keeps its id, so links still work.
+// A folder that is anywhere else stays where it is.
+function leaveProspects_(root, folder) {
+  const parents = folder.getParents();
+  if (!parents.hasNext() || parents.next().getName() !== PROSPECTS_FOLDER) return false;
+  if (findClient_(root, folder.getName())) {
+    throw new Error('There are two folders named "' + folder.getName() + '": one at the top and one in ' + PROSPECTS_FOLDER + '. Merge them in Drive, then try again');
+  }
+  folder.moveTo(root);
+  return true;
+}
+
+// body: { parentId, client, prospect, name, date, topFolders, clientFolders, folders }
+// Makes <Client>/<YYYY-MM name>/ and every folder in it. Folders that exist are reused.
+function createProjectFolder(body) {
+  const name = String(body.name || '').trim().slice(0, 100);
+  if (!name) return { ok: false, error: 'Missing folder name' };
+  return locked_(function () {
+    const root = parentFolder(body.parentId);
+    (body.topFolders || []).forEach(function (path) { openPath(root, path); });
+    const client = clientFolder_(body.parentId, body.client, body.prospect);
+    // A new project for someone in _prospects means they signed.
+    if (!body.prospect) leaveProspects_(root, client);
+    (body.clientFolders || []).forEach(function (path) { openPath(client, path); });
+    const month = Utilities.formatDate(body.date ? new Date(body.date) : new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
+    const title = month + ' ' + name;
+    const existing = client.getFoldersByName(title);
+    const folder = existing.hasNext() ? existing.next() : client.createFolder(title);
+    (body.folders || []).forEach(function (path) { openPath(folder, path); });
+    return { ok: true, id: folder.getId(), url: folder.getUrl(), clientId: client.getId(), clientUrl: client.getUrl() };
+  });
+}
+
+// body: { parentId, clientFolderId, client }. Without a folder to move it changes nothing.
+function signClient(body) {
+  return locked_(function () {
+    const root = parentFolder(body.parentId);
+    let folder = null;
+    try {
+      if (body.clientFolderId) folder = DriveApp.getFolderById(body.clientFolderId);
+    } catch (e) { /* it was deleted, look for it by name */ }
+    folder = folder || findProspect_(root, body.client);
+    return { ok: true, moved: folder ? leaveProspects_(root, folder) : false };
+  });
+}
+
+function locked_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+// Walks a path like "00 Documentation/SOW" inside a folder and makes the parts that are missing.
 function openPath(folder, path) {
   let current = folder;
   String(path || '').split('/').forEach(function (part) {
@@ -139,10 +232,7 @@ function saveFile(body) {
   const name = String(body.name || '').trim().slice(0, 200);
   if (!name || !body.data) return { ok: false, error: 'Missing file' };
   // The three files of a report arrive one by one; the lock keeps them in one folder.
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  let folder;
-  try { folder = openPath(root, body.path); } finally { lock.releaseLock(); }
+  const folder = locked_(function () { return openPath(root, body.path); });
   const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(body.data), String(body.mimeType || 'application/octet-stream'), name));
   return { ok: true, fileUrl: file.getUrl(), folderUrl: folder.getUrl() };
 }

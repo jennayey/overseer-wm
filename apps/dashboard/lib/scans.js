@@ -1,9 +1,6 @@
 // What Seekr and Supertool can do with a project: read the list, save scan files to its
 // Drive folder, and (Seekr) add QA tasks and read their status.
 
-/** Where each tool's scan files go inside a project's Drive folder. Change the paths here. */
-export const SCAN_FOLDERS = { supertool: "02-research/audits", seekr: "06-qa/scans" };
-
 /** The task list Seekr's issues go in. */
 export const QA_LIST = "QA";
 

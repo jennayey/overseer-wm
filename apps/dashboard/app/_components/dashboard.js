@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
 import { ListToolbar } from "@overseer/reports/list-toolbar";
@@ -19,7 +19,8 @@ import { SuiteHeader } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
 import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
-import { PLATFORMS, SERVICES, servicesFromLists, servicesLabel, toWebsite } from "../../lib/entry.js";
+import { PROJECT_FOLDERS } from "../../config/drive-folders.js";
+import { PLATFORMS, SERVICES, clientNames, servicesFromLists, servicesLabel, toWebsite } from "../../lib/entry.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 
 const TRELLO_BATCH = 20;
@@ -231,7 +232,7 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
   const [busy, setBusy] = useState({}); // taskId or key -> true
   const [err, setErr] = useState("");
   const [editing, setEditing] = useState(false);
-  const [subfolders, setSubfolders] = useState(toText(config.settings.subfolders));
+  const [client, setClient] = useState("");
 
   const run = async (key, fn) => {
     setBusy((b) => ({ ...b, [key]: true })); setErr("");
@@ -249,11 +250,11 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
     }
     return last;
   });
-  const makeDrive = () => run("drive", () => api(`${base}/drive`, { method: "POST", body: { subfolders } }));
+  const makeDrive = () => run("drive", () => api(`${base}/drive`, { method: "POST", body: { client } }));
 
   const convert = () => run("convert", async () => {
     const r = await api(base, { method: "PATCH", body: { kind: "project" } });
-    setInfo(`"${p.name}" is now a project. Its tasks, links and Drive folder stay the same.`);
+    setInfo(`"${p.name}" is now a project. Its tasks, links and Drive folder stay the same.${p.clientFolderUrl ? " The client's folder is with your signed clients in Drive." : ""}`);
     return r;
   });
 
@@ -316,10 +317,9 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
         {!p.driveFolderUrl && (
           <Panel inset>
             <Heading>Create the Google Drive folder</Heading>
-            <Field label={`Subfolders inside "${p.name}" (one per line, use / for a folder inside a folder)`}>
-              <Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
-            </Field>
-            <Button className="justify-self-start" onClick={makeDrive} disabled={busy.drive}>{busy.drive ? "Creating..." : "Create Drive folder"}</Button>
+            <FolderPlace kind={p.kind} client={p.client || client} />
+            {!p.client && <ClientField label="Client (required for the Drive folder)" value={client} onChange={setClient} />}
+            <Button className="justify-self-start" onClick={makeDrive} disabled={busy.drive || !(p.client || client.trim())}>{busy.drive ? "Creating..." : "Create Drive folder"}</Button>
           </Panel>
         )}
       </Panel>
@@ -468,7 +468,7 @@ function EditProject({ p, config, onSaved }) {
       </Field>
       <Group label="Services"><Chips options={SERVICES} value={f.services} onChange={(v) => set("services", v)} /></Group>
       {f.services.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
-      <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+      <ClientField label="Client" value={f.client} onChange={(v) => set("client", v)} />
       <WebsiteField label="Website" value={f.website} onChange={(v) => set("website", v)} />
       <Field label="Status"><Select className="w-full" value={f.status} onChange={(e) => set("status", e.target.value)}>
           <option value="active">active</option><option value="on hold">on hold</option><option value="done">done</option>
@@ -490,6 +490,25 @@ function EditProject({ p, config, onSaved }) {
       <Button className="justify-self-start" onClick={save} disabled={busy}>{busy ? "Saving..." : "Save project settings"}</Button>
     </div>
   );
+}
+
+// Suggests the clients the dashboard knows, so one client doesn't end up with two folders.
+function ClientField({ label, value, onChange, required }) {
+  const { data } = useDashboard();
+  const id = useId();
+  return (
+    <Field label={label}>
+      <Input type="text" value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={100} list={id} autoComplete="off" />
+      <datalist id={id}>{clientNames(data.projects).map((c) => <option key={c} value={c} />)}</datalist>
+    </Field>
+  );
+}
+
+function FolderPlace({ kind, client }) {
+  const { data } = useDashboard();
+  const same = (name) => name.trim().toLowerCase() === client.trim().toLowerCase();
+  const signed = kind === "project" || data.projects.some((p) => p.kind === "project" && same(p.client));
+  return <Hint>It goes in {signed ? "" : "_prospects / "}{client.trim() || "the client\u2019s folder"}, in its own folder with the usual folders inside.</Hint>;
 }
 
 // ---------- new project ----------
@@ -528,7 +547,6 @@ function NewProject({ config, onCreated }) {
   const [services, setServices] = useState(null);
   const picked = services ?? servicesFromLists(f.categories.map((c) => ({ name: c, type: types[c] })));
   const chooseType = (c, t) => { setTypes({ ...types, [c]: t }); setLists({ ...lists, [c]: stepsFor(config, c, t) }); };
-  const [subfolders, setSubfolders] = useState(toText(config.settings.subfolders));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -553,7 +571,7 @@ function NewProject({ config, onCreated }) {
       for (const c of customs) { checklists[c.name] = c.tasks; owners[c.name] = c.owner || ""; }
       const created = await api("/api/projects", {
         method: "POST",
-        body: { ...f, kind, services: picked, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists, subfolders },
+        body: { ...f, kind, services: picked, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists },
       });
       // Save the custom lists that were ticked for reuse.
       for (const c of customs.filter((x) => x.save)) {
@@ -578,7 +596,7 @@ function NewProject({ config, onCreated }) {
         {err && <Problem>{err}</Problem>}
         <Field label={`${KINDS[kind]} name (used for the Drive folder and Trello card titles)`}><Input type="text" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={100} />
         </Field>
-        <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+        <ClientField label={f.createDrive ? "Client (its Drive folder is named after them)" : "Client"} value={f.client} onChange={(v) => set("client", v)} required={f.createDrive} />
         <WebsiteField label="Website (optional, can add later)" value={f.website} onChange={(v) => set("website", v)} />
         <Group label="Task categories (General is always added)"><Chips options={config.categories} value={f.categories} onChange={setCategories} /></Group>
         <Group label="Services (filled in from the categories above, change it if needed)"><Chips options={SERVICES} value={picked} onChange={setServices} /></Group>
@@ -627,14 +645,11 @@ function NewProject({ config, onCreated }) {
         <Group label="Other links (optional)"><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></Group>
 
         <Panel inset>
-          <Check checked={f.createDrive} onChange={(on) => set("createDrive", on)}><strong className="font-medium">Create a Google Drive folder named after the {noun}</strong></Check>
-          {f.createDrive && (
-            <Field label="Subfolders inside it (one per line, use / for a folder inside a folder, e.g. 02 Assets/Logos)"><Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
-            </Field>
-          )}
+          <Check checked={f.createDrive} onChange={(on) => set("createDrive", on)}><strong className="font-medium">Create a Google Drive folder for the {noun}</strong></Check>
+          {f.createDrive && <FolderPlace kind={kind} client={f.client} />}
         </Panel>
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || !f.name.trim()}>{busy ? "Creating..." : f.createDrive ? `Create ${noun} and Drive folder` : `Create ${noun}`}</Button>
+          <Button disabled={busy || !f.name.trim() || (f.createDrive && !f.client.trim())}>{busy ? "Creating..." : f.createDrive ? `Create ${noun} and Drive folder` : `Create ${noun}`}</Button>
           <Hint>Nothing is added to Trello until you click "Add to Trello" on a task.</Hint>
         </div>
   </Panel>
@@ -647,7 +662,6 @@ function NewProject({ config, onCreated }) {
 function Settings({ config, onSaved }) {
   const tab = useSearchParams().get("tab");
   const [team, setTeam] = useState(toText(config.settings.team));
-  const [subfolders, setSubfolders] = useState(toText(config.settings.subfolders));
   const [driveParent, setDriveParent] = useState(config.settings.driveParent || "");
   const [lists, setLists] = useState(config.settings.lists.map((l) => ({
     name: l.name, tasks: toText(l.tasks),
@@ -671,7 +685,7 @@ function Settings({ config, onSaved }) {
   const save = async () => {
     setBusy(true); setErr("");
     try {
-      const r = await api("/api/settings", { method: "PUT", body: { team, subfolders, driveParent, lists } });
+      const r = await api("/api/settings", { method: "PUT", body: { team, driveParent, lists } });
       // Steps that are new in a list that already existed. Existing projects are never
       // changed here; the team picks which projects (if any) get these as extra tasks.
       const low = (x) => x.trim().toLowerCase();
@@ -754,10 +768,12 @@ function Settings({ config, onSaved }) {
         </Field>
         ) },
         { id: "drive", label: "Google Drive", content: page(
-          <><Field label="Where new project folders go: paste a link to a shared drive, or a folder inside one (or in My Drive). Leave empty for the top of My Drive."><Input type="url" value={driveParent} onChange={(e) => setDriveParent(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." />
+          <><Field label="Where client folders go: paste a link to a shared drive, or a folder inside one (or in My Drive). Leave empty for the top of My Drive."><Input type="url" value={driveParent} onChange={(e) => setDriveParent(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." />
         </Field>
-        <Field label="Default subfolders (one per line, use / for a folder inside a folder). You can change them per project."><Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
-        </Field></>
+        <Group label="Folders in every new project">
+          <ul className="grid gap-1 text-sm">{PROJECT_FOLDERS.map((x) => <li key={x}>{x}</li>)}</ul>
+        </Group>
+        <Hint>New projects go in the client&rsquo;s own folder. Clients who haven&rsquo;t signed yet wait in _prospects. Folders you already have stay as they are.</Hint></>
         ) },
         { id: "global", label: "Global", content: <GlobalSettings /> },
       ]}

@@ -39,3 +39,13 @@ export function toWebsite(value) {
     return null;
   }
 }
+
+/** Each client name once. Names that differ only in capitals or spaces are the same client. */
+export function clientNames(projects) {
+  const found = new Map();
+  for (const { client } of projects) {
+    const name = String(client || "").trim().replace(/\s+/g, " ");
+    if (name && !found.has(name.toLowerCase())) found.set(name.toLowerCase(), name);
+  }
+  return [...found.values()].sort((a, b) => a.localeCompare(b));
+}
