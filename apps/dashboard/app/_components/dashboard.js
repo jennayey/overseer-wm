@@ -21,7 +21,7 @@ import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
 import { clientList } from "../../lib/brief.js";
 import { PROJECT_FOLDERS } from "../../config/drive-folders.js";
-import { PLATFORMS, SERVICES, servicesFromLists, servicesLabel, toWebsite } from "../../lib/entry.js";
+import { PLATFORMS, SERVICES, hasAllServices, servicesLabel, sortServices, toWebsite } from "../../lib/entry.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 
 const TRELLO_BATCH = 20;
@@ -455,7 +455,7 @@ function AddList({ config, unused, busy, onAdd }) {
 function EditProject({ p, config, onSaved }) {
   const teamOptions = useMemo(() => [...new Set([...config.team, ...p.team])], [config.team, p.team]);
   const [f, setF] = useState({
-    kind: p.kind, services: p.services, platform: p.platform, client: p.client, website: p.website, status: p.status, team: p.team, notes: p.notes,
+    kind: p.kind, services: p.services, types: {}, platform: p.platform, client: p.client, website: p.website, status: p.status, team: p.team, notes: p.notes,
     briefUrl: p.briefUrl, driveFolderUrl: p.driveFolderUrl,
     owners: Object.fromEntries(p.categories.map((c) => [c.name, c.owner || ""])),
     links: p.links.length ? p.links : [],
@@ -463,6 +463,10 @@ function EditProject({ p, config, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+
+  const hasList = (s) => p.categories.some((c) => c.name.toLowerCase() === s.toLowerCase());
+  const newLists = f.services.filter((s) => !p.services.includes(s) && !hasList(s) && config.categories.includes(s));
+  const keptLists = p.services.filter((s) => !f.services.includes(s) && hasList(s));
 
   const save = async () => {
     setBusy(true); setErr("");
@@ -478,7 +482,12 @@ function EditProject({ p, config, onSaved }) {
           {Object.entries(KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </Select>
       </Field>
-      <Group label="Services"><Chips options={SERVICES} value={f.services} onChange={(v) => set("services", v)} /></Group>
+      <Group label="Services (a new one adds its task list)">
+        <Chips options={[...new Set([...config.categories, ...p.services])]} value={f.services} onChange={(v) => set("services", v)} />
+        {newLists.map((s) => <TypePicker key={s} config={config} list={s} value={f.types[s] || config.types[s]?.[0]?.name} onChange={(t) => set("types", { ...f.types, [s]: t })} />)}
+        {newLists.length > 0 && <Hint>Saving adds {newLists.map((s) => { const n = countLines(stepsFor(config, s, f.types[s])); return `${s} (${n} task${n === 1 ? "" : "s"})`; }).join(", ")}. Nothing goes to Trello.</Hint>}
+        {keptLists.length > 0 && <Hint>The {keptLists.join(" and ")} {keptLists.length > 1 ? "lists and their" : "list and its"} tasks stay on this {p.kind}. Only the tag changes.</Hint>}
+      </Group>
       {f.services.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
       <ClientField label="Client" value={f.client} onChange={(v) => set("client", v)} />
       <WebsiteField label="Website" value={f.website} onChange={(v) => set("website", v)} />
@@ -555,9 +564,6 @@ function NewProject({ config, onCreated }) {
   const setCustomField = (key, k, v) => setCustom((cs) => cs.map((c) => (c.key === key ? { ...c, [k]: v } : c)));
   const [lists, setLists] = useState({ [config.general]: toText(config.checklists[config.general]) });
   const [types, setTypes] = useState({}); // list -> chosen type, for lists that have types
-  // null until someone picks services by hand; until then they follow the categories.
-  const [services, setServices] = useState(null);
-  const picked = services ?? servicesFromLists(f.categories.map((c) => ({ name: c, type: types[c] })));
   const chooseType = (c, t) => { setTypes({ ...types, [c]: t }); setLists({ ...lists, [c]: stepsFor(config, c, t) }); };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -583,7 +589,7 @@ function NewProject({ config, onCreated }) {
       for (const c of customs) { checklists[c.name] = c.tasks; owners[c.name] = c.owner || ""; }
       const created = await api("/api/projects", {
         method: "POST",
-        body: { ...f, kind, services: picked, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists },
+        body: { ...f, kind, services: f.categories, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists },
       });
       // Save the custom lists that were ticked for reuse.
       for (const c of customs.filter((x) => x.save)) {
@@ -610,9 +616,8 @@ function NewProject({ config, onCreated }) {
         </Field>
         <ClientField label={f.createDrive ? "Client (its Drive folder is named after them)" : "Client"} value={f.client} onChange={(v) => set("client", v)} required={f.createDrive} />
         <WebsiteField label="Website (optional, can add later)" value={f.website} onChange={(v) => set("website", v)} />
-        <Group label="Task categories (General is always added)"><Chips options={config.categories} value={f.categories} onChange={setCategories} /></Group>
-        <Group label="Services (filled in from the categories above, change it if needed)"><Chips options={SERVICES} value={picked} onChange={setServices} /></Group>
-        {picked.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
+        <Group label="Services (each one adds its task list, General is always added)"><Chips options={config.categories} value={f.categories} onChange={setCategories} /></Group>
+        {f.categories.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
         <Group label={`Team on this ${noun}`}><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></Group>
 
         {shown.map((c) => (
@@ -899,7 +904,7 @@ export function ProjectsPage() {
   const [person, setPerson] = useState("");
   const shown = useMemo(() => data.projects.filter((p) => {
     if (kind && p.kind !== kind) return false;
-    if (service === "all" ? p.services.length < SERVICES.length : service && !p.services.includes(service)) return false;
+    if (service === "all" ? !hasAllServices(p.services) : service && !p.services.includes(service) && !p.categories.some((c) => c.name === service)) return false;
     if (!status && p.status === "done") return false;
     if (status && status !== "all" && p.status !== status) return false;
     if (person && !p.team.includes(person) && !p.categories.some((c) => c.owner === person)) return false;
@@ -912,7 +917,7 @@ export function ProjectsPage() {
       <ListToolbar search={q} onSearch={setQ} placeholder="Search name, client or website"
         filters={[
           { id: "kind", label: "Type", value: kind, any: "Projects and prospects", options: [["project", "Projects"], ["prospect", "Prospects"]] },
-          { id: "service", label: "Service", value: service, any: "Any service", options: [...SERVICES.map((x) => [x, x]), ["all", "All services"]] },
+          { id: "service", label: "Service", value: service, any: "Any service", options: [...sortServices([...SERVICES, ...data.projects.flatMap((p) => p.services)]).map((x) => [x, x]), ["all", "All services"]] },
           // Without a status filter the list shows active and on hold projects, as before.
           { id: "status", label: "Status", value: status, any: "Active and on hold", options: [["active", "Active"], ["on hold", "On hold"], ["done", "Done"], ["all", "All"]] },
           { id: "person", label: "Person", value: person, any: "Everyone", options: data.workload.map((w) => [w.name, w.name]) },

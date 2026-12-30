@@ -2,7 +2,7 @@
 
 import { BRIEF_SERVICES, FIELDS, LINK_LABELS, TEAM_ROLES, clientTabs, projectTab } from "../config/brief.js";
 import { GENERAL } from "../config/checklists.js";
-import { PLATFORMS, SERVICES, toWebsite } from "./entry.js";
+import { PLATFORMS, SERVICES, sortServices, toWebsite } from "./entry.js";
 
 /** Names that differ only in capitals or spaces are the same client. The Apps Script does the same. */
 export const clientKey = (name) => String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -62,9 +62,11 @@ export function projectChanges(p, a) {
   if (PLATFORMS.includes(platform) && platform !== p.platform) add("platform", FIELDS.platform.label, p.platform, platform, { platform });
   if (a.website && !sameLink(a.website, p.website)) add("website", FIELDS.website.label, p.website, a.website, { website: a.website });
   if (a.driveFolder && a.driveFolder !== p.driveFolderUrl) add("driveFolder", FIELDS.driveFolder.label, p.driveFolderUrl, a.driveFolder, { driveFolderUrl: a.driveFolder });
-  // Design is a task list on the dashboard, not a service, so only the others are compared.
-  const services = SERVICES.filter((s) => a.services?.includes(s));
-  if (services.length && services.join() !== p.services.join()) add("services", FIELDS.services.label, p.services.join(", "), services.join(", "), { services });
+  // The brief only knows the usual services, so the project's other ones are kept.
+  const services = sortServices([...(a.services || []), ...p.services.filter((s) => !SERVICES.includes(s))]);
+  // A list without its tag, such as Design on an older project, is filled in and isn't a change.
+  const filled = prefill(p).services || [];
+  if (a.services?.length && a.services.join() !== filled.join() && services.join() !== p.services.join()) add("services", FIELDS.services.label, p.services.join(", "), services.join(", "), { services });
   for (const [key, label, list] of TEAM_ROLES) {
     const c = ownerOf(p, list);
     if (c && a[key] && a[key] !== c.owner) add(key, label, c.owner, a[key], { owners: { [c.name]: a[key] } });

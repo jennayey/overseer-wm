@@ -18,7 +18,7 @@ import { GENERAL, DEFAULT_TEAM, DEFAULT_LISTS } from "../config/checklists.js";
 import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "../config/drive-folders.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
-import { PLATFORMS, SERVICES, listName, servicesFromLists, toWebsite } from "./entry.js";
+import { PLATFORMS, listName, servicesFromLists, sortServices, toWebsite } from "./entry.js";
 import { briefRequest, cleanAnswers, shownDate } from "./brief.js";
 import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
@@ -67,7 +67,8 @@ function cleanWebsite(v) {
 
 // The picked services in their usual order. Without a pick, they come from the entry's task lists.
 function cleanServices(v, lists) {
-  return Array.isArray(v) ? SERVICES.filter((x) => v.includes(x)) : servicesFromLists(lists);
+  if (!Array.isArray(v)) return servicesFromLists(lists);
+  return sortServices(v.map(cleanCategory).filter((x) => x && x !== GENERAL && x !== QA_LIST)).slice(0, 20);
 }
 
 function cleanText(s, max = 200) {
@@ -439,6 +440,23 @@ async function getProject(env, id) {
   return { ...data, project };
 }
 
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+// The task lists that newly picked services bring with them. A list the project already has stays as it is.
+function listsForServices(project, settings, services, types) {
+  const lists = [], tasks = [];
+  for (const name of services) {
+    const list = settings.lists.find((l) => sameName(l.name, name));
+    if (!list || project.services.includes(name) || project.categories.some((c) => sameName(c.name, name))) continue;
+    const type = pickType(settings, list.name, types?.[list.name]);
+    lists.push({ name: list.name, owner: "", type: type?.name || "" });
+    // Tasks that are there already come from a save that stopped half way.
+    const have = project.tasks.filter((t) => t.category === list.name).map((t) => t.name);
+    tasks.push(...makeTasks(list.name, (type?.tasks || list.tasks).filter((t) => !have.includes(t))));
+  }
+  return { lists, tasks };
+}
+
 async function routeUpdate(env, id, body) {
   const { project, settings, version } = await getProject(env, id);
   const fields = {};
@@ -474,6 +492,13 @@ async function routeUpdate(env, id, body) {
   // A signed client's folder leaves _prospects. This comes first, so if it fails the tag stays and it can be tried again.
   if (fields.kind === "project" && project.kind === "prospect" && version >= CLIENT_FOLDER_VERSION && (project.clientFolderId || project.client || project.briefClient)) {
     await driveCall(env, "signClient", { parentId: driveFolderId(settings.driveParent), clientFolderId: project.clientFolderId, client: project.client || project.briefClient });
+  }
+  // A new service brings its task list. A service that is taken off leaves its list and tasks on the project.
+  const added = listsForServices(project, settings, fields.services || [], body.types);
+  if (added.lists.length) {
+    if (added.tasks.length) await driveCall(env, "addTasks", { id, tasks: added.tasks });
+    fields.categories = [...(fields.categories || project.categories), ...added.lists];
+    fields.platform ??= project.platform;
   }
   const r = await driveCall(env, "updateProject", { id, fields });
   return json(await viewOne(env, r.project));
@@ -541,7 +566,10 @@ async function routeAddTasks(env, id, body) {
   if (!tasks.length) throw new HttpError(400, "Type a task first.");
   if (!project.categories.some((c) => c.name === category)) {
     const type = body.type ? pickType(settings, category, body.type)?.name || "" : "";
-    await driveCall(env, "updateProject", { id, fields: { platform: project.platform, categories: [...project.categories, { name: category, owner: "", type }] } });
+    // A list from Settings is also a service. The team's own one-off lists aren't.
+    const isService = settings.lists.some((l) => sameName(l.name, category));
+    const services = isService ? cleanServices([...project.services, category]) : project.services;
+    await driveCall(env, "updateProject", { id, fields: { platform: project.platform, services, categories: [...project.categories, { name: category, owner: "", type }] } });
   }
   const r = await driveCall(env, "addTasks", { id, tasks });
   if (body.trello) {

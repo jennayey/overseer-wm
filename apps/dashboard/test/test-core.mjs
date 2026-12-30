@@ -391,13 +391,45 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   driveData.projects.push({ id: "old-entry-2", name: "Old SEO entry", categories: [{ name: "General" }, { name: "Webflow" }, { name: "Design" }, { name: "SEO" }], tasks: [] });
   let x = await call("GET", "/api/dashboard");
   assert.deepEqual(x.data.projects.find((p) => p.id === "old-entry-2").services, ["SEO", "Website"], "old entries follow their lists");
-  x = await call("PATCH", "/api/projects/old-entry-2", { services: ["GHL", "SEO", "Nope"] });
-  assert.deepEqual(x.data.services, ["SEO", "GHL"]);
+  x = await call("PATCH", "/api/projects/old-entry-2", { services: ["GHL", "Care", "SEO", "QA", "General"] });
+  assert.deepEqual(x.data.services, ["SEO", "GHL", "Care"], "the usual order, then others; QA and General aren't services");
   x = await call("PATCH", "/api/projects/old-entry-2", { services: [] });
   assert.deepEqual(x.data.services, [], "no services stays empty");
   x = await call("POST", "/api/projects", { name: "SEO pitch", kind: "prospect", categories: ["SEO"] });
   assert.deepEqual(x.data.services, ["SEO"]);
-  assert.deepEqual([[], ["SEO"], ["SEO", "GHL"], SERVICES].map(servicesLabel), ["", "SEO only", "SEO + GHL", "All services"]);
+  assert.deepEqual([[], ["SEO"], ["SEO", "GHL"], SERVICES, ["SEO", "Website", "GHL"], ["Website", "Design"], [...SERVICES, "Care"]].map(servicesLabel),
+    ["", "SEO only", "SEO + GHL", "All services", "All services", "Website + Design", "All services + Care"]);
+
+  // a new service brings its list, once; taking it off keeps the list and its tasks
+  x = await call("GET", "/api/dashboard");
+  const seoSteps = x.data.settings.lists.find((l) => l.name === "SEO").tasks;
+  x = await call("POST", "/api/projects", { name: "Service entry", categories: ["GHL"], services: ["GHL"] });
+  const id = x.data.id, cards = board.cards.length;
+  x = await call("PATCH", `/api/projects/${id}`, { services: ["GHL", "SEO", "Design"], types: { Design: "Mobile app" }, owners: { GHL: "Ana" } });
+  assert.equal(x.status, 200, JSON.stringify(x.data));
+  assert.deepEqual(x.data.services, ["SEO", "Design", "GHL"]);
+  assert.deepEqual(x.data.categories.map((c) => [c.name, c.owner, c.type]), [["General", "", ""], ["GHL", "Ana", ""], ["SEO", "", ""], ["Design", "", "Mobile app"]]);
+  assert.deepEqual(x.data.tasks.filter((t) => t.category === "SEO").map((t) => t.name), seoSteps);
+  assert.equal(board.cards.length, cards, "nothing goes to Trello");
+  const total = x.data.tasks.length;
+  x = await call("PATCH", `/api/projects/${id}`, { services: ["GHL"] });
+  assert.deepEqual([x.data.services, x.data.tasks.length, x.data.categories.length], [["GHL"], total, 4]);
+  x = await call("PATCH", `/api/projects/${id}`, { services: ["GHL", "SEO"] });
+  assert.equal(x.data.tasks.length, total, "the list is still there, so nothing is added");
+  // a save that stopped after adding tasks doesn't add them twice
+  x = await call("POST", "/api/projects", { name: "Half saved", categories: [], services: [] });
+  driveData.projects.find((p) => p.id === x.data.id).tasks.push({ id: "half1", category: "SEO", name: seoSteps[0], done: false });
+  x = await call("PATCH", `/api/projects/${x.data.id}`, { services: ["SEO"] });
+  assert.equal(x.data.tasks.filter((t) => t.category === "SEO").length, seoSteps.length);
+  // saving something else changes no tag and no list
+  const plain = (await call("GET", "/api/dashboard")).data.projects.find((p) => p.id === "old-webflow-1" || p.id === "old-entry-1");
+  x = await call("PATCH", `/api/projects/${plain.id}`, { services: plain.services, notes: "hi" });
+  assert.deepEqual([x.data.services, x.data.categories, x.data.tasks], [plain.services, plain.categories, plain.tasks]);
+  // adding a list from Settings adds the service, a one-off list doesn't
+  x = await call("POST", `/api/projects/${plain.id}/tasks`, { category: "SEO", names: "Audit" });
+  assert.ok(x.data.services.includes("SEO"));
+  x = await call("POST", `/api/projects/${plain.id}/tasks`, { category: "One-off", names: "Do it" });
+  assert.ok(!x.data.services.includes("One-off"));
 }
 
 // entries, settings and tasks saved when Website was called Webflow
