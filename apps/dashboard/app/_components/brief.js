@@ -15,15 +15,22 @@ import { Input } from "@overseer/ui/input";
 import { Select } from "@overseer/ui/select";
 import { Textarea } from "@overseer/ui/textarea";
 import { Chips, Field, Group, Heading, Hint, Note, Panel } from "./parts.js";
+import { listName } from "../../lib/entry.js";
 import { BRIEF_SECTIONS, BRIEF_SERVICES, BRIEF_TITLE, choicesOf } from "../../config/brief.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const draftKey = (id) => `brief-draft-${id}`;
 const STATUS = { active: "Active", "on hold": "On hold", done: "Done" };
-const TEAM_ROLES = { "Project lead": "General", "Webflow developer": "Webflow", Designer: "Design", "SEO specialist": "SEO", "GHL specialist": "GHL" };
+const TEAM_ROLES = { "Project lead": "General", "Webflow developer": "Website", Designer: "Design", "SEO specialist": "SEO", "GHL specialist": "GHL" };
 
 function readDraft(id) {
-  try { return JSON.parse(localStorage.getItem(draftKey(id)) || "null"); } catch { return null; }
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(id)) || "null");
+    // Drafts from before the Webflow service was renamed to Website.
+    if (Array.isArray(d?.services)) d.services = d.services.map(listName);
+    if (Array.isArray(d?.answers?.["overview.2"])) d.answers["overview.2"] = d.answers["overview.2"].map(listName);
+    return d;
+  } catch { return null; }
 }
 function writeDraft(id, v) {
   try { v ? localStorage.setItem(draftKey(id), JSON.stringify(v)) : localStorage.removeItem(draftKey(id)); } catch {}

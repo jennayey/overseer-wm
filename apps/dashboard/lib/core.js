@@ -17,6 +17,7 @@
 import { GENERAL, DEFAULT_TEAM, DEFAULT_SUBFOLDERS, DEFAULT_LISTS } from "../config/checklists.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
+import { PLATFORMS, SERVICES, listName, servicesFromLists, toWebsite } from "./entry.js";
 
 const MAX_TRELLO_PER_CALL = 20;
 const MAX_TASK_CHARS = 20000;
@@ -55,13 +56,14 @@ function cleanUrl(u) {
 
 // A website can be typed without https://. Empty is fine.
 function cleanWebsite(v) {
-  const u = String(v || "").trim().slice(0, 300);
-  if (!u) return "";
-  try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? u : `https://${u}`);
-    if (/^https?:$/.test(url.protocol) && url.hostname.includes(".")) return url.href.replace(/\/$/, "");
-  } catch { /* not an address, see below */ }
-  throw new HttpError(400, `The website doesn't look like a web address (got "${u}").`);
+  const url = toWebsite(v);
+  if (url === null) throw new HttpError(400, `The website doesn't look like a web address (got "${cleanText(v, 100)}").`);
+  return url;
+}
+
+// The picked services in their usual order. Without a pick, they come from the entry's task lists.
+function cleanServices(v, lists) {
+  return Array.isArray(v) ? SERVICES.filter((x) => v.includes(x)) : servicesFromLists(lists);
 }
 
 function cleanText(s, max = 200) {
@@ -85,7 +87,7 @@ function driveFolderId(v) {
 }
 
 function cleanCategory(v) {
-  return cleanText(v, 40).replace(/[|]/g, "-");
+  return listName(cleanText(v, 40).replace(/[|]/g, "-"));
 }
 
 function newId() {
@@ -138,7 +140,7 @@ async function loadData(env) {
     throw new HttpError(502, "Your Google Apps Script is out of date. Paste the latest packages/drive/apps-script/Code.gs into Apps Script and deploy a new version.");
   }
   const stored = d.data || {};
-  const settings = stored.settings ? upgradeDesignDraft(validateSettings(stored.settings)) : defaultSettings();
+  const settings = stored.settings ? upgradeDesignDraft(validateSettings({ ...stored.settings, lists: renameWebflow(stored.settings.lists) })) : defaultSettings();
   const projects = (Array.isArray(stored.projects) ? stored.projects : [])
     .map(normalizeProject)
     .filter((p) => p.id && p.name);
@@ -146,6 +148,22 @@ async function loadData(env) {
 }
 
 // ---------- settings ----------
+
+// Renames a saved Webflow list to Website. When there is already a Website list, both are
+// kept in it as one list, so no step is lost.
+function renameWebflow(lists) {
+  if (!Array.isArray(lists)) return lists;
+  const out = [];
+  for (const l of lists) {
+    const name = listName(l?.name || "");
+    const same = name === "Website" && out.find((x) => String(x.name).trim().toLowerCase() === "website");
+    if (!same) { out.push({ ...l, name }); continue; }
+    const steps = asLines(l.tasks);
+    if (same.types?.length) same.types = same.types.map((t, i) => (i ? t : { ...t, tasks: [...new Set([...asLines(t.tasks), ...steps])] }));
+    same.tasks = [...new Set([...asLines(same.tasks), ...steps])];
+  }
+  return out;
+}
 
 function validateSettings(body) {
   const team = [...new Set(asLines(body.team, 80))];
@@ -183,7 +201,7 @@ function validateSettings(body) {
 function normalizeTask(t = {}) {
   return {
     id: cleanText(t.id, 64),
-    category: cleanText(t.category, 40),
+    category: listName(cleanText(t.category, 40)),
     name: cleanText(t.name, 300),
     done: Boolean(t.done),
     trelloCardId: t.trelloCardId || "",
@@ -191,17 +209,35 @@ function normalizeTask(t = {}) {
   };
 }
 
+// One entry per list. Webflow and Website count as the same list.
+function cleanCategories(list) {
+  const out = [];
+  for (const c of Array.isArray(list) ? list : []) {
+    const next = { name: listName(cleanText(c.name, 40)), owner: cleanText(c.owner, 80), type: cleanText(c.type, 40) };
+    const same = next.name === "Website" && out.find((x) => x.name === next.name);
+    if (same) { same.owner ||= next.owner; same.type ||= next.type; } else if (next.name) out.push(next);
+  }
+  return out;
+}
+
+// Entries from before the platform field: a Webflow task list means the site is on Webflow.
+function cleanPlatform(m) {
+  if (m.platform !== undefined) return PLATFORMS.includes(m.platform) ? m.platform : "";
+  return Array.isArray(m.categories) && m.categories.some((c) => cleanText(c.name).toLowerCase() === "webflow") ? "Webflow" : "";
+}
+
 function normalizeProject(m = {}) {
+  const categories = cleanCategories(m.categories);
   return {
     id: cleanText(m.id, 64),
     name: cleanText(m.name, 100),
     // Entries saved before the tag existed are projects.
     kind: m.kind === "prospect" ? "prospect" : "project",
+    services: cleanServices(m.services, categories),
+    platform: cleanPlatform(m),
     client: cleanText(m.client),
     website: cleanText(m.website, 300),
-    categories: Array.isArray(m.categories)
-      ? m.categories.map((c) => ({ name: cleanText(c.name, 40), owner: cleanText(c.owner, 80), type: cleanText(c.type, 40) })).filter((c) => c.name)
-      : [],
+    categories,
     tasks: Array.isArray(m.tasks) ? m.tasks.map(normalizeTask).filter((t) => t.id && t.name) : [],
     team: Array.isArray(m.team) ? m.team.map((t) => cleanText(t, 80)).filter(Boolean) : [],
     links: Array.isArray(m.links)
@@ -357,6 +393,8 @@ async function routeCreate(env, body) {
     id: newId(),
     name,
     kind: body.kind,
+    services: body.services,
+    platform: PLATFORMS.includes(body.platform) ? body.platform : "",
     client: body.client,
     website,
     categories: categoryNames.map((c) => ({ name: c, owner: owners[c], type: typeOf[c]?.name || "" })),
@@ -395,6 +433,8 @@ async function routeUpdate(env, id, body) {
     if (!["project", "prospect"].includes(body.kind)) throw new HttpError(400, "Pick Project or Prospect.");
     fields.kind = body.kind;
   }
+  if (Array.isArray(body.services)) fields.services = cleanServices(body.services);
+  if ("platform" in body) fields.platform = PLATFORMS.includes(body.platform) ? body.platform : "";
   if ("website" in body) fields.website = cleanWebsite(body.website);
   if ("client" in body) fields.client = cleanText(body.client);
   if ("team" in body) fields.team = normalizeProject({ team: body.team }).team;
@@ -409,6 +449,8 @@ async function routeUpdate(env, id, body) {
   }
   if (body.owners && typeof body.owners === "object") {
     fields.categories = project.categories.map((c) => (c.name in body.owners ? { ...c, owner: cleanText(body.owners[c.name], 80) } : c));
+    // The lists are saved under their new names, so keep the platform the old name gave.
+    fields.platform ??= project.platform;
   }
   const r = await driveCall(env, "updateProject", { id, fields });
   return json(await viewOne(env, r.project));
@@ -454,7 +496,7 @@ async function routeAddTasks(env, id, body) {
   if (!tasks.length) throw new HttpError(400, "Type a task first.");
   if (!project.categories.some((c) => c.name === category)) {
     const type = body.type ? pickType(settings, category, body.type)?.name || "" : "";
-    await driveCall(env, "updateProject", { id, fields: { categories: [...project.categories, { name: category, owner: "", type }] } });
+    await driveCall(env, "updateProject", { id, fields: { platform: project.platform, categories: [...project.categories, { name: category, owner: "", type }] } });
   }
   const r = await driveCall(env, "addTasks", { id, tasks });
   if (body.trello) {

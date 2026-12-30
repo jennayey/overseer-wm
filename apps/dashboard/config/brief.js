@@ -25,7 +25,7 @@ export const BRIEF_SECTIONS = [
         kind: "fields", id: "overview", rows: [
           ["Project name", ""],
           ["Project type", "One-time / Retainer (monthly) / Mixed"],
-          ["Services in scope", "Webflow / Design / SEO / GHL", "multi"],
+          ["Services in scope", "Website / Design / SEO / GHL", "multi"],
           ["Status", "Not started / Active / On hold / Done"],
           ["Start date", ""],
           ["Target launch or due date", ""],
@@ -121,7 +121,7 @@ export const BRIEF_SECTIONS = [
     blocks: [{ kind: "note", text: "Only the services in scope are included." }],
   },
   {
-    title: "7A. Webflow", service: "Webflow",
+    title: "7A. Website", service: "Website",
     blocks: [{
       kind: "fields", id: "webflow", rows: [
         ["Build type", "New site / Redesign / Migration / Updates only"],

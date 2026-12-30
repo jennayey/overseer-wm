@@ -2,6 +2,7 @@
 // Usage: node test/test-core.mjs
 import assert from "node:assert/strict";
 import { handle } from "../lib/core.js";
+import { SERVICES, servicesLabel } from "../lib/entry.js";
 
 let n = 0;
 const id = () => (++n).toString(16).padStart(24, "0");
@@ -93,7 +94,7 @@ scriptVersion = 3;
 r = await call("GET", "/api/dashboard");
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.settings.team.length, 5);
-assert.deepEqual(r.data.settings.lists.map((l) => l.name), ["General", "Webflow", "Design", "SEO", "GHL"]);
+assert.deepEqual(r.data.settings.lists.map((l) => l.name), ["General", "Website", "Design", "SEO", "GHL"]);
 assert.equal(r.data.board.list, "Backlog");
 
 // Design list has three types with the approved steps
@@ -118,15 +119,15 @@ r = await call("GET", "/api/dashboard");
 r = await call("PUT", "/api/settings", {
   team: "Jenna\nAna\nBen\nCy\nDee",
   subfolders: "01 Brief\n02 Assets\n02 Assets/Logos",
-  lists: [{ name: "Webflow", tasks: "Build\nLaunch" }, { name: "general", tasks: "Kickoff\nHandover" }, { name: "SEO", tasks: "Audit\nKeywords" }, { name: "GHL", tasks: "Pipeline" }],
+  lists: [{ name: "Website", tasks: "Build\nLaunch" }, { name: "general", tasks: "Kickoff\nHandover" }, { name: "SEO", tasks: "Audit\nKeywords" }, { name: "GHL", tasks: "Pipeline" }],
 });
 assert.equal(r.status, 200, JSON.stringify(r.data));
-assert.deepEqual(r.data.settings.lists.map((l) => l.name), ["General", "Webflow", "SEO", "GHL"]);
+assert.deepEqual(r.data.settings.lists.map((l) => l.name), ["General", "Website", "SEO", "GHL"]);
 assert.deepEqual(r.data.settings.subfolders, ["01 Brief", "02 Assets", "02 Assets/Logos"]);
 assert.equal((await call("PUT", "/api/settings", { driveParent: "not a link!" })).status, 400);
 r = await call("PUT", "/api/settings", {
   team: "Jenna\nAna\nBen\nCy\nDee", subfolders: "01 Brief", driveParent: "https://drive.google.com/drive/u/0/folders/0AbCdEfGhIjKlUk9PVA",
-  lists: [{ name: "Webflow", tasks: "Build\nLaunch" }, { name: "general", tasks: "Kickoff\nHandover" }, { name: "SEO", tasks: "Audit\nKeywords" }, { name: "GHL", tasks: "Pipeline" }],
+  lists: [{ name: "Website", tasks: "Build\nLaunch" }, { name: "general", tasks: "Kickoff\nHandover" }, { name: "SEO", tasks: "Audit\nKeywords" }, { name: "GHL", tasks: "Pipeline" }],
 });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 
@@ -137,8 +138,8 @@ assert.equal((await call("POST", "/api/projects", { name: "X", briefUrl: "javasc
 // create: tasks stored in Drive, NOTHING created in Trello, custom subfolders used
 const cardsBefore = board.cards.length;
 r = await call("POST", "/api/projects", {
-  name: "Acme Bakery", client: "Acme", categories: ["Webflow", "SEO", "Nonsense"], team: ["Ana", "Ben"],
-  owners: { General: "Ana", Webflow: "Ana", SEO: "Ben" }, createDrive: true, subfolders: "Brief\nPhotos/Raw",
+  name: "Acme Bakery", client: "Acme", categories: ["Website", "SEO", "Nonsense"], team: ["Ana", "Ben"],
+  owners: { General: "Ana", Website: "Ana", SEO: "Ben" }, createDrive: true, subfolders: "Brief\nPhotos/Raw",
   checklists: { SEO: ["Audit", "Keywords", "Report"] },
 });
 assert.equal(r.status, 201, JSON.stringify(r.data));
@@ -148,7 +149,7 @@ assert.equal(proj.driveFolderUrl, "https://drive.google.com/drive/folders/drive1
 assert.deepEqual(driveCalls.findLast((c) => c.action === "createFolder").subfolders, ["Brief", "Photos/Raw"]);
 assert.equal(driveCalls.findLast((c) => c.action === "createFolder").parentId, "0AbCdEfGhIjKlUk9PVA");
 // "Nonsense" is not in the library, so it becomes a custom (empty) list
-assert.deepEqual(proj.categories.map((c) => [c.name, c.owner, c.total]), [["General", "Ana", 2], ["Webflow", "Ana", 2], ["SEO", "Ben", 3], ["Nonsense", "", 0]]);
+assert.deepEqual(proj.categories.map((c) => [c.name, c.owner, c.total]), [["General", "Ana", 2], ["Website", "Ana", 2], ["SEO", "Ben", 3], ["Nonsense", "", 0]]);
 assert.deepEqual(proj.tasks.filter((t) => t.category === "SEO").map((t) => t.name), ["Audit", "Keywords", "Report"]);
 assert.ok(proj.tasks.every((t) => !t.done && !t.trello));
 assert.equal((await call("POST", "/api/projects", { name: "acme bakery" })).status, 409);
@@ -242,7 +243,7 @@ r = await call("DELETE", `/api/projects/${proj.id}/tasks/${keep.id}`);
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.ok(!board.cards.some((c) => c.id === keep.trelloCardId));
 r = await call("POST", `/api/projects/${proj.id}/tasks`, { category: "Design", name: "Moodboard" });
-assert.deepEqual(r.data.categories.map((c) => c.name), ["General", "Webflow", "SEO", "Nonsense", "Design"]);
+assert.deepEqual(r.data.categories.map((c) => c.name), ["General", "Website", "SEO", "Nonsense", "Design"]);
 const mood = r.data.tasks.find((t) => t.name === "Moodboard");
 r = await call("PATCH", `/api/projects/${proj.id}/tasks/${mood.id}`, { name: "Moodboard v2" });
 assert.equal(r.data.tasks.find((t) => t.id === mood.id).name, "Moodboard v2");
@@ -349,8 +350,57 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   x = await call("PATCH", `/api/projects/${before.id}`, { client: "Acme" });
   assert.equal(x.data.kind, "project");
   assert.equal((await call("PATCH", `/api/projects/${before.id}`, { kind: "nope" })).status, 400);
-  for (const website of ["not a site", "javascript:alert(1)", "ftp://acme.com"]) assert.equal((await call("PATCH", `/api/projects/${before.id}`, { website })).status, 400, website);
+  for (const website of ["not a site", "javascript:alert(1)", "ftp://acme.com", "acme", "me@acme.com", "1.2"]) assert.equal((await call("PATCH", `/api/projects/${before.id}`, { website })).status, 400, website);
   assert.equal((await call("PATCH", `/api/projects/${before.id}`, { website: "" })).data.website, "");
+}
+
+// service tags
+{
+  driveData.projects.push({ id: "old-entry-2", name: "Old SEO entry", categories: [{ name: "General" }, { name: "Webflow" }, { name: "Design" }, { name: "SEO" }], tasks: [] });
+  let x = await call("GET", "/api/dashboard");
+  assert.deepEqual(x.data.projects.find((p) => p.id === "old-entry-2").services, ["SEO", "Website"], "old entries follow their lists");
+  x = await call("PATCH", "/api/projects/old-entry-2", { services: ["GHL", "SEO", "Nope"] });
+  assert.deepEqual(x.data.services, ["SEO", "GHL"]);
+  x = await call("PATCH", "/api/projects/old-entry-2", { services: [] });
+  assert.deepEqual(x.data.services, [], "no services stays empty");
+  x = await call("POST", "/api/projects", { name: "SEO pitch", kind: "prospect", categories: ["SEO"] });
+  assert.deepEqual(x.data.services, ["SEO"]);
+  assert.deepEqual([[], ["SEO"], ["SEO", "GHL"], SERVICES].map(servicesLabel), ["", "SEO only", "SEO + GHL", "All services"]);
+}
+
+// entries, settings and tasks saved when Website was called Webflow
+{
+  const keepSettings = driveData.settings;
+  driveData.settings = { team: ["Ana"], subfolders: [], lists: [{ name: "General", tasks: ["Kickoff"] }, { name: "Webflow", tasks: ["Build", "Launch"] }, { name: "SEO", tasks: ["Audit"] }] };
+  const old = { id: "old-webflow-1", name: "Old Webflow entry", categories: [{ name: "General", owner: "" }, { name: "Webflow", owner: "Ana" }],
+    tasks: [{ id: "a1", category: "Webflow", name: "Build", done: true, trelloCardId: "gone", trelloUrl: "https://trello.com/c/1" }, { id: "a2", category: "Webflow", name: "Launch", done: false }] };
+  driveData.projects.push(JSON.parse(JSON.stringify(old)));
+  const find = (x) => x.data.projects.find((p) => p.id === old.id);
+  const cards = board.cards.length;
+  let x = await call("GET", "/api/dashboard");
+  assert.deepEqual(x.data.settings.lists.map((l) => [l.name, l.tasks.length]), [["General", 1], ["Website", 2], ["SEO", 1]]);
+  let p = find(x);
+  assert.deepEqual(p.categories.map((c) => [c.name, c.owner, c.done, c.total]), [["General", "", 0, 0], ["Website", "Ana", 1, 2]]);
+  assert.deepEqual([p.services, p.platform], [["Website"], "Webflow"]);
+  assert.deepEqual(p.tasks.map((t) => [t.id, t.trelloCardId]), [["a1", "gone"], ["a2", ""]]);
+  // saving the lists under the new name keeps the tasks and the platform
+  await call("PATCH", `/api/projects/${old.id}`, { owners: { Website: "Ben" } });
+  x = await call("POST", `/api/projects/${old.id}/tasks`, { category: "Website", name: "New step" });
+  assert.deepEqual(x.data.categories.map((c) => [c.name, c.owner, c.total]), [["General", "", 0], ["Website", "Ben", 3]]);
+  assert.equal(x.data.platform, "Webflow");
+  x = await call("PATCH", `/api/projects/${old.id}`, { platform: "WordPress" });
+  assert.equal(x.data.platform, "WordPress");
+  assert.equal(board.cards.length, cards, "no Trello card is made");
+  assert.ok(!calls.slice(-20).some((c) => c.startsWith("PUT /1/cards")), "no Trello card is renamed");
+  // a library that already has both lists keeps every step, once
+  driveData.settings.lists.push({ name: "Website", tasks: ["Launch", "Own step"] });
+  x = await call("GET", "/api/dashboard");
+  assert.equal(x.status, 200, JSON.stringify(x.data));
+  assert.deepEqual(x.data.settings.lists.filter((l) => l.name === "Website").map((l) => l.tasks), [["Build", "Launch", "Own step"]]);
+  driveData.settings = keepSettings;
+  // a Design list for an app isn't a website
+  x = await call("POST", "/api/projects", { name: "App design", categories: ["Design"], types: { Design: "Web app" } });
+  assert.deepEqual([x.data.services, x.data.platform], [[], ""]);
 }
 
 console.log(`All API tests passed (${calls.length} fake API calls).`);
