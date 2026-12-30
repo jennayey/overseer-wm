@@ -84,6 +84,11 @@ function StatusPill({ status }) {
   return <Badge variant={status === "done" ? "default" : status === "on hold" ? "outline" : "secondary"}>{status}</Badge>;
 }
 
+const KINDS = { project: "Project", prospect: "Prospect" };
+function KindTag({ kind }) {
+  return <Badge variant={kind === "prospect" ? "outline" : "secondary"}>{KINDS[kind]}</Badge>;
+}
+
 function LinksEditor({ links, onChange }) {
   const set = (i, k, v) => onChange(links.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   return (
@@ -110,7 +115,10 @@ function ProjectCard({ p, general }) {
         <CardHeader className="px-5">
           <div className="flex items-start justify-between gap-2">
             <CardTitle className="min-w-0 leading-snug wrap-anywhere">{p.name}</CardTitle>
-            {p.status !== "active" && <StatusPill status={p.status} />}
+            <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+              {p.status !== "active" && <StatusPill status={p.status} />}
+              <KindTag kind={p.kind} />
+            </span>
           </div>
           <CardDescription>{p.client || "No client set"}</CardDescription>
         </CardHeader>
@@ -200,6 +208,12 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
   });
   const makeDrive = () => run("drive", () => api(`${base}/drive`, { method: "POST", body: { subfolders } }));
 
+  const convert = () => run("convert", async () => {
+    const r = await api(base, { method: "PATCH", body: { kind: "project" } });
+    setInfo(`"${p.name}" is now a project. Its tasks, links and Drive folder stay the same.`);
+    return r;
+  });
+
   const unusedCats = config.categories.filter((c) => !p.categories.some((x) => x.name === c));
   const [info, setInfo] = useState("");
   const saveToLibrary = (c, tasks) => run(`lib-${c.name}`, async () => {
@@ -221,7 +235,11 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">{p.name}</h2>
+          <KindTag kind={p.kind} />
           <StatusPill status={p.status} />
+          {p.kind === "prospect" && (
+            <Button size="sm" className="ml-auto" onClick={convert} disabled={busy.convert}>{busy.convert ? "Converting..." : "Convert to project"}</Button>
+          )}
         </div>
         <div className="grid gap-2">
           <div className="flex justify-between gap-2 text-sm"><span className="font-medium">Overall</span><Hint>{p.done}/{p.total} tasks, {p.percent}%</Hint></div>
@@ -229,6 +247,7 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
         </div>
         <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_minmax(0,1fr)] [&_dd]:max-sm:mb-2 [&_dt]:text-muted-foreground">
           <dt>Client</dt><dd>{p.client || <Hint>Not set</Hint>}</dd>
+          <dt>Website</dt><dd className="wrap-anywhere">{p.website ? <a className={linkClass} href={p.website} target="_blank" rel="noreferrer">{p.website.replace(/^https?:\/\//, "")}</a> : <Hint>Not set</Hint>}</dd>
           <dt>Team</dt><dd>{p.team.length ? p.team.join(", ") : <Hint>No one assigned</Hint>}</dd>
           {p.categories.map((c) => (
             <Fragment key={c.name}>
@@ -378,7 +397,7 @@ function AddList({ config, unused, busy, onAdd }) {
 function EditProject({ p, config, onSaved }) {
   const teamOptions = useMemo(() => [...new Set([...config.team, ...p.team])], [config.team, p.team]);
   const [f, setF] = useState({
-    client: p.client, status: p.status, team: p.team, notes: p.notes,
+    kind: p.kind, client: p.client, website: p.website, status: p.status, team: p.team, notes: p.notes,
     briefUrl: p.briefUrl, driveFolderUrl: p.driveFolderUrl,
     owners: Object.fromEntries(p.categories.map((c) => [c.name, c.owner || ""])),
     links: p.links.length ? p.links : [],
@@ -397,7 +416,12 @@ function EditProject({ p, config, onSaved }) {
   return (
     <div className="grid gap-4 border-t pt-5">
       {err && <Problem>{err}</Problem>}
+      <Field label="Type"><Select className="w-full" value={f.kind} onChange={(e) => set("kind", e.target.value)}>
+          {Object.entries(KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+        </Select>
+      </Field>
       <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+      <Field label="Website"><Input type="text" inputMode="url" value={f.website} onChange={(e) => set("website", e.target.value)} placeholder="example.com" /></Field>
       <Field label="Status"><Select className="w-full" value={f.status} onChange={(e) => set("status", e.target.value)}>
           <option value="active">active</option><option value="on hold">on hold</option><option value="done">done</option>
         </Select>
@@ -422,8 +446,31 @@ function EditProject({ p, config, onSaved }) {
 
 // ---------- new project ----------
 
+// Asked before the form: is this a signed client, or a company still being pitched?
+function PickKind({ onPick }) {
+  const options = [
+    ["project", "A signed client. You're building or looking after their site."],
+    ["prospect", "A company you're still pitching to. You can convert it to a project when they sign."],
+  ];
+  return (
+    <div role="group" aria-labelledby="pick-kind" className="grid max-w-3xl gap-4">
+      <Heading id="pick-kind">Is this a project or a prospect?</Heading>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {options.map(([kind, text]) => (
+          <button key={kind} type="button" onClick={() => onPick(kind)}
+            className="grid content-start gap-1 rounded-xl border bg-card p-5 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <span className="font-semibold">{KINDS[kind]}</span>
+            <span className="text-sm text-muted-foreground">{text}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function NewProject({ config, onCreated }) {
-  const [f, setF] = useState({ name: "", client: "", categories: [], team: [], owners: {}, briefUrl: "", createDrive: true, links: [] });
+  const [kind, setKind] = useState("");
+  const [f, setF] = useState({ name: "", client: "", website: "", categories: [], team: [], owners: {}, briefUrl: "", createDrive: true, links: [] });
   // Custom lists made just for this project: { key, name, tasks, save }
   const [custom, setCustom] = useState([]);
   const setCustomField = (key, k, v) => setCustom((cs) => cs.map((c) => (c.key === key ? { ...c, [k]: v } : c)));
@@ -455,7 +502,7 @@ function NewProject({ config, onCreated }) {
       for (const c of customs) { checklists[c.name] = c.tasks; owners[c.name] = c.owner || ""; }
       const created = await api("/api/projects", {
         method: "POST",
-        body: { ...f, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists, subfolders },
+        body: { ...f, kind, owners, types, categories: [...f.categories, ...customs.map((c) => c.name)], links: f.links.filter((l) => l.url.trim()), checklists, subfolders },
       });
       // Save the custom lists that were ticked for reuse.
       for (const c of customs.filter((x) => x.save)) {
@@ -467,15 +514,23 @@ function NewProject({ config, onCreated }) {
     } finally { setBusy(false); }
   };
 
+  if (!kind) return <PickKind onPick={setKind} />;
+  const noun = kind === "prospect" ? "prospect" : "project";
+
   return (
     <form onSubmit={submit} className="max-w-3xl">
       <Panel>
-                {err && <Problem>{err}</Problem>}
-        <Field label="Project name (used for the Drive folder and Trello card titles)"><Input type="text" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={100} />
+        <div className="flex flex-wrap items-center gap-2">
+          <KindTag kind={kind} />
+          <Button type="button" variant="ghost" size="sm" onClick={() => setKind("")}>Change</Button>
+        </div>
+        {err && <Problem>{err}</Problem>}
+        <Field label={`${KINDS[kind]} name (used for the Drive folder and Trello card titles)`}><Input type="text" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={100} />
         </Field>
         <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+        <Field label="Website (optional, can add later)"><Input type="text" inputMode="url" value={f.website} onChange={(e) => set("website", e.target.value)} placeholder="example.com" /></Field>
         <Group label="Task categories (General is always added)"><Chips options={config.categories} value={f.categories} onChange={setCategories} /></Group>
-        <Group label="Team on this project"><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></Group>
+        <Group label={`Team on this ${noun}`}><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></Group>
 
         {shown.map((c) => (
           <Panel key={c} inset>
@@ -519,14 +574,14 @@ function NewProject({ config, onCreated }) {
         <Group label="Other links (optional)"><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></Group>
 
         <Panel inset>
-          <Check checked={f.createDrive} onChange={(on) => set("createDrive", on)}><strong className="font-medium">Create a Google Drive folder named after the project</strong></Check>
+          <Check checked={f.createDrive} onChange={(on) => set("createDrive", on)}><strong className="font-medium">Create a Google Drive folder named after the {noun}</strong></Check>
           {f.createDrive && (
             <Field label="Subfolders inside it (one per line, use / for a folder inside a folder, e.g. 02 Assets/Logos)"><Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
             </Field>
           )}
         </Panel>
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || !f.name.trim()}>{busy ? "Creating..." : f.createDrive ? "Create project and Drive folder" : "Create project"}</Button>
+          <Button disabled={busy || !f.name.trim()}>{busy ? "Creating..." : f.createDrive ? `Create ${noun} and Drive folder` : `Create ${noun}`}</Button>
           <Hint>Nothing is added to Trello until you click "Add to Trello" on a task.</Hint>
         </div>
   </Panel>
@@ -694,7 +749,7 @@ export const useDashboard = () => useContext(DashboardContext);
 function Title({ pathname }) {
   if (pathname === "/") return <PageTitle title="Projects"><Link href="/workload">Workload</Link></PageTitle>;
   if (pathname.startsWith("/workload")) return <PageTitle title="Workload"><Link href="/">Projects</Link></PageTitle>;
-  if (pathname.startsWith("/new")) return <PageTitle title="New project" />;
+  if (pathname.startsWith("/new")) return <PageTitle title="New project or prospect" />;
   if (pathname.startsWith("/settings")) return <PageTitle title="Settings" />;
   return null;
 }
@@ -757,26 +812,29 @@ export function Shell({ children }) {
 export function ProjectsPage() {
   const { config, data } = useDashboard();
   const [q, setQ] = useState("");
+  const [kind, setKind] = useState("");
   const [status, setStatus] = useState("");
   const [person, setPerson] = useState("");
   const shown = useMemo(() => data.projects.filter((p) => {
+    if (kind && p.kind !== kind) return false;
     if (!status && p.status === "done") return false;
     if (status && status !== "all" && p.status !== status) return false;
     if (person && !p.team.includes(person) && !p.categories.some((c) => c.owner === person)) return false;
-    const hay = `${p.name} ${p.client}`.toLowerCase();
+    const hay = `${p.name} ${p.client} ${p.website}`.toLowerCase();
     return !q || hay.includes(q.toLowerCase());
-  }), [data.projects, q, status, person]);
+  }), [data.projects, q, kind, status, person]);
 
   return (
     <>
-      <ListToolbar search={q} onSearch={setQ} placeholder="Search projects or clients"
+      <ListToolbar search={q} onSearch={setQ} placeholder="Search name, client or website"
         filters={[
+          { id: "kind", label: "Type", value: kind, any: "Projects and prospects", options: [["project", "Projects"], ["prospect", "Prospects"]] },
           // Without a status filter the list shows active and on hold projects, as before.
           { id: "status", label: "Status", value: status, any: "Active and on hold", options: [["active", "Active"], ["on hold", "On hold"], ["done", "Done"], ["all", "All"]] },
           { id: "person", label: "Person", value: person, any: "Everyone", options: data.workload.map((w) => [w.name, w.name]) },
         ]}
-        onFilter={(id, v) => (id === "status" ? setStatus(v) : setPerson(v))}
-        onReset={() => { setStatus(""); setPerson(""); }}>
+        onFilter={(id, v) => ({ kind: setKind, status: setStatus, person: setPerson })[id](v)}
+        onReset={() => { setKind(""); setStatus(""); setPerson(""); }}>
         <Hint>{shown.length} shown</Hint>
       </ListToolbar>
       {shown.length ? (

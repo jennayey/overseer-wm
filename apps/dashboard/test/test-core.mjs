@@ -334,4 +334,23 @@ assert.equal((await call("PATCH", "/api/projects/zz", {})).status, 400);
 assert.equal((await call("PATCH", "/api/projects/aaaaaaaa-0000", {})).status, 404);
 assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done: true })).status, 404);
 
+// project or prospect tag, and the website
+{
+  driveData.projects.push({ id: "old-entry-1", name: "Old entry", tasks: [] });
+  let x = await call("GET", "/api/dashboard");
+  assert.equal(x.data.projects.find((p) => p.id === "old-entry-1").kind, "project", "old entries are projects");
+  x = await call("POST", "/api/projects", { name: "Acme pitch", kind: "prospect", website: "www.acme.com/", createDrive: true });
+  assert.equal(x.status, 201, JSON.stringify(x.data));
+  assert.equal(x.data.kind, "prospect");
+  assert.equal(x.data.website, "https://www.acme.com");
+  const before = x.data;
+  x = await call("PATCH", `/api/projects/${before.id}`, { kind: "project" });
+  assert.deepEqual(x.data, { ...before, kind: "project" }, "converting changes only the tag");
+  x = await call("PATCH", `/api/projects/${before.id}`, { client: "Acme" });
+  assert.equal(x.data.kind, "project");
+  assert.equal((await call("PATCH", `/api/projects/${before.id}`, { kind: "nope" })).status, 400);
+  for (const website of ["not a site", "javascript:alert(1)", "ftp://acme.com"]) assert.equal((await call("PATCH", `/api/projects/${before.id}`, { website })).status, 400, website);
+  assert.equal((await call("PATCH", `/api/projects/${before.id}`, { website: "" })).data.website, "");
+}
+
 console.log(`All API tests passed (${calls.length} fake API calls).`);

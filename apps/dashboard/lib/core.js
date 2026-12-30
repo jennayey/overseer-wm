@@ -53,6 +53,17 @@ function cleanUrl(u) {
   return u;
 }
 
+// A website can be typed without https://. Empty is fine.
+function cleanWebsite(v) {
+  const u = String(v || "").trim().slice(0, 300);
+  if (!u) return "";
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? u : `https://${u}`);
+    if (/^https?:$/.test(url.protocol) && url.hostname.includes(".")) return url.href.replace(/\/$/, "");
+  } catch { /* not an address, see below */ }
+  throw new HttpError(400, `The website doesn't look like a web address (got "${u}").`);
+}
+
 function cleanText(s, max = 200) {
   return String(s ?? "").trim().slice(0, max);
 }
@@ -184,7 +195,10 @@ function normalizeProject(m = {}) {
   return {
     id: cleanText(m.id, 64),
     name: cleanText(m.name, 100),
+    // Entries saved before the tag existed are projects.
+    kind: m.kind === "prospect" ? "prospect" : "project",
     client: cleanText(m.client),
+    website: cleanText(m.website, 300),
     categories: Array.isArray(m.categories)
       ? m.categories.map((c) => ({ name: cleanText(c.name, 40), owner: cleanText(c.owner, 80), type: cleanText(c.type, 40) })).filter((c) => c.name)
       : [],
@@ -308,13 +322,14 @@ async function routeCreate(env, body) {
   if (!name) throw new HttpError(400, "Project name is required.");
   const owners = body.owners && typeof body.owners === "object" ? body.owners : {};
   const briefUrl = cleanUrl(body.briefUrl);
+  const website = cleanWebsite(body.website);
   const links = (Array.isArray(body.links) ? body.links : [])
     .filter((l) => l && String(l.url || "").trim())
     .map((l) => ({ label: cleanText(l.label, 60) || "Link", url: cleanUrl(l.url) }));
 
   const { settings, projects } = await loadData(env);
   if (projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-    throw new HttpError(409, `A project named "${name}" already exists.`);
+    throw new HttpError(409, `A project or prospect named "${name}" already exists.`);
   }
   // Library categories keep their Settings order; custom ones follow in the order given.
   const known = settings.lists.map((l) => l.name);
@@ -341,7 +356,9 @@ async function routeCreate(env, body) {
   const project = normalizeProject({
     id: newId(),
     name,
+    kind: body.kind,
     client: body.client,
+    website,
     categories: categoryNames.map((c) => ({ name: c, owner: owners[c], type: typeOf[c]?.name || "" })),
     tasks,
     team: body.team,
@@ -374,6 +391,11 @@ async function getProject(env, id) {
 async function routeUpdate(env, id, body) {
   const { project } = await getProject(env, id);
   const fields = {};
+  if ("kind" in body) {
+    if (!["project", "prospect"].includes(body.kind)) throw new HttpError(400, "Pick Project or Prospect.");
+    fields.kind = body.kind;
+  }
+  if ("website" in body) fields.website = cleanWebsite(body.website);
   if ("client" in body) fields.client = cleanText(body.client);
   if ("team" in body) fields.team = normalizeProject({ team: body.team }).team;
   if ("notes" in body) fields.notes = cleanText(body.notes, 2000);
