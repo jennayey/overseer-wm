@@ -214,9 +214,11 @@ export function ReportView({
                 return (
                   <TabsTrigger key={c.id} value={c.id} className="flex-none px-0.5 after:bottom-0!">
                     {c.label}
-                    <Badge variant={category === c.id ? "default" : "secondary"} className="px-1.5 tabular-nums">
-                      {count}
-                    </Badge>
+                    {count > 0 && (
+                      <Badge variant={category === c.id ? "default" : "secondary"} className="px-1.5 tabular-nums">
+                        {count}
+                      </Badge>
+                    )}
                   </TabsTrigger>
                 )
               })}
