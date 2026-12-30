@@ -127,8 +127,8 @@ Buttons and inputs use 6px corners, cards, tables and dialogs use 8px. Badges an
 Use the component from `packages/ui` before writing a new one.
 
 - **List screens:** `ListToolbar` (search, a Filters popover, a black Reset Filters and one removable chip
-  per filter), a table in a white 8px-cornered border with the last column right aligned, then `ListPagination`.
-- **Findings in a Seekr report:** line tabs per category, each with a count badge, then `ListToolbar` with the
+  per filter), a table in a 10px-cornered border with the last column right aligned, then `ListPagination`.
+- **Findings in a Seekr report:** line tabs per category, with a count badge unless it is 0, then `ListToolbar` with the
   status and level filters.
 - **Status:** `StatusDot` plus a word, never a dot alone.
 - **Task lists of a project:** line tabs, one per list, each with a count badge of the tasks not done yet. No badge at 0.
