@@ -434,7 +434,6 @@ function countTabs(tabs) {
 }
 
 const tabTitle = function (t) { return String(t || 'Untitled').trim().slice(0, 50); };
-const clientKey = function (name) { return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase(); };
 const briefLink = function (docId, tabId) { return 'https://docs.google.com/document/d/' + docId + '/edit?tab=' + tabId; };
 
 function isLiveFile(id) {
