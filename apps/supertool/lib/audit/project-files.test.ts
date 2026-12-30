@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { contentText, pageNames, siteStructure } from "./project-files.ts"
+import { contentText, pageNames, projectName, siteStructure } from "./project-files.ts"
 import type { AuditData } from "./types.ts"
 
 test("page file names match the original and never clash", () => {
@@ -12,4 +12,12 @@ test("content and structure text", () => {
   assert.match(contentText("https://a.com/", { title: "A", description: "", headings: [{ level: 2, text: "Hi" }], body: "Body" }), /Title: A\n[^]*\n {2}## Hi\n[^]*Body\n$/)
   const a = { host: "a.com", results: [{ url: "https://a.com/b/c", title: "C", status: 200 }, { url: "https://a.com/", title: null, status: 200 }] } as AuditData
   assert.equal(siteStructure(a), "a.com\n/\n    /b/c   (C)\n")
+})
+
+test("the zip is named after the site, its address and the time", () => {
+  const now = new Date(2026, 11, 30, 9, 5)
+  const name = (title: string | null) => projectName({ url: "https://www.oak.com/", audit: { results: [{ url: "https://www.oak.com/a", title: "A", status: 200 }, { url: "https://www.oak.com", title, status: 200 }] } as AuditData }, now)
+  assert.equal(name("Oak Hill Dental | Austin, TX: 24/7"), "Oak Hill Dental - Austin, TX- 24-7 (oak.com) 2026-12-30 09-05")
+  assert.equal(name(null), "oak.com 2026-12-30 09-05")
+  assert.equal(name("x".repeat(200)), `${"x".repeat(80)} (oak.com) 2026-12-30 09-05`)
 })

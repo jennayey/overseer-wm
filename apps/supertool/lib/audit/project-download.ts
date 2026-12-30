@@ -1,9 +1,9 @@
 import { strToU8, unzipSync, Zip, ZipDeflate, ZipPassThrough } from "fflate"
 import { runQueue } from "@overseer/crawl/queue"
-import { exportBaseName, toCsv } from "@overseer/reports/export"
+import { toCsv } from "@overseer/reports/export"
 import { fetchFile } from "../client.ts"
 import type { Audit } from "../server/store.ts"
-import { auditJson, pageNames, reportRows, seoRows, siteStructure, urlRows } from "./project-files.ts"
+import { auditJson, pageNames, projectName, reportRows, seoRows, siteStructure, urlRows } from "./project-files.ts"
 import { retry } from "./scan-client.ts"
 
 /**
@@ -12,9 +12,10 @@ import { retry } from "./scan-client.ts"
  */
 export async function downloadProject(
   audit: Audit,
-  { signal, onStep }: { signal: AbortSignal; onStep: (s: { done: number; total: number; step: string }) => void },
+  { signal, onStep }: { signal: AbortSignal; onStep: (s: { done: number; total: number; text: string }) => void },
 ): Promise<{ blob: Blob; missing: number }> {
   const a = audit.audit!
+  const report = `reports/${projectName(audit)}`
   // Compressed as it goes, so a large website does not fill the browser's memory.
   const parts: Uint8Array<ArrayBuffer>[] = []
   const zip = new Zip((err, chunk) => {
@@ -39,7 +40,7 @@ export async function downloadProject(
   const names = pageNames([audit.url, ...a.results.map((r) => r.url)].filter((u, i, all) => all.findIndex((v) => v.replace(/\/+$/, "") === u.replace(/\/+$/, "")) === i))
   const jobs = [...names.keys(), "mobile", "pdf", ...(audit.proposalId ? ["proposal"] : [])]
   let done = 0
-  const step = (text: string) => onStep({ done, total: jobs.length, step: text })
+  const step = (text: string) => onStep({ done, total: jobs.length + 1, text })
   step("Opening the pages")
 
   async function shot(url: string, viewport: string, file: string, why: string) {
@@ -57,10 +58,10 @@ export async function downloadProject(
     jobs,
     async (job) => {
       if (job === "pdf") {
-        const file = `reports/${exportBaseName("supertool", audit.url, audit.finishedAt ?? audit.createdAt)}.pdf`
+        const file = `${report}.pdf`
         await get("pdf").then((d) => add(file, d), (err) => missing.push(`${file}: ${reason(err)}`))
       } else if (job === "proposal") {
-        const file = `reports/${audit.host}-proposal.pdf`
+        const file = `${report} proposal.pdf`
         await load(`/api/proposals/${audit.proposalId}/pdf`).then((d) => add(file, d), (err) => missing.push(`${file}: ${reason(err)}`))
       } else if (job === "mobile") {
         const file = "screenshots/homepage-mobile.jpg"
@@ -85,9 +86,11 @@ export async function downloadProject(
     },
     { concurrency: 2, signal },
   )
+  step("Zipping the files")
+  // Lets the browser show that step first.
+  await new Promise((r) => setTimeout(r, 50))
   signal.throwIfAborted()
 
-  const report = `reports/${exportBaseName("supertool", audit.url, audit.finishedAt ?? audit.createdAt)}`
   add(`${report}.csv`, toCsv(reportRows(audit)))
   add(`${report}.json`, JSON.stringify(auditJson(audit), null, 2))
   add("site-structure.txt", siteStructure(a))

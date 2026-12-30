@@ -1,11 +1,10 @@
 "use client"
 
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ChevronDown, Monitor, Smartphone } from "lucide-react"
-import { downloadBlob, downloadCsv, downloadJson, exportBaseName } from "@overseer/reports/export"
-import { ScanProgress } from "@overseer/reports/scan-progress"
+import { downloadCsv, downloadJson } from "@overseer/reports/export"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
@@ -14,7 +13,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Label } from "@overseer/ui/label"
 import { Progress } from "@overseer/ui/progress"
 import { Select } from "@overseer/ui/select"
-import { toast } from "@overseer/ui/sonner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { Textarea } from "@overseer/ui/textarea"
@@ -23,11 +21,12 @@ import { apiUrl } from "@/lib/base-path"
 import { shownStatus, STATUS_LABELS } from "@/lib/audit/list"
 import { checkGroups, resultWord } from "@/lib/audit/groups"
 import { downloadProject } from "@/lib/audit/project-download"
-import { auditJson, reportRows } from "@/lib/audit/project-files"
+import { auditJson, projectName, reportRows } from "@/lib/audit/project-files"
 import { SCORE_CATEGORIES, tierOf } from "@/lib/audit/scoring"
 import type { AuditData, PsiSide } from "@/lib/audit/types"
 import { attempt, call, fetchFile, shortDate } from "@/lib/client"
 import type { Audit } from "@/lib/server/store"
+import { useDownloads } from "./download-provider"
 import { useScans } from "./scan-provider"
 import { PassBadge } from "./score"
 
@@ -37,6 +36,7 @@ type Shot = { pageUrl: string; viewport: "desktop" | "mobile"; createdAt: string
 export function AuditReport({ audit, shots, partners, industries }: { audit: Audit; shots: Shot[]; partners: Named[]; industries: Named[] }) {
   const router = useRouter()
   const scans = useScans()
+  const downloads = useDownloads()
   const [busy, setBusy] = useState("")
   const [confirm, setConfirm] = useState(false)
   // Kept here, so the text is still there after a look at another tab.
@@ -44,7 +44,6 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
   const a = audit.audit
   const inTab = scans.active.has(audit.id)
   const status = inTab ? "running" : shownStatus(audit)
-  const file = exportBaseName("supertool", audit.url, audit.finishedAt ?? audit.createdAt)
 
   async function run(name: string, work: () => Promise<unknown>, done?: string) {
     setBusy(name)
@@ -64,35 +63,27 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
       const { id, isNew } = await call<{ id: string; isNew: boolean }>("/api/proposals", { body: { type: "audit", auditId: audit.id } })
       router.push(`/proposals/${id}${isNew ? "?new=1" : ""}`)
     })
-  const download = (path: string) =>
-    run(path, async () => {
-      const f = await fetchFile(path)
-      downloadBlob(f.blob, f.name)
+  const download = (path: string, title: string, step: string, name?: string) =>
+    downloads.start({
+      key: path,
+      title,
+      step,
+      work: async ({ signal }) => {
+        const f = await fetchFile(path, signal)
+        return { blob: f.blob, name: name ?? f.name }
+      },
     })
-  const [project, setProject] = useState<{ done: number; total: number; step: string } | null>(null)
-  const projectAbort = useRef<AbortController | null>(null)
-  useEffect(() => () => projectAbort.current?.abort(), [])
-  const saving = project !== null
-  useEffect(() => {
-    if (!saving) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [saving])
+  const pdf = `/api/audits/${audit.id}/pdf`
+  const projectKey = `project ${audit.id}`
   const saveProject = () =>
-    run("project", async () => {
-      const ctrl = new AbortController()
-      projectAbort.current = ctrl
-      try {
-        const { blob, missing } = await downloadProject(audit, { signal: ctrl.signal, onStep: setProject })
-        downloadBlob(blob, `${file}.zip`)
-        if (missing) toast.warning("Project downloaded, but some files could not be saved. See not-saved.txt in the zip.")
-        else toast.success("Project downloaded.")
-      } catch (err) {
-        if (!ctrl.signal.aborted) throw err
-      } finally {
-        setProject(null)
-      }
+    downloads.start({
+      key: projectKey,
+      title: `Downloading ${audit.host}`,
+      step: "Opening the pages",
+      work: async ({ signal, onStep }) => {
+        const { blob, missing } = await downloadProject(audit, { signal, onStep })
+        return { blob, name: `${projectName(audit)}.zip`, note: missing ? "Some files could not be saved. See not-saved.txt in the zip." : undefined }
+      },
     })
   const patch = (body: object, done?: string) => attempt(() => call(`/api/audits/${audit.id}`, { method: "PATCH", body }).then(() => router.refresh()), done)
 
@@ -131,17 +122,21 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
           {a && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" disabled={!!busy}>
-                  {busy.endsWith("/pdf") ? "Making PDF" : "Download"}
+                <Button variant="outline">
+                  Download
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => download(`/api/audits/${audit.id}/pdf`)}>PDF</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => downloadCsv(file, reportRows(audit))}>CSV</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => downloadJson(file, auditJson(audit))}>JSON</DropdownMenuItem>
+                <DropdownMenuItem disabled={downloads.active.has(pdf)} onSelect={() => download(pdf, "Downloading the report", "Making the PDF", `${projectName(audit)}.pdf`)}>
+                  PDF
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => downloadCsv(`${projectName(audit)}.csv`, reportRows(audit))}>CSV</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => downloadJson(`${projectName(audit)}.json`, auditJson(audit))}>JSON</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={saveProject}>Download project</DropdownMenuItem>
+                <DropdownMenuItem disabled={downloads.active.has(projectKey)} onSelect={saveProject}>
+                  Download project
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -151,11 +146,6 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
         </div>
       </div>
 
-      {project && (
-        <div className="mb-6">
-          <ScanProgress label="Saving the project" done={project.done} total={project.total} current={`${project.step}. Keep this page open.`} onStop={() => projectAbort.current?.abort()} />
-        </div>
-      )}
       {status === "failed" && (
         <div role="alert" className="mb-6 rounded-lg border border-destructive/40 px-4 py-3 text-sm">
           <p className="font-medium">{audit.failLabel}</p>
@@ -189,7 +179,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
             <Findings a={a} />
           </TabsContent>
           <TabsContent value="pages">
-            <Pages a={a} busy={busy} onDownload={(url, format) => download(`/api/audits/${audit.id}/page-file?format=${format}&page=${encodeURIComponent(url)}`)} />
+            <Pages a={a} onDownload={(url, format) => download(`/api/audits/${audit.id}/page-file?format=${format}&page=${encodeURIComponent(url)}`, `Downloading ${new URL(url).pathname}`, "Opening the page")} />
           </TabsContent>
           <TabsContent value="screenshots">
             <Screenshots audit={audit} a={a} shots={shots} />
@@ -414,7 +404,7 @@ function Findings({ a }: { a: AuditData }) {
   )
 }
 
-function Pages({ a, busy, onDownload }: { a: AuditData; busy: string; onDownload: (url: string, format: "html" | "mhtml") => void }) {
+function Pages({ a, onDownload }: { a: AuditData; onDownload: (url: string, format: "html" | "mhtml") => void }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <p className="text-sm text-muted-foreground">Downloads open the page again and save it as it is now. MHTML keeps the pictures and styles in one file.</p>
@@ -439,10 +429,10 @@ function Pages({ a, busy, onDownload }: { a: AuditData; busy: string; onDownload
               <TableCell>{p.error ? <span title={p.error}>Failed</span> : (p.status ?? "-")}</TableCell>
               <TableCell className="max-w-72 truncate text-muted-foreground">{p.seo?.description || "Missing"}</TableCell>
               <TableCell className="text-right">
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => onDownload(p.url, "html")}>
+                <Button size="sm" variant="ghost" onClick={() => onDownload(p.url, "html")}>
                   HTML
                 </Button>
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => onDownload(p.url, "mhtml")}>
+                <Button size="sm" variant="ghost" onClick={() => onDownload(p.url, "mhtml")}>
                   MHTML
                 </Button>
               </TableCell>

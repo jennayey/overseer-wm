@@ -27,6 +27,20 @@ export function pageNames(urls: string[]): Map<string, string> {
   return names
 }
 
+/** Name of every download of a report, without its ending: "Site title (example.com) 2026-12-30 10-17", with the time the download was made where the person is. */
+export function projectName(audit: Pick<Audit, "url" | "audit">, now = new Date()): string {
+  const bare = (url: string) => url.replace(/\/+$/, "")
+  const results = audit.audit?.results ?? []
+  const title = (results.find((r) => bare(r.url) === bare(audit.url)) ?? results[0])?.title ?? ""
+  // Characters that Windows or Mac file names can't hold.
+  const safe = (s: string) => s.replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-").replace(/\s+/g, " ").trim()
+  const short = [...safe(title)].slice(0, 80).join("").replace(/^[.\s-]+|[.\s-]+$/g, "")
+  const site = safe(new URL(audit.url).host.replace(/^www\./, ""))
+  const two = (n: number) => String(n).padStart(2, "0")
+  const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}-${two(now.getMinutes())}`
+  return `${short ? `${short} (${site})` : site} ${when}`
+}
+
 export const contentText = (url: string, p: PageText) =>
   `URL: ${url}\nTitle: ${p.title}\nDescription: ${p.description}\n\n== Heading outline ==\n${p.headings.map((h) => `${"  ".repeat(h.level - 1)}${"#".repeat(h.level)} ${h.text}`).join("\n")}\n\n== Body text ==\n${p.body}\n`
 

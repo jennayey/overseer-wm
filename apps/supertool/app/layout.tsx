@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 import { Toaster } from "@overseer/ui/sonner"
+import { DownloadProvider } from "@/components/download-provider"
 import { SiteHeader } from "@/components/site-header"
 import { ScanProvider } from "@/components/scan-provider"
 import "./globals.css"
@@ -17,10 +18,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <ScanProvider>
-          <SiteHeader />
-          <main className="w-full flex-1 px-4 pt-8 pb-16 sm:px-8">{children}</main>
-        </ScanProvider>
+        <DownloadProvider>
+          <ScanProvider>
+            <SiteHeader />
+            <main className="w-full flex-1 px-4 pt-8 pb-16 sm:px-8">{children}</main>
+          </ScanProvider>
+        </DownloadProvider>
         <Toaster />
       </body>
     </html>
