@@ -29,7 +29,7 @@ export function ProjectBar({ scan, canSave }: { scan: ScanProject; canSave: bool
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         {linked ? (
           <>
-            <span>{project?.kind === "prospect" ? "Prospect" : "Project"}:</span>
+            <span>{project?.status === "prospect" ? "Prospect" : "Project"}:</span>
             {picker || <span className="font-medium">{linked.name}</span>}
             <a href={projectPage(linked.id)} className={link}>
               Open in dashboard
@@ -61,7 +61,7 @@ export function ProjectBar({ scan, canSave }: { scan: ScanProject; canSave: bool
           </>
         )}
       </div>
-      {linked && project && !project.driveFolderUrl && <p className="text-sm text-muted-foreground">This {project.kind} has no Drive folder yet, so the files aren&rsquo;t saved.</p>}
+      {linked && project && !project.driveFolderUrl && <p className="text-sm text-muted-foreground">This project has no Drive folder yet, so the files aren&rsquo;t saved.</p>}
       {job?.status === "error" && <p role="alert" className="text-sm text-destructive">{job.text}</p>}
       {scan.error && <p role="alert" className="text-sm text-destructive">{scan.error}</p>}
     </div>
