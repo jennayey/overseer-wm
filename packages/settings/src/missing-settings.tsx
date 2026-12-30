@@ -101,7 +101,7 @@ export function MissingSettings({ app }: { app: SuiteAppId }) {
   if (!rows.length) return null
   const folds = rows.length > 1
   return (
-    <section aria-label="Missing settings" className="mx-4 rounded-lg border bg-muted/50 px-4 py-2 text-sm sm:mx-8">
+    <section aria-label="Missing settings" className="mx-4 mt-3 rounded-lg border bg-card px-3 py-1 text-sm">
       <div className="flex min-h-8 items-center gap-3">
         <TriangleAlert aria-hidden className="size-5 shrink-0 fill-yellow-400" />
         <p className="min-w-0 flex-1 font-medium">{folds ? `${rows.length} API keys or links are missing` : "An API key or link is missing"}</p>

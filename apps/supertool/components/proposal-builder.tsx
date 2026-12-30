@@ -194,9 +194,9 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
         </div>
       </div>
 
-      {!hasAi && all.length > 0 && <p className="mb-4 rounded-lg border px-4 py-3 text-sm">AI writing is off because no Gemini key is saved. Add one in Overseer settings, or type the text yourself.</p>}
+      {!hasAi && all.length > 0 && <p className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">AI writing is off because no Gemini key is saved. Add one in Overseer settings, or type the text yourself.</p>}
       {(problem || failed.length > 0) && !writing && (
-        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
           <span>{problem || `Not written yet: ${failed.map((s) => AI_SECTION_LABELS[s] ?? s).join(", ")}.`}</span>
           <Button size="sm" variant="outline" disabled={!hasAi} onClick={() => write(failed)}>
             Retry these
@@ -333,7 +333,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
 
 function Group({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
   return (
-    <details open={open} className="rounded-lg border">
+    <details open={open} className="rounded-lg border bg-card">
       <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{title}</summary>
       <div className="grid gap-4 border-t p-3">{children}</div>
     </details>

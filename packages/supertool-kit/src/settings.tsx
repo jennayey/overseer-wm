@@ -43,7 +43,7 @@ export function SupertoolSettings({ initial, data: first = null, embedded = fals
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <p className="text-sm text-muted-foreground">{text}</p>
       {problem && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
           {problem}
           <Button variant="outline" size="sm" onClick={load}>
             Try again

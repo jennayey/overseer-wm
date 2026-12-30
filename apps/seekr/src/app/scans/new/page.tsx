@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
 import { ReportView } from "@/components/report-view"
 import { ScanForm } from "@/components/scan-form"
 import { RunningScan, useScans } from "@/components/scan-provider"
-import { SiteHeader } from "@/components/site-header"
 import { countLevels } from "@/lib/levels"
 import type { BatchItem } from "@/lib/use-scan"
 
@@ -16,10 +15,9 @@ export default function NewScanPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <SiteHeader />
-      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-8 pb-16">
+      <main className="grid w-full gap-4 px-4 pt-4 pb-10">
         {state.status === "done" ? (
-          <ReportView report={state.report} onNew={reset} saved={state.saved} />
+          <ReportView report={state.report} saved={state.saved} />
         ) : state.status === "batch-done" ? (
           <BatchResults batch={state.batch} onOpen={show} onNew={reset} />
         ) : (
@@ -33,7 +31,7 @@ export default function NewScanPage() {
                 </>
               )}
               {state.status === "error" && (
-                <p role="alert" className="rounded-lg border px-4 py-3 text-sm">
+                <p role="alert" className="rounded-lg border bg-card px-4 py-3 text-sm">
                   <span className="font-medium">Scan failed: </span>
                   {state.error}
                 </p>
@@ -63,7 +61,7 @@ function BatchResults({ batch, onOpen, onNew }: { batch: BatchItem[]; onOpen: (r
         )}
       </CardHeader>
       <CardContent>
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y rounded-md border bg-card">
           {batch.map((b) => {
             const c = b.report ? (b.report.counts ?? countLevels(b.report.issues)) : null
             return (

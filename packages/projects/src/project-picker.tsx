@@ -2,8 +2,9 @@
 
 import { PickMenu } from "@overseer/reports/pick-menu"
 import type { Project } from "./client.ts"
+import { pickerOptions } from "./picker-options.ts"
 
-/** The gray button that lists the dashboard's projects and prospects. */
+/** The gray button that lists the dashboard's projects under their clients. */
 export function ProjectPicker({ projects, value, onChange, none = "No project", placeholder = "Select Project" }: {
   projects: Project[] | null
   value: string
@@ -11,19 +12,14 @@ export function ProjectPicker({ projects, value, onChange, none = "No project", 
   none?: string
   placeholder?: string
 }) {
-  // Finished projects are left out, unless one is already picked.
-  const options = (projects ?? [])
-    .filter((p) => p.status !== "done" || p.id === value)
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((p) => ({ id: p.id, name: p.kind === "prospect" ? `${p.name} (Prospect)` : p.name }))
   return (
     <PickMenu
       placeholder={placeholder}
-      label="Projects and prospects"
+      label="Projects by client"
       none={none}
       value={value}
       onChange={onChange}
-      options={options}
+      options={pickerOptions(projects ?? [], value)}
       edit={(icon) => (
         <a href="/dashboard">
           {icon}

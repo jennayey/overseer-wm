@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { addScanNote, type QaTask, projectPage, setPlatform } from "@overseer/projects/client"
+import { addScanNote, fullName, type QaTask, projectPage, setPlatform } from "@overseer/projects/client"
 import { foundPlatform, switchNote } from "@overseer/projects/platform"
 import { Banner, ProjectBar } from "@overseer/projects/project-bar"
 import { Badge } from "@overseer/ui/badge"
@@ -27,6 +27,7 @@ export function ProjectPanel({ report, panel, issues, stateOf }: { report: Repor
   const left = problemTypes(issues.filter((i) => ["open", "still_broken"].includes(stateOf(i)))).filter((p) => !isAdded(tasks?.get(p.key), report.finishedAt))
   const mustFix = left.filter((p) => p.level === "issue").length
   const name = scan.linked?.name ?? ""
+  const others = Boolean(suggestion?.client) && scan.projects?.some((p) => p.id !== suggestion?.id && p.client === suggestion?.client && p.status !== "done")
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -35,7 +36,7 @@ export function ProjectPanel({ report, panel, issues, stateOf }: { report: Repor
 
       {suggestion && (
         <Banner
-          title={`Is this ${suggestion.name} in the dashboard?`}
+          title={`Is this ${fullName(suggestion)} in the dashboard?`}
           actions={
             <>
               <Button size="sm" disabled={scan.busy} onClick={() => scan.connect(suggestion.id)}>
@@ -47,8 +48,9 @@ export function ProjectPanel({ report, panel, issues, stateOf }: { report: Repor
             </>
           }
         >
-          {suggestion.kind === "prospect" ? "Prospect" : "Project"}
+          {suggestion.status === "prospect" ? "Prospect" : "Project"}
           {suggestion.website && ` · ${suggestion.website}`}. Connecting saves this report&rsquo;s files to its Drive folder.
+          {others && " If it is for another project of theirs, pick that one above."}
         </Banner>
       )}
 
@@ -84,6 +86,7 @@ function PlatformBanner({ report, panel }: { report: Report; panel: ProjectPanel
   const [busy, setBusy] = useState(false)
   const found = foundPlatform(report.site?.platforms)
   if (!found || !project.platform || !project.services.includes("Website") || found.choice === project.platform || scan.seenPlatforms.includes(found.name)) return null
+  const name = fullName(project)
   const note = switchNote(found.name, project.platform)
   const run = async (work: () => Promise<unknown>, done: string) => {
     setBusy(true)
@@ -97,7 +100,7 @@ function PlatformBanner({ report, panel }: { report: Report; panel: ProjectPanel
   }
   return (
     <Banner
-      title={`This site runs on ${found.name}, but ${project.name} is set to ${project.platform}.`}
+      title={`This site runs on ${found.name}, but ${name} is set to ${project.platform}.`}
       actions={
         <>
           <Button
@@ -107,7 +110,7 @@ function PlatformBanner({ report, panel }: { report: Report; panel: ProjectPanel
               run(async () => {
                 await setPlatform(project.id, found.choice)
                 scan.update({ platform: found.choice })
-              }, `${project.name} is now set to ${found.choice}.`)
+              }, `${name} is now set to ${found.choice}.`)
             }
           >
             Change to {found.choice}
@@ -168,7 +171,7 @@ function AddIssues({ name, problems, add, onClose }: { name: string; problems: P
       <DialogContent>
         <DialogTitle>Add issues to {name}</DialogTitle>
         <DialogDescription>Each problem type becomes one task in the QA list, with a link to this report.</DialogDescription>
-        <ul className="max-h-[50dvh] divide-y overflow-y-auto rounded-md border">
+        <ul className="max-h-[50dvh] divide-y overflow-y-auto rounded-md border bg-card">
           {list.map((p) => (
             <li key={p.key}>
               <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm">

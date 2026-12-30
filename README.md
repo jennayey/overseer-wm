@@ -40,6 +40,9 @@ Open http://localhost:3000. The zones run on ports 3001 to 3003 and the home app
 Create one Vercel project per app from this repo, each with its **Root Directory** set to the app folder
 (`apps/web`, `apps/seekr`, `apps/dashboard`, `apps/supertool`). Vercel detects pnpm and Turborepo.
 
+Hobby allows 100 deployments a day over all four projects, and one push can use four. So branches named
+`claude/...` get no preview deployment: each app's `vercel.json` turns them off. Merges to `main` still deploy.
+
 Environment variables:
 
 - Every project: `OVERSEER_PASSWORD` (the team password) and `AUTH_SECRET` (any long random string). Use the same values everywhere.

@@ -1,4 +1,3 @@
-import Link from "next/link"
 import { PageTitle } from "@overseer/ui/page-title"
 import { AuditList } from "@/components/audit-list"
 import { withData } from "@/components/shell"
@@ -8,10 +7,8 @@ export const metadata = { title: "My scans · Supertool" }
 
 export default async function ScansPage() {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <PageTitle title="My scans">
-        <Link href="/proposals">Proposals</Link>
-      </PageTitle>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <PageTitle title="My scans" />
       {await withData(
         () => Promise.all([listAudits(), listLists(), listPartners(), listIndustries()]),
         ([audits, lists, partners, industries]) => (

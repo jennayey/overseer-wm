@@ -10,11 +10,12 @@ import { type ListFilter, ListToolbar } from "@overseer/reports/list-toolbar"
 import { ListPagination } from "@overseer/reports/list-pagination"
 import { usePages } from "@overseer/reports/pages"
 import { useSelection } from "@overseer/reports/selection"
-import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Checkbox } from "@overseer/ui/checkbox"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { toast } from "@overseer/ui/sonner"
+import { BarActions } from "@overseer/ui/suite-header"
+import { StatusDot } from "@overseer/ui/status-dot"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { type AuditFilters, filterAudits, NO_FILTERS, type ShownStatus, shownStatus, sortAudits, type SortKey, STATUS_LABELS } from "@/lib/audit/list"
 import { attempt, call, fetchFile, shortDate } from "@overseer/supertool-kit/client.ts"
@@ -123,7 +124,7 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
   const named = (list: Named[], none: string): [string, string][] => [...list.map((x): [string, string] => [x.id, x.name]), ["none", none]]
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ListToolbar
         search={filters.search}
         onSearch={(v) => set("search", v)}
@@ -140,6 +141,7 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
         onFilter={set}
         onReset={() => setFilters((f) => ({ ...NO_FILTERS, search: f.search }))}
       >
+        <BarActions>
         {waiting.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => rescan(waiting)}>
             Scan {waiting.length} waiting
@@ -155,6 +157,7 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
             Delete this list
           </Button>
         )}
+        </BarActions>
       </ListToolbar>
 
       <BulkBar count={selection.selected.length} onClear={selection.clear}>
@@ -176,7 +179,7 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
       {rows.length === 0 ? (
         <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">No website matches these filters.</p>
       ) : (
-        <div className="rounded-lg border">
+        <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -205,7 +208,10 @@ export function AuditList({ audits, lists, partners, industries }: { audits: Aud
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={status === "failed" ? "destructive" : status === "done" ? "outline" : "secondary"}>{STATUS_LABELS[status]}</Badge>
+                    <span className="inline-flex items-center gap-2">
+                      <StatusDot tone={status === "failed" ? "strong" : status === "done" ? "good" : status === "running" ? "busy" : "idle"} />
+                      {STATUS_LABELS[status]}
+                    </span>
                     {status === "failed" && a.failLabel && <span className="ml-2 text-xs text-muted-foreground">{a.failLabel}</span>}
                   </TableCell>
                   <TableCell>

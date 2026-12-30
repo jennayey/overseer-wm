@@ -32,7 +32,7 @@ export function ScanForm({
   onStartBatch,
   disabled,
 }: {
-  onStart: (options: ScanOptions, project?: Pick<Project, "id" | "name">) => void
+  onStart: (options: ScanOptions, project?: Pick<Project, "id" | "name" | "client">) => void
   onStartBatch: (urls: string[], options: Omit<ScanOptions, "url">) => void
   disabled?: boolean
 }) {

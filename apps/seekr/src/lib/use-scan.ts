@@ -245,7 +245,7 @@ export function useScan() {
 
   const stop = useCallback(() => abortRef.current?.abort(), [])
 
-  const start = useCallback(async (options: ScanOptions, project?: Pick<Project, "id" | "name">) => {
+  const start = useCallback(async (options: ScanOptions, project?: Pick<Project, "id" | "name" | "client">) => {
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Check, Download, EyeOff, ExternalLink, FileText, GitCompare, Link2, Loader2, RotateCcw } from "lucide-react"
+import { Check, ChevronDown, Download, EyeOff, ExternalLink, GitCompare, Link2, Loader2 } from "lucide-react"
 import {
   Accordion,
   AccordionContent,
@@ -12,6 +12,10 @@ import {
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
+import { CountBadge } from "@overseer/ui/count-badge"
+import { BarActions } from "@overseer/ui/suite-header"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@overseer/ui/dropdown-menu"
+import { toast } from "@overseer/ui/sonner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { FixTrackerBar, IssueTracker, STATE_LABEL } from "@/components/fix-tracker"
@@ -29,6 +33,8 @@ import { problemKey } from "@/lib/qa"
 import { modeLabel, type SaveStatus } from "@/lib/saved-scans"
 import type { Category, Report, ReportIssue } from "@/lib/types"
 import { downloadBlob } from "@overseer/reports/export"
+import { ListToolbar } from "@overseer/reports/list-toolbar"
+import { matchesSearch } from "@overseer/reports/selection"
 import { cn } from "@overseer/ui/utils"
 
 const LEVELS: Level[] = ["issue", "warning"]
@@ -43,6 +49,9 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: "errors", label: "Errors" },
 ]
 
+const CATEGORY_TABS: { id: Category | "all"; label: string }[] = [{ id: "all", label: "All" }, ...CATEGORIES]
+const NO_FILTERS = { state: "", level: "" }
+
 /** Issue (counts toward the goal of 0) or warning (worth a look). */
 export function LevelBadge({ issue }: { issue: Pick<ReportIssue, "rule" | "severity"> }) {
   const level = levelOf(issue)
@@ -51,17 +60,14 @@ export function LevelBadge({ issue }: { issue: Pick<ReportIssue, "rule" | "sever
 
 export function ReportView({
   report,
-  onNew,
   saved,
 }: {
   report: Report
-  onNew: () => void
   saved?: SaveStatus
 }) {
-  const [levels, setLevels] = useState<Set<Level>>(new Set(LEVELS))
-  const [categories, setCategories] = useState<Set<Category>>(new Set(CATEGORIES.map((c) => c.id)))
-  // Ignored issues are hidden until someone asks to see them.
-  const [states, setStates] = useState<Set<TrackerState>>(new Set(TRACKER_STATES.filter((s) => s !== "ignored")))
+  const [query, setQuery] = useState("")
+  const [filters, setFilters] = useState(NO_FILTERS)
+  const [category, setCategory] = useState<Category | "all">("all")
   const tracker = useFixTracker(report, saved === "saved")
 
   const panel = useProjectPanel(report, saved === "saved", tracker.apply)
@@ -83,17 +89,17 @@ export function ReportView({
     return c
   }, [issues])
 
-  const filtered = issues.filter(
-    (i) =>
-      levels.has(levelOf(i)) &&
-      categories.has(i.category) &&
-      (!tracker.enabled || states.has(tracker.stateOf(i))),
-  )
-  const stateCounts = useMemo(() => {
-    const c: Record<TrackerState, number> = { open: 0, marked_fixed: 0, verified: 0, still_broken: 0, ignored: 0 }
-    for (const i of issues) c[tracker.stateOf(i)]++
-    return c
-  }, [issues, tracker])
+  const inCategory = (i: ReportIssue) => category === "all" || i.category === category
+  const inLevel = (i: ReportIssue) => !filters.level || levelOf(i) === filters.level
+  // Ignored issues are hidden until someone picks that status.
+  const inState = (i: ReportIssue) =>
+    !tracker.enabled || (filters.state ? tracker.stateOf(i) === filters.state : tracker.stateOf(i) !== "ignored")
+  const searched = issues.filter((i) => matchesSearch(i, query, (x) => [x.title, x.message, x.selector, x.snippet, ...x.pages]))
+  // Each count says how many findings you get by picking that tab or option, with the other picks kept.
+  const byTab = searched.filter((i) => inLevel(i) && inState(i))
+  const byLevel = searched.filter((i) => inCategory(i) && inState(i))
+  const byState = searched.filter((i) => inCategory(i) && inLevel(i))
+  const filtered = byTab.filter(inCategory)
 
   const groups = useMemo(() => {
     const map = new Map<string, ReportIssue[]>()
@@ -106,23 +112,16 @@ export function ReportView({
     return Array.from(map.values())
   }, [filtered])
 
-  const toggle = <T,>(set: Set<T>, value: T, update: (s: Set<T>) => void) => {
-    const next = new Set(set)
-    if (next.has(value)) next.delete(value)
-    else next.add(value)
-    update(next)
-  }
-
   const brokenLinks = report.links.filter((l) => !l.ok).length
   const failedPages = report.pages.filter((p) => p.error)
   const allFailed = failedPages.length === report.pages.length
   const hasSite = !!report.site || report.pages.some((p) => p.seo)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-2xl font-semibold tracking-tight">Report</h2>
+          <h2 className="text-lg font-semibold tracking-tight">Report</h2>
           <a
             href={report.options.url}
             target="_blank"
@@ -138,7 +137,7 @@ export function ReportView({
             {saved && <SaveNote saved={saved} />}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <BarActions>
           {saved === "saved" && (
             <>
               <CopyLinkButton id={report.id} />
@@ -150,20 +149,8 @@ export function ReportView({
               </Button>
             </>
           )}
-          <Button variant="outline" size="sm" onClick={() => exportCsv(report)}>
-            <Download />
-            CSV
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => exportJson(report)}>
-            <Download />
-            JSON
-          </Button>
-          <PdfButton report={report} />
-          <Button size="sm" onClick={onNew}>
-            <RotateCcw />
-            New scan
-          </Button>
-        </div>
+          <DownloadMenu report={report} />
+        </BarActions>
       </div>
 
       {saved === "saved" && <ProjectPanel report={report} panel={panel} issues={issues} stateOf={tracker.stateOf} />}
@@ -193,7 +180,7 @@ export function ReportView({
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Stat label="Issues (goal: 0)" value={allFailed ? "n/a" : counts.issue} strong />
         <Stat label="Warnings" value={allFailed ? "n/a" : counts.warning} />
         <Stat label="Pages scanned" value={report.pages.length} />
@@ -208,85 +195,102 @@ export function ReportView({
           <TabsTrigger value="style">Style audit</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="issues" className="grid gap-4 pt-2">
+        <TabsContent value="issues" className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1">
           {tracker.enabled && <FixTrackerBar tracker={tracker} />}
-          {tracker.enabled && (
-            <div className="flex flex-wrap gap-2">
-              {TRACKER_STATES.map((st) => (
-                <FilterChip key={st} active={states.has(st)} onClick={() => toggle(states, st, setStates)}>
-                  {STATE_LABEL[st]} {stateCounts[st]}
-                </FilterChip>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {LEVELS.map((l) => (
-              <FilterChip key={l} active={levels.has(l)} onClick={() => toggle(levels, l, setLevels)}>
-                {LEVEL_LABEL[l]} {counts[l]}
-              </FilterChip>
-            ))}
-            <span className="mx-1 w-px self-stretch bg-border" />
-            {CATEGORIES.map((c) => (
-              <FilterChip key={c.id} active={categories.has(c.id)} onClick={() => toggle(categories, c.id, setCategories)}>
-                {c.label} {issues.filter((i) => i.category === c.id).length}
-              </FilterChip>
-            ))}
-          </div>
-
-          {hiddenTypos > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {hiddenTypos} {hiddenTypos === 1 ? "typo is" : "typos are"} hidden because the word is on your ignore list.
-            </p>
-          )}
-
-          {groups.length === 0 ? (
-            <Card>
-              <CardContent className="py-10 text-center text-muted-foreground">
-                No issues match these filters.
-              </CardContent>
-            </Card>
-          ) : (
-            <Accordion type="multiple" className="rounded-lg border px-4">
-              {groups.map((items) => {
-                const first = items[0]
-                const pages = new Set(items.flatMap((i) => i.pages)).size
-                const fixedCount = items.filter((i) => ["marked_fixed", "verified"].includes(tracker.stateOf(i))).length
+          <Tabs value={category} onValueChange={(v) => setCategory(v as Category | "all")} className="min-w-0 gap-3">
+            <TabsList variant="line" aria-label="Finding categories" className="w-full justify-start gap-4 overflow-x-auto overflow-y-hidden border-b p-0">
+              {CATEGORY_TABS.map((c) => {
+                const count = c.id === "all" ? byTab.length : byTab.filter((i) => i.category === c.id).length
                 return (
-                  <AccordionItem key={first.rule + first.title} value={first.rule + first.title}>
-                    <AccordionTrigger className="hover:no-underline">
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                        <LevelBadge issue={first} />
-                        <span className="font-medium">{first.title}</span>
-                        <span className="text-sm font-normal text-muted-foreground">
-                          {items.length} {items.length === 1 ? "instance" : "instances"}
-                          {pages > 0 && ` on ${pages} ${pages === 1 ? "page" : "pages"}`}
-                        </span>
-                        {tracker.enabled && fixedCount > 0 && (
-                          <span className="text-sm font-normal">
-                            · {fixedCount} of {items.length} fixed
-                          </span>
-                        )}
-                        <TaskBadge task={panel.taskOf(first)} />
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <TaskLine task={panel.taskOf(first)} projectId={panel.scan.linked?.id} />
-                      <ul className="grid gap-3">
-                        {items.slice(0, 100).map((issue) => (
-                          <IssueRow key={issue.id} issue={issue} onIgnoreWord={ignoreWord} tracker={tracker} />
-                        ))}
-                        {items.length > 100 && (
-                          <li className="text-sm text-muted-foreground">
-                            {items.length - 100} more. Export CSV to see all.
-                          </li>
-                        )}
-                      </ul>
-                    </AccordionContent>
-                  </AccordionItem>
+                  <TabsTrigger key={c.id} value={c.id} className="flex-none border-0 px-0 after:bottom-0!">
+                    {c.label}
+                    <CountBadge count={count} active={category === c.id} />
+                  </TabsTrigger>
                 )
               })}
-            </Accordion>
-          )}
+            </TabsList>
+            <TabsContent value={category} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+              <ListToolbar
+                search={query}
+                onSearch={setQuery}
+                placeholder="Search Findings"
+                filters={[
+                  ...(tracker.enabled
+                    ? [{
+                        id: "state",
+                        label: "Status",
+                        value: filters.state,
+                        any: "All except ignored",
+                        options: TRACKER_STATES.map((st): [string, string] => [st, `${STATE_LABEL[st]} (${byState.filter((i) => tracker.stateOf(i) === st).length})`]),
+                      }]
+                    : []),
+                  {
+                    id: "level",
+                    label: "Level",
+                    value: filters.level,
+                    options: LEVELS.map((l): [string, string] => [l, `${LEVEL_LABEL[l]} (${byLevel.filter((i) => levelOf(i) === l).length})`]),
+                  },
+                ]}
+                onFilter={(id, value) => setFilters((f) => ({ ...f, [id]: value }))}
+                onReset={() => setFilters(NO_FILTERS)}
+              />
+
+              {hiddenTypos > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {hiddenTypos} {hiddenTypos === 1 ? "typo is" : "typos are"} hidden because the word is on your ignore list.
+                </p>
+              )}
+
+              {groups.length === 0 ? (
+                <Card>
+                  <CardContent className="py-10 text-center text-muted-foreground">
+                    No findings match this search or these filters.
+                  </CardContent>
+                </Card>
+              ) : (
+                <Accordion type="multiple" className="rounded-lg border bg-card px-4">
+                  {groups.map((items) => {
+                    const first = items[0]
+                    const pages = new Set(items.flatMap((i) => i.pages)).size
+                    const fixedCount = items.filter((i) => ["marked_fixed", "verified"].includes(tracker.stateOf(i))).length
+                    return (
+                      <AccordionItem key={first.rule + first.title} value={first.rule + first.title}>
+                        <AccordionTrigger className="hover:no-underline">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                            <LevelBadge issue={first} />
+                            <span className="font-medium">{first.title}</span>
+                            <span className="text-sm font-normal text-muted-foreground">
+                              {items.length} {items.length === 1 ? "instance" : "instances"}
+                              {pages > 0 && ` on ${pages} ${pages === 1 ? "page" : "pages"}`}
+                            </span>
+                            {tracker.enabled && fixedCount > 0 && (
+                              <span className="text-sm font-normal">
+                                · {fixedCount} of {items.length} fixed
+                              </span>
+                            )}
+                            <TaskBadge task={panel.taskOf(first)} />
+                          </div>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                          <TaskLine task={panel.taskOf(first)} projectId={panel.scan.linked?.id} />
+                          <ul className="grid gap-3">
+                            {items.slice(0, 100).map((issue) => (
+                              <IssueRow key={issue.id} issue={issue} onIgnoreWord={ignoreWord} tracker={tracker} />
+                            ))}
+                            {items.length > 100 && (
+                              <li className="text-sm text-muted-foreground">
+                                {items.length - 100} more. Export CSV to see all.
+                              </li>
+                            )}
+                          </ul>
+                        </AccordionContent>
+                      </AccordionItem>
+                    )
+                  })}
+                </Accordion>
+              )}
+            </TabsContent>
+          </Tabs>
         </TabsContent>
 
         {hasSite && (
@@ -308,30 +312,33 @@ export function ReportView({
 }
 
 /** The PDF is made on the server from the report, on request, and never stored. */
-function PdfButton({ report }: { report: Report }) {
+function DownloadMenu({ report }: { report: Report }) {
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const pdf = async () => {
+    setBusy(true)
+    try {
+      downloadBlob(await reportPdf(report), `${exportBase(report)}.pdf`)
+    } catch {
+      toast.error("Couldn't make the PDF. Try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={busy}
-      title={failed ? "Couldn't make the PDF. Try again." : undefined}
-      onClick={async () => {
-        setBusy(true)
-        setFailed(false)
-        try {
-          downloadBlob(await reportPdf(report), `${exportBase(report)}.pdf`)
-        } catch {
-          setFailed(true)
-        } finally {
-          setBusy(false)
-        }
-      }}
-    >
-      {busy ? <Loader2 className="animate-spin" /> : <FileText />}
-      {failed ? "PDF failed" : "PDF"}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" disabled={busy}>
+          {busy ? <Loader2 className="animate-spin" /> : <Download />}
+          Download
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={pdf}>PDF</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => exportCsv(report)}>CSV</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => exportJson(report)}>JSON</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -375,40 +382,17 @@ function Stat({
   strong?: boolean
 }) {
   return (
-    <Card className={cn("gap-1 py-4", strong && "bg-primary text-primary-foreground")}>
+    <Card className={cn("gap-0.5 py-2.5", strong && "bg-primary text-primary-foreground")}>
       <CardHeader className="px-4">
         <CardTitle className={cn("text-xs font-normal", strong ? "opacity-70" : "text-muted-foreground")}>
           {label}
         </CardTitle>
       </CardHeader>
-      <CardContent className="px-4 text-2xl font-semibold tabular-nums">
+      <CardContent className="px-4 text-xl font-semibold tabular-nums">
         {value}
         {suffix && <span className="text-sm font-normal opacity-60">{suffix}</span>}
       </CardContent>
     </Card>
-  )
-}
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Button
-      type="button"
-      size="sm"
-      variant={active ? "default" : "outline"}
-      onClick={onClick}
-      aria-pressed={active}
-      className="h-7 rounded-full px-3 text-xs"
-    >
-      {children}
-    </Button>
   )
 }
 
@@ -422,7 +406,7 @@ function IssueRow({
   tracker: Tracker
 }) {
   return (
-    <li className="grid gap-2 rounded-md border p-3 text-sm">
+    <li className="grid gap-2 rounded-md border bg-card p-3 text-sm">
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0">{issue.message}</p>
         {issue.word && (
@@ -497,7 +481,7 @@ function PagesTable({ report }: { report: Report }) {
   }, [report])
 
   return (
-    <div className="rounded-lg border">
+    <div className="rounded-lg border bg-card">
       <Table>
         <TableHeader>
           <TableRow>

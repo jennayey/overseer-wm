@@ -21,17 +21,18 @@ export interface ListFilter {
 
 /** Search, a Filters popover, and one removable chip per filter in use. Sits above a list table. */
 export function ListToolbar({
-  search,
+  search = "",
   onSearch,
-  placeholder,
+  placeholder = "",
   filters = [],
   onFilter = () => {},
   onReset,
   children,
 }: {
-  search: string
-  onSearch: (value: string) => void
-  placeholder: string
+  search?: string
+  /** Left out, there is no search field. */
+  onSearch?: (value: string) => void
+  placeholder?: string
   /** Without filters there is only the search field. */
   filters?: ListFilter[]
   onFilter?: (id: string, value: string) => void
@@ -42,10 +43,12 @@ export function ListToolbar({
   const active = filters.filter((f) => f.value)
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative mr-2 w-full sm:w-96">
+      {onSearch && (
+      <div className="relative mr-2 w-full sm:w-80">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" aria-label={placeholder} placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} className="h-8 pl-8" />
+        <Input type="search" aria-label={placeholder} placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} className="h-7 pl-8" />
       </div>
+      )}
       {filters.length > 0 && (
       <Popover>
         <PopoverTrigger asChild>

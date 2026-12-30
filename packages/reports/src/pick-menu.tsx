@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 import { Check, Pencil } from "lucide-react"
 import { Button } from "@overseer/ui/button"
 import {
@@ -32,11 +32,13 @@ export function PickMenu({
   none: string
   value: string
   onChange: (id: string) => void
-  options: { id: string; name: string }[]
+  /** Options that share a `group` sit together under it. `full` is the text on the button once picked. */
+  options: { id: string; name: string; group?: string; full?: string }[]
   /** A link element, such as <Link href="/partners">Edit Partners</Link>. */
   edit?: (icon: ReactNode) => ReactNode
 }) {
   const picked = options.find((o) => o.id === value)
+  const pickedName = picked?.full ?? picked?.name
   const row = (id: string, name: string) => (
     <DropdownMenuRadioItem key={id} value={id}>
       <span className="min-w-0 truncate">{name}</span>
@@ -48,14 +50,19 @@ export function PickMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="secondary" size="sm" aria-label={picked ? `${label}: ${picked.name}` : placeholder} className={cn("max-w-56", !picked && "text-muted-foreground")}>
-          <span className="truncate">{picked?.name ?? placeholder}</span>
+        <Button type="button" variant="secondary" size="sm" aria-label={picked ? `${label}: ${pickedName}` : placeholder} title={picked?.full} className={cn(picked?.full ? "max-w-80" : "max-w-56", !picked && "text-muted-foreground")}>
+          <span className="truncate">{pickedName ?? placeholder}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-w-72">
         <DropdownMenuLabel>{label}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-          {options.map((o) => row(o.id, o.name))}
+          {options.map((o, i) => (
+            <Fragment key={o.id}>
+              {o.group && o.group !== options[i - 1]?.group && <DropdownMenuLabel className="truncate pt-2 text-xs text-muted-foreground">{o.group}</DropdownMenuLabel>}
+              {row(o.id, o.name)}
+            </Fragment>
+          ))}
           {(picked || !options.length) && row("", none)}
         </DropdownMenuRadioGroup>
         {edit && (

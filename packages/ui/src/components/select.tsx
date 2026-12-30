@@ -8,7 +8,7 @@ function Select({ className, children, ...props }: React.ComponentProps<"select"
     <span className={cn("relative inline-block", className)}>
       <select
         data-slot="select"
-        className="h-9 w-full appearance-none truncate rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-8 w-full appearance-none truncate rounded-md border border-input bg-card py-1 pr-8 pl-2.5 pointer-coarse:h-9 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
         {...props}
       >
         {children}

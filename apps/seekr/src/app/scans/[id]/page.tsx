@@ -2,10 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { ReportView } from "@/components/report-view"
-import { useScans } from "@/components/scan-provider"
-import { SiteHeader } from "@/components/site-header"
 import { Card, CardContent } from "@overseer/ui/card"
 import { fetchScan } from "@/lib/saved-scans"
 import type { Report } from "@/lib/types"
@@ -13,8 +11,7 @@ import type { Report } from "@/lib/types"
 export default function SavedScanPage() {
   return (
     <div className="flex flex-1 flex-col">
-      <SiteHeader />
-      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8">
+      <main className="grid w-full gap-4 px-4 pt-4 pb-10">
         <Suspense fallback={<p className="text-sm text-muted-foreground">Loading report…</p>}>
           <SavedScan />
         </Suspense>
@@ -25,8 +22,6 @@ export default function SavedScanPage() {
 
 function SavedScan() {
   const { id } = useParams<{ id: string }>()
-  const router = useRouter()
-  const { state, reset } = useScans()
   const [report, setReport] = useState<Report | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -35,10 +30,7 @@ function SavedScan() {
   }, [id])
 
   return report ? (
-    <ReportView report={report} onNew={() => {
-        if (state.status !== "running") reset()
-        router.push("/scans/new")
-      }} saved="saved" />
+    <ReportView report={report} saved="saved" />
   ) : error ? (
     <Card>
       <CardContent className="text-sm">

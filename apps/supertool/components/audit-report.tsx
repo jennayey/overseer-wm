@@ -17,6 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Label } from "@overseer/ui/label"
 import { Progress } from "@overseer/ui/progress"
 import { Select } from "@overseer/ui/select"
+import { BarActions } from "@overseer/ui/suite-header"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { Textarea } from "@overseer/ui/textarea"
@@ -102,9 +103,9 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 max-sm:w-full">
-          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{audit.host.replace(/^www\./, "")}</h1>
+          <h1 className="text-lg font-semibold tracking-tight wrap-anywhere">{audit.host.replace(/^www\./, "")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             <a href={audit.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
               {audit.url}
@@ -113,26 +114,27 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
             {STATUS_LABELS[status]}
             {audit.finishedAt && ` · ${shortDate(audit.finishedAt)}`}
           </p>
-          <div className="mt-4 flex flex-wrap gap-3">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
             <Pick label="Partner" value={audit.partnerId} options={partners} none="No partner" onChange={(partnerId) => patch({ partnerId }, "Saved.")} />
             <Pick label="Industry" value={audit.industryId} options={industries} none="No industry" onChange={(industryId) => patch({ industryId }, "Saved. Scan again to use this industry's checks.")} />
-          </div>
-          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-1">
             <ProjectBar scan={project} canSave={!!a && !inTab} />
-            {a && <CurrentPlatform names={a.platform} scan={project} />}
           </div>
+          {a && <CurrentPlatform names={a.platform} scan={project} />}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={openProposal} disabled={!a || !!busy}>
+        <BarActions>
+          <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
+            Delete
+          </Button>
+          <Button size="sm" variant="outline" onClick={openProposal} disabled={!a || !!busy}>
             {audit.proposalId ? "Open proposal" : "Make proposal"}
           </Button>
-          <Button variant="outline" onClick={rescan} disabled={inTab || !!busy}>
+          <Button size="sm" variant="outline" onClick={rescan} disabled={inTab || !!busy}>
             {audit.status === "queued" ? "Scan now" : "Scan again"}
           </Button>
           {a && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline">
+                <Button size="sm" variant="outline">
                   Download
                   <ChevronDown />
                 </Button>
@@ -150,22 +152,19 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Button variant="ghost" onClick={() => setConfirm(true)}>
-            Delete
-          </Button>
-        </div>
+        </BarActions>
       </div>
 
       {status === "failed" && (
-        <div role="alert" className="mb-6 rounded-lg border border-destructive/40 px-4 py-3 text-sm">
+        <div role="alert" className="mb-3 rounded-lg border bg-card border-destructive/40 px-4 py-2 text-sm">
           <p className="font-medium">{audit.failLabel}</p>
           <p className="text-muted-foreground">{audit.failDetail}</p>
           {a && <p className="mt-1 text-muted-foreground">Below are the results of the last scan that worked.</p>}
         </div>
       )}
-      {status === "interrupted" && <p className="mb-6 rounded-lg border px-4 py-3 text-sm">This scan was interrupted, probably because its browser tab was closed. Scan it again to finish.</p>}
+      {status === "interrupted" && <p className="mb-3 rounded-lg border bg-card px-4 py-2 text-sm">This scan was interrupted, probably because its browser tab was closed. Scan it again to finish.</p>}
       {!!a?.notes?.length && (
-        <ul className="mb-6 rounded-lg border px-4 py-3 text-sm text-muted-foreground">
+        <ul className="mb-3 rounded-lg border bg-card px-4 py-2 text-sm text-muted-foreground">
           {a.notes.map((n) => (
             <li key={n}>{n}</li>
           ))}
@@ -173,7 +172,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
       )}
 
       {a ? (
-        <Tabs defaultValue="overview" className="gap-6">
+        <Tabs defaultValue="overview" className="gap-3">
           <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="findings">Findings</TabsTrigger>
@@ -201,7 +200,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
         </Tabs>
       ) : (
         // Without results there are no tabs, so the notes show on their own.
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           {status !== "failed" && <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{inTab ? "Scanning now. The results appear here when it finishes." : "This website has not been scanned yet."}</p>}
           {notesField}
         </div>
@@ -223,9 +222,9 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
 
 function Pick({ label, value, options, none, onChange }: { label: string; value: string | null; options: Named[]; none: string; onChange: (v: string | null) => void }) {
   return (
-    <div className="grid w-full grid-cols-[minmax(0,1fr)] gap-2 sm:w-56">
+    <div className="flex w-full items-center gap-2 max-sm:justify-between sm:w-auto">
       <Label htmlFor={label}>{label}</Label>
-      <Select id={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="w-full">
+      <Select id={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="w-44">
         <option value="">{none}</option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
@@ -263,8 +262,8 @@ function Overview({ audit }: { audit: Audit }) {
   const tier = tierOf(total)
   const speeds: [string, PsiSide | null | undefined][] = [["Mobile", audit.speed?.mobile], ["Desktop", audit.speed?.desktop]]
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
         <Section title={`Score: ${total} out of 20`}>
           <p className="mb-4 text-sm text-muted-foreground">
             {tier.label}. {tier.action}.
@@ -342,7 +341,7 @@ function Overview({ audit }: { audit: Audit }) {
           <Section key={g.title} title={g.title}>
             <ul className="divide-y">
               {rows.map(([id, c]) => (
-                <li key={id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 py-3 text-sm first:pt-0 last:pb-0">
+                <li key={id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 py-2 text-sm first:pt-0 last:pb-0">
                   <span>
                     <PassBadge pass={c.pass} />
                   </span>
@@ -385,9 +384,9 @@ function Findings({ a }: { a: AuditData }) {
           ))}
         </Select>
       </div>
-      <ul className="divide-y rounded-xl border">
+      <ul className="divide-y rounded-lg border bg-card">
         {rows.map((f) => (
-          <li key={f.rule} className="grid gap-1 px-4 py-3 text-sm">
+          <li key={f.rule} className="grid gap-1 px-4 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={f.severity === "critical" ? "destructive" : f.severity === "warning" ? "secondary" : "outline"}>{f.severity}</Badge>
               <span className="font-medium">{f.title}</span>
@@ -501,7 +500,7 @@ function Screenshots({ audit, a, shots }: { audit: Audit; a: AuditData; shots: S
           const key = `${viewport} ${url}`
           const src = apiUrl(`/api/audits/${audit.id}/screenshot?viewport=${viewport}&page=${encodeURIComponent(url)}&t=${encodeURIComponent(taken[key] ?? "")}`)
           return (
-            <figure key={key} className="overflow-hidden rounded-lg border">
+            <figure key={key} className="overflow-hidden rounded-lg border bg-card">
               {taken[key] ? (
                 <ShotImage key={src} src={src} alt={`${viewport} screenshot of ${url}`} />
               ) : (
@@ -576,7 +575,7 @@ function Technical({ a }: { a: AuditData }) {
     ["Images without alt text", `${a.assets?.missingAlt ?? 0} of ${a.assets?.images ?? 0}`],
   ]
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <Section title="Technology and tracking">
         <dl className="divide-y text-sm">
           {rows.map(([k, v]) => (

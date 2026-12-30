@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { createDriveFolder, dismiss, fetchLink, fetchProjects, type LinkInfo, type Project, removeLink, saveLink, type Tool } from "./client.ts"
-import { findMatch } from "./match.ts"
+import { createDriveFolder, dismiss, fetchLink, fetchProjects, fullName, type LinkInfo, type Project, removeLink, saveLink, type Tool } from "./client.ts"
+import { findMatch, sameClientMatches } from "./match.ts"
 import { type SaveJob, saveScanFiles, type ScanFile, useSaveJob } from "./save-files.ts"
 
 /** The dashboard's projects and prospects, loaded once per screen. */
@@ -98,7 +98,7 @@ export function useScanProject(opts: {
 
   return {
     projects,
-    linked: link && { id: link.projectId, name: project?.name ?? link.projectName },
+    linked: link && { id: link.projectId, name: project ? fullName(project) : link.projectName },
     project,
     suggestion: info && !link && projects ? findMatch(url, projects, info.notMatches) : null,
     seenPlatforms: info?.seenPlatforms ?? [],
@@ -131,8 +131,10 @@ export function useScanProject(opts: {
       run(async () => {
         const match = info && projects ? findMatch(url, projects, info.notMatches) : null
         if (!match) return
-        await dismiss(tool, match.id, "match", site)
-        setInfo((i) => i && { ...i, notMatches: [...i.notMatches, match.id] })
+        // Projects of one client often share its website. One answer covers them all.
+        const ids = sameClientMatches(url, match, projects ?? []).map((p) => p.id)
+        await Promise.all(ids.map((id) => dismiss(tool, id, "match", site)))
+        setInfo((i) => i && { ...i, notMatches: [...i.notMatches, ...ids] })
       }),
     dismissPlatform: (name) =>
       run(async () => {

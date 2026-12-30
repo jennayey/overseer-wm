@@ -38,7 +38,7 @@ function Items({ items, onChange }: { items: ChecklistItem[]; onChange: (items: 
   const set = (i: number, patch: Partial<ChecklistItem>) => onChange(items.map((x, n) => (n === i ? { ...x, ...patch } : x)))
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <ul className="divide-y rounded-xl border">
+      <ul className="divide-y rounded-lg border bg-card">
         {items.map((item, i) => {
           const builtIn = item.type === "code" && CODE_CHECK_IDS.includes(item.id)
           return (
@@ -106,7 +106,7 @@ export function Industries({ industries, onSaved }: { industries: Industry[]; on
       <div>
         <Button onClick={() => setDraft({ id: "", name: "", context: "", items: [] })}>New industry</Button>
       </div>
-      <ul className="divide-y rounded-xl border">
+      <ul className="divide-y rounded-lg border bg-card">
         {industries.map((i) => (
           <li key={i.id} className="flex items-center gap-3 px-4 py-3">
             <span className="flex-1 font-medium">{i.name}</span>

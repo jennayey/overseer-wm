@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Project } from "./client.ts"
-import { findMatch, matchLevel } from "./match.ts"
+import { findMatch, matchLevel, sameClientMatches } from "./match.ts"
+import { pickerOptions } from "./picker-options.ts"
 import { foundPlatform } from "./platform.ts"
 import { folderName } from "./save-files.ts"
 
@@ -32,6 +33,21 @@ test("the best match comes first and dismissed ones are left out", () => {
   assert.equal(findMatch("https://acmebakery.com", list)?.id, "Rebuild")
   assert.equal(findMatch("https://acmebakery.com", list, ["Rebuild"])?.id, "Old")
   assert.equal(findMatch("https://acmebakery.com", list, ["Rebuild", "Old", "Acme Bakery"]), null)
+})
+
+test("a client's projects on one website: active first, then the website work", () => {
+  const more = { client: "Acme" }
+  const list = [p("Pitch", "https://acme.com", { ...more, status: "prospect" }), p("SEO", "https://acme.com", { ...more, services: ["SEO"] }), p("Site", "https://acme.com", { ...more, services: ["Website"] }), p("Shop", "https://other.com", more), p("Else", "https://acme.com", { client: "Else" })]
+  const match = findMatch("https://acme.com", list)!
+  assert.equal(match.id, "Site")
+  assert.deepEqual(sameClientMatches("https://acme.com", match, list).map((x) => x.id), ["Pitch", "SEO", "Site"])
+  assert.deepEqual(sameClientMatches("https://acme.com", p("Loose", "https://acme.com"), list), [])
+})
+
+test("the picker lists projects under their client", () => {
+  const list = [p("Loose"), p("SEO", "", { client: "Beta" }), p("Site", "", { client: "Acme", status: "prospect" }), p("Old", "", { client: "Acme", status: "done" })]
+  assert.deepEqual(pickerOptions(list, "").map((o) => [o.group, o.name, o.full]), [["Acme", "Site (Prospect)", "Acme - Site"], ["Beta", "SEO", "Beta - SEO"], ["No client yet", "Loose", "Loose"]])
+  assert.equal(pickerOptions(list, "Old")[0].id, "Old")
 })
 
 test("platforms map to the dashboard's choices", () => {

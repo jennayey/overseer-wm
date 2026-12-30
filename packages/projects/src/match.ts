@@ -38,12 +38,21 @@ export function matchLevel(url: string, project: Pick<Project, "name" | "client"
   return siteNames(host).some((s) => names.some((n) => s.includes(n) || n.includes(s))) ? 1 : 0
 }
 
-/** The project a scanned site most likely belongs to. Active ones win over finished ones. */
+const RANK = ["active", "prospect", "on hold", "done"]
+
+/**
+ * The project a scanned site most likely belongs to. A client's projects can share one website,
+ * so the closest address wins first, then the status, then projects that include the website.
+ */
 export function findMatch(url: string, projects: Project[], dismissed: string[] = []): Project | null {
   const found = projects
     .filter((p) => !dismissed.includes(p.id))
-    .map((p) => ({ p, score: matchLevel(url, p) * 2 + (p.status === "done" ? 0 : 1), level: matchLevel(url, p) }))
+    .map((p) => ({ p, level: matchLevel(url, p) }))
     .filter((x) => x.level > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.level - a.level || RANK.indexOf(a.p.status) - RANK.indexOf(b.p.status) || Number(b.p.services.includes("Website")) - Number(a.p.services.includes("Website")))
   return found[0]?.p ?? null
 }
+
+/** The match and the same client's other projects that this address also fits. */
+export const sameClientMatches = (url: string, match: Project, projects: Project[]) =>
+  projects.filter((p) => p.id === match.id || (match.client && p.client === match.client && matchLevel(url, p) > 0))

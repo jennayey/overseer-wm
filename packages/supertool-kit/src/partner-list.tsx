@@ -39,7 +39,7 @@ export function PartnerList({ partners, onSaved }: { partners: Partner[]; onSave
         <Button onClick={() => setDraft(BLANK)}>New partner</Button>
       </div>
       {partners.length ? (
-        <ul className="divide-y rounded-xl border">
+        <ul className="divide-y rounded-lg border bg-card">
           {partners.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}

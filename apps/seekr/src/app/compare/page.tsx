@@ -4,7 +4,6 @@ import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { CompareView } from "@/components/compare-view"
-import { SiteHeader } from "@/components/site-header"
 import { Card, CardContent } from "@overseer/ui/card"
 import { compareReports, type Comparison } from "@/lib/compare"
 import { fetchScan, fetchScans, type ScanSummary, siteOf } from "@/lib/saved-scans"
@@ -12,8 +11,7 @@ import { fetchScan, fetchScans, type ScanSummary, siteOf } from "@/lib/saved-sca
 export default function ComparePage() {
   return (
     <div className="flex flex-1 flex-col">
-      <SiteHeader />
-      <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8">
+      <main className="grid w-full gap-4 px-4 pt-4 pb-10">
         <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
           <Compare />
         </Suspense>

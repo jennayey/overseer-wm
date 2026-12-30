@@ -5,15 +5,17 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Plus } from "lucide-react";
 import { ListToolbar } from "@overseer/reports/list-toolbar";
 import { Badge } from "@overseer/ui/badge";
 import { Button } from "@overseer/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card";
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog";
 import { Input } from "@overseer/ui/input";
+import { BarActions } from "@overseer/ui/suite-header";
 import { Select } from "@overseer/ui/select";
 import { Textarea } from "@overseer/ui/textarea";
+import { cn } from "@overseer/ui/utils";
 import { STAGES, STATUSES, STATUS_LABELS, findClients } from "../../lib/clients.js";
 import { SERVICES, hasAllServices, sortServices } from "../../lib/entry.js";
 import { ProjectCard, ProjectExtras, WebsiteField, cardLink, linkClass, useDashboard } from "./dashboard.js";
@@ -21,7 +23,7 @@ import { api } from "@overseer/dashboard-kit/api.js";
 import { plural } from "@overseer/dashboard-kit/text.js";
 import { Chips, Field, Group, Heading, Hint, Panel, Problem } from "@overseer/dashboard-kit/parts.js";
 
-const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4";
+const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3";
 
 function StageTag({ stage }) {
   return <Badge variant={stage === "client" ? "secondary" : "outline"}>{STAGES[stage]}</Badge>;
@@ -33,8 +35,8 @@ function ClientCard({ client, active, matches }) {
   const names = matches.map((p) => p.name);
   return (
     <Link href={`/clients/${client.id}`} aria-label={`Open ${client.name}`} className={cardLink}>
-      <Card className="h-full gap-4 py-5 shadow-none transition-colors group-hover:bg-accent/50">
-        <CardHeader className="px-5">
+      <Card className="h-full gap-2.5 py-3 shadow-none transition-colors group-hover:bg-accent/50">
+        <CardHeader className="px-3.5">
           <div className="flex items-start justify-between gap-2">
             <CardTitle className="min-w-0 leading-snug wrap-anywhere">{client.name}</CardTitle>
             <StageTag stage={client.stage} />
@@ -192,14 +194,19 @@ export function ClientPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div><Button asChild variant="outline" size="sm"><Link href="/">Back to clients</Link></Button></div>
+      <BarActions>
+        <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>{editing ? "Close client details" : "Edit client details"}</Button>
+        <Button asChild variant="outline" size="sm">{c.briefUrl ? <a href={c.briefUrl} target="_blank" rel="noreferrer">See client brief <ExternalLink aria-hidden /></a> : <Link href={`/clients/${c.id}/brief`}>Create client brief</Link>}</Button>
+        <Button asChild variant="outline" size="sm"><Link href={`/import?client=${c.id}`}>Import project</Link></Button>
+        <Button asChild variant="outline" size="sm"><Link href={`/new?client=${c.id}`}>Add project</Link></Button>
+      </BarActions>
       {err && <Problem>{err}</Problem>}
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">{c.name}</h2>
+          <h2 className="text-lg font-semibold tracking-tight wrap-anywhere">{c.name}</h2>
           <StageTag stage={c.stage} />
         </div>
-        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_minmax(0,1fr)] [&_dd]:max-sm:mb-2 [&_dt]:text-muted-foreground">
+        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_minmax(0,1fr)] [&_dd]:max-sm:mb-2 [&_dt]:text-muted-foreground">
           <dt>Website</dt><dd className="wrap-anywhere">{c.website ? <a className={linkClass} href={c.website} target="_blank" rel="noreferrer">{c.website.replace(/^https?:\/\//, "")}</a> : <Hint>Not set</Hint>}</dd>
           <dt>Contacts</dt>
           <dd className="grid gap-1">
@@ -215,11 +222,6 @@ export function ClientPage() {
           <dt>Drive folder</dt><dd>{c.folderUrl ? <a className={linkClass} href={c.folderUrl} target="_blank" rel="noreferrer">Open folder</a> : <Hint>Shown here once they have a project folder</Hint>}</dd>
           {c.notes && <><dt>Notes</dt><dd className="whitespace-pre-wrap">{c.notes}</dd></>}
         </dl>
-        <div className="flex flex-wrap gap-2">
-          {c.briefUrl ? <Button asChild variant="outline"><a href={c.briefUrl} target="_blank" rel="noreferrer">See client brief <ExternalLink aria-hidden /></a></Button>
-            : <Button asChild variant="outline"><Link href={`/clients/${c.id}/brief`}>Create client brief</Link></Button>}
-          <Button variant="outline" onClick={() => setEditing((v) => !v)}>{editing ? "Close client details" : "Edit client details"}</Button>
-        </div>
         {editing && (
           <div className="border-t pt-5">
             <ClientForm start={{ name: c.name, folderName: c.folderName, stage: c.stage, website: c.website, contacts: c.contacts, notes: c.notes }}
@@ -239,12 +241,15 @@ export function ClientPage() {
       </Panel>
 
       <div className="flex flex-wrap items-center gap-2 pt-2">
-        <h2 className="mr-auto text-lg font-semibold tracking-tight">Projects</h2>
-        <Button asChild variant="outline" size="sm"><Link href={`/import?client=${c.id}`}>Import project</Link></Button>
-        <Button asChild size="sm"><Link href={`/new?client=${c.id}`}>Add project</Link></Button>
+        <h2 className="mr-auto text-base font-semibold tracking-tight">Projects</h2>
       </div>
-      {projects.length ? <div className={grid}>{projects.map((p) => <ProjectCard key={p.id} p={p} general={config.general} />)}</div>
-        : <p className="text-sm text-muted-foreground">No projects yet.</p>}
+      {/* Equal rows, so the last card is as tall as the others even on a row of its own. */}
+      <div className={cn(grid, "auto-rows-fr")}>
+        {projects.map((p) => <ProjectCard key={p.id} p={p} general={config.general} />)}
+        <Link href={`/new?client=${c.id}`} className={cn(cardLink, "flex min-h-24 items-center justify-center gap-1.5 border border-dashed border-input text-sm font-medium text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-card hover:text-foreground")}>
+          <Plus aria-hidden className="size-4" />Add project
+        </Link>
+      </div>
     </div>
   );
 }
