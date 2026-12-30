@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
 import { ListToolbar } from "@overseer/reports/list-toolbar";
 import { GlobalSettings } from "@overseer/settings/api-keys";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Badge } from "@overseer/ui/badge";
 import { Button } from "@overseer/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card";
@@ -19,6 +20,7 @@ import { SuiteHeader } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
 import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
+import { draftChanges, fromDraft, missingItems, newList, newPart, newRow, toDraft } from "../../lib/checklists.js";
 import { PLATFORMS, SERVICES, servicesFromLists, servicesLabel, toWebsite } from "../../lib/entry.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 
@@ -75,6 +77,7 @@ function TypePicker({ config, list, value, onChange }) {
 }
 
 const toText = (a) => (a || []).join("\n");
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const countLines = (t) => String(t || "").split("\n").filter((x) => x.trim()).length;
 
 // ---------- small pieces ----------
@@ -227,6 +230,22 @@ function AddTask({ onAdd, disabled }) {
   );
 }
 
+function RemoveList({ list, tasks, inLibrary, busy, onRemove }) {
+  const [open, setOpen] = useState(false);
+  const cards = tasks.filter((t) => t.trello).length;
+  const what = tasks.length
+    ? `Its ${plural(tasks.length, "task")} and their ticks are deleted from this project${cards ? `, and ${plural(cards, "Trello card")} ${cards > 1 ? "are" : "is"} deleted too` : ""}. This can't be undone.`
+    : "It has no tasks.";
+  return (
+    <>
+      <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setOpen(true)} aria-label={`Remove the ${list} list`}>{busy ? "Removing..." : "Remove list"}</Button>
+      <ConfirmDialog open={open} onOpenChange={setOpen} title={`Remove the ${list} list from this project?`} confirmLabel="Remove list"
+        description={`${what}${inLibrary ? " Adding the list again brings in the latest version from Settings." : ""}`}
+        onConfirm={async () => { await onRemove(); setOpen(false); }} />
+    </>
+  );
+}
+
 function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
   const [busy, setBusy] = useState({}); // taskId or key -> true
   const [err, setErr] = useState("");
@@ -248,6 +267,11 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
       last = await api(`${base}/trello`, { method: "POST", body: { taskIds: ids.slice(i, i + TRELLO_BATCH) } });
     }
     return last;
+  });
+  const removeList = (name) => run(`remove-${name}`, async () => {
+    const r = await api(`${base}/lists/remove`, { method: "POST", body: { name } });
+    if (r.error) setErr(r.error);
+    return r.project;
   });
   const makeDrive = () => run("drive", () => api(`${base}/drive`, { method: "POST", body: { subfolders } }));
 
@@ -346,6 +370,9 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
                   title={config.checklists[c.name] ? "Replace the library version of this list with these tasks" : "Make this list available for future projects"}>
                   {busy[`lib-${c.name}`] ? "Saving..." : config.checklists[c.name] ? "Update library list" : "Save to library"}
                 </Button>
+              )}
+              {c.name !== config.general && (
+                <RemoveList list={c.name} tasks={tasks} inLibrary={config.categories.includes(c.name)} busy={busy[`remove-${c.name}`]} onRemove={() => removeList(c.name)} />
               )}
             </div>
             <ul>
@@ -644,20 +671,93 @@ function NewProject({ config, onCreated }) {
 
 // ---------- settings ----------
 
-function Settings({ config, onSaved }) {
+// One list's items. Each row remembers its saved text, so a renamed item isn't taken for a new one.
+function ItemsEditor({ label, items, onChange }) {
+  const box = useRef(null);
+  const [focus, setFocus] = useState(null);
+  useEffect(() => {
+    if (focus === null) return;
+    box.current?.querySelector(`[data-row="${focus}"]`)?.focus();
+    setFocus(null);
+  }, [focus]);
+  const swap = (i, j) => { const next = [...items]; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
+  const insert = (i, row) => { onChange([...items.slice(0, i), row, ...items.slice(i)]); setFocus(row.key); };
+  // Pasting several lines makes one item per line.
+  const type = (i, value) => {
+    const [first, ...rest] = value.split(/\r?\n/);
+    const more = rest.filter((x) => x.trim()).map((x) => newRow(x.trim().slice(0, 300)));
+    onChange(items.flatMap((r, j) => (j === i ? [{ ...r, text: first.slice(0, 300) }, ...more] : [r])));
+    if (more.length) setFocus(more.at(-1).key);
+  };
+  return (
+    <div ref={box} className="grid justify-items-start gap-2">
+      {items.length > 0 && (
+        <ul className="grid w-full gap-1.5">
+          {items.map((r, i) => (
+            <li key={r.key} className="flex items-start gap-1">
+              <Textarea rows={1} data-row={r.key} className="field-sizing-content min-h-9 min-w-0 flex-1 resize-none bg-background py-1.5" value={r.text}
+                placeholder="New item" aria-label={`${label} item ${i + 1}`} onChange={(e) => type(i, e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); insert(i + 1, newRow()); } }} />
+              <Button type="button" variant="ghost" size="icon" disabled={i === 0} onClick={() => swap(i, i - 1)} aria-label={`Move item ${i + 1} up`}><ArrowUp /></Button>
+              <Button type="button" variant="ghost" size="icon" disabled={i === items.length - 1} onClick={() => swap(i, i + 1)} aria-label={`Move item ${i + 1} down`}><ArrowDown /></Button>
+              <Button type="button" variant="ghost" size="icon" onClick={() => onChange(items.filter((x) => x !== r))} aria-label={`Delete item ${i + 1}${r.text ? `, ${r.text}` : ""}`}><Trash2 /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button type="button" variant="outline" size="sm" onClick={() => insert(items.length, newRow())}>Add item</Button>
+    </div>
+  );
+}
+
+const quoted = (steps) => steps.map((x) => `"${x}"`).join(", ");
+const listLabel = (a) => (a.type ? `${a.list}: ${a.type}` : a.list);
+
+// What a save does to the lists and to current projects, shown before it happens.
+function SaveSummary({ changes, targets }) {
+  const { added, deleted, removed, renamed } = changes;
+  return (
+    <span className="grid max-h-[50vh] gap-3 overflow-y-auto">
+      {added.length > 0 && (
+        <span className="grid gap-1">
+          <strong className="font-medium text-foreground">New items</strong>
+          {added.map((a) => <span key={listLabel(a)}>{listLabel(a)}: {quoted(a.steps)}</span>)}
+          <span>{targets.length
+            ? `Also added, not ticked, to ${plural(targets.length, "current project")}: ${targets.map((x) => x.project.name).join(", ")}. Nothing is sent to Trello.`
+            : "No current project needs them, so only new projects get them."}</span>
+        </span>
+      )}
+      {(deleted.length > 0 || removed.length > 0) && (
+        <span className="grid gap-1">
+          <strong className="font-medium text-foreground">Deleted</strong>
+          {deleted.map((a) => <span key={listLabel(a)}>{listLabel(a)}: {quoted(a.steps)}</span>)}
+          {removed.map((name) => <span key={name}>The whole {name} list</span>)}
+          <span>Current projects keep them. New projects won't get them.</span>
+        </span>
+      )}
+      {renamed.length > 0 && (
+        <span className="grid gap-1">
+          <strong className="font-medium text-foreground">Renamed lists</strong>
+          {renamed.map((x) => <span key={x.from}>{x.from} is now {x.to}</span>)}
+          <span>Current projects keep the old name, so they won't get items you add to it later.</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Settings({ config, projects, onSaved }) {
   const tab = useSearchParams().get("tab");
   const [team, setTeam] = useState(toText(config.settings.team));
   const [subfolders, setSubfolders] = useState(toText(config.settings.subfolders));
   const [driveParent, setDriveParent] = useState(config.settings.driveParent || "");
-  const [lists, setLists] = useState(config.settings.lists.map((l) => ({
-    name: l.name, tasks: toText(l.tasks),
-    ...(l.types?.length ? { types: l.types.map((t) => ({ name: t.name, tasks: toText(t.tasks) })) } : {}),
-  })));
+  const [lists, setLists] = useState(() => toDraft(config.settings.lists));
+  const [asking, setAsking] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const update = (i, k, v) => setLists(lists.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  const updateType = (i, ti, k, v) => update(i, "types", lists[i].types.map((t, j) => (j === ti ? { ...t, [k]: v } : t)));
+  const update = (i, fields) => setLists((ls) => ls.map((l, j) => (j === i ? { ...l, ...fields } : l)));
+  const updatePart = (i, pi, fields) => update(i, { parts: lists[i].parts.map((p, j) => (j === pi ? { ...p, ...fields } : p)) });
   const move = (i, d) => {
     const j = i + d;
     if (j < 1 || j >= lists.length) return;
@@ -665,26 +765,19 @@ function Settings({ config, onSaved }) {
     [next[i], next[j]] = [next[j], next[i]];
     setLists(next);
   };
-  // Nothing is saved until "Save settings", so no confirm step is needed.
-  const remove = (i) => setLists(lists.filter((_, j) => j !== i));
 
-  const save = async () => {
+  const save = async (added) => {
     setBusy(true); setErr("");
     try {
-      const r = await api("/api/settings", { method: "PUT", body: { team, subfolders, driveParent, lists } });
-      // Steps that are new in a list that already existed. Existing projects are never
-      // changed here; the team picks which projects (if any) get these as extra tasks.
-      const low = (x) => x.trim().toLowerCase();
-      // One entry per list, or per type for lists that have types.
-      const parts = (ls) => ls.flatMap((l) => (l.types?.length ? l.types.map((t) => ({ list: l.name, type: t.name, tasks: t.tasks })) : [{ list: l.name, type: "", tasks: l.tasks }]));
-      const keyOf = (x) => `${low(x.list)}|${low(x.type)}`;
-      const before = new Map(parts(config.settings.lists).map((x) => [keyOf(x), new Set(x.tasks.map(low))]));
-      const added = parts(r.settings.lists)
-        .filter((x) => before.has(keyOf(x)))
-        .map((x) => ({ list: x.list, type: x.type, steps: x.tasks.filter((t) => !before.get(keyOf(x)).has(low(t))) }))
-        .filter((a) => a.steps.length);
-      onSaved(added);
-    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+      await api("/api/settings", { method: "PUT", body: { team, subfolders, driveParent, lists: fromDraft(lists) } });
+      await onSaved(added);
+    } catch (e) { setErr(e.message); window.scrollTo(0, 0); } finally { setBusy(false); }
+  };
+  // Deletes, and anything that reaches current projects, are confirmed first.
+  const ask = () => {
+    const changes = draftChanges(config.settings.lists, lists);
+    if (!Object.values(changes).some((x) => x.length)) return save([]);
+    setAsking({ changes, targets: missingItems(projects, fromDraft(lists), changes.added) });
   };
 
   // The first three tabs are one form, so Save settings saves all of them.
@@ -693,7 +786,7 @@ function Settings({ config, onSaved }) {
       {err && <Problem>{err}</Problem>}
       {content}
       <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={save} disabled={busy}>{busy ? "Saving..." : "Save settings"}</Button>
+        <Button onClick={ask} disabled={busy}>{busy ? "Saving..." : "Save settings"}</Button>
         <Hint>Saves these three tabs to a private file in your Google Drive, not to the Trello board.</Hint>
       </div>
     </div>
@@ -706,48 +799,48 @@ function Settings({ config, onSaved }) {
         { id: "checklists", label: "Checklists", content: page(
           <>
         <p className="max-w-prose text-sm text-muted-foreground">
-          Each line is one task. These are the starting to-do lists for new projects, including lists saved to the library from a project.
-          General is added to every project. Editing a list here never changes existing projects or their ticks. If you add steps
-          to a list, after saving you can pick which existing projects get them as extra tasks, or skip. Design has types (Website, Web app, Mobile app): the type is picked when Design is added to a project.
+          These are the starting to-do lists for new projects. A new item is also added to current projects that use the list, not ticked.
+          Finished projects are left alone. Deleting or renaming an item only affects new projects. To bring a project fully up to date, remove
+          the list from that project and add it again. Nothing changes until you save.
         </p>
         {lists.map((l, i) => (
-          <Panel key={i} inset>
+          <Panel key={l.key} inset>
             <div className="flex flex-wrap items-center gap-2">
               {i === 0 ? (
                 <strong className="flex-1 font-medium">{l.name} <Hint>(every project)</Hint></strong>
               ) : (
-                <Input type="text" className="min-w-40 flex-1" value={l.name} onChange={(e) => update(i, "name", e.target.value)} aria-label="Category name" maxLength={40} />
+                <Input type="text" className="min-w-40 flex-1" value={l.name} onChange={(e) => update(i, { name: e.target.value })} aria-label="Category name" maxLength={40} />
               )}
-              <Hint>{l.types ? `${l.types.length} types` : `${countLines(l.tasks)} tasks`}</Hint>
+              <Hint>{l.typed ? plural(l.parts.length, "type") : plural(l.parts[0].items.length, "task")}</Hint>
               {i > 0 && (
                 <>
                   <Button type="button" variant="outline" size="sm" onClick={() => move(i, -1)} disabled={i === 1}>Up</Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => move(i, 1)} disabled={i === lists.length - 1}>Down</Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => remove(i)}>Remove</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setLists(lists.filter((x) => x !== l))}>Remove</Button>
                 </>
               )}
             </div>
-            {l.types ? (
-              <>
-                {l.types.map((t, ti) => (
-                  <div key={ti} className="grid gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input type="text" className="min-w-40 flex-1" value={t.name} maxLength={40} onChange={(e) => updateType(i, ti, "name", e.target.value)} aria-label={`${l.name} type name`} />
-                      <Hint>{countLines(t.tasks)} tasks</Hint>
-                      <Button type="button" variant="outline" size="sm" disabled={l.types.length < 2}
-                        onClick={() => update(i, "types", l.types.filter((_, j) => j !== ti))}>Remove type</Button>
-                    </div>
-                    <Textarea className="min-h-36" value={t.tasks} onChange={(e) => updateType(i, ti, "tasks", e.target.value)} aria-label={`${l.name} ${t.name} tasks`} />
+            {l.parts.map((t, ti) => (
+              <div key={t.key} className="grid gap-2">
+                {l.typed && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input type="text" className="min-w-40 flex-1" value={t.name} maxLength={40} onChange={(e) => updatePart(i, ti, { name: e.target.value })} aria-label={`${l.name} type name`} />
+                    <Hint>{plural(t.items.length, "task")}</Hint>
+                    <Button type="button" variant="outline" size="sm" disabled={l.parts.length < 2}
+                      onClick={() => update(i, { parts: l.parts.filter((x) => x !== t) })}>Remove type</Button>
                   </div>
-                ))}
-                <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => update(i, "types", [...l.types, { name: "", tasks: "" }])}>Add a type</Button>
-              </>
-            ) : (
-              <Textarea className="min-h-36" value={l.tasks} onChange={(e) => update(i, "tasks", e.target.value)} aria-label={`${l.name} tasks`} />
-            )}
+                )}
+                <ItemsEditor label={l.typed ? `${l.name} ${t.name}` : l.name} items={t.items} onChange={(items) => updatePart(i, ti, { items })} />
+              </div>
+            ))}
+            {l.typed && <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => update(i, { parts: [...l.parts, newPart()] })}>Add a type</Button>}
           </Panel>
         ))}
-        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setLists([...lists, { name: "", tasks: "" }])}>Add a category</Button></>
+        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setLists([...lists, newList()])}>Add a category</Button>
+        {asking && (
+          <ConfirmDialog open onOpenChange={() => setAsking(null)} title="Save these checklist changes?" confirmLabel="Save changes"
+            description={<SaveSummary {...asking} />} onConfirm={async () => { await save(asking.changes.added); setAsking(null); }} />
+        )}</>
         ) },
         { id: "team", label: "Team", content: page(
           <Field label="One name per line. Used for assigning people and the Workload page."><Textarea className="min-h-32" value={team} onChange={(e) => setTeam(e.target.value)} />
@@ -926,95 +1019,39 @@ export function NewProjectPage() {
   );
 }
 
-// After Settings are saved with new steps in a list, lets the team pick which existing
-// projects get them. Only missing steps are added; nothing else in a project changes.
-function NewStepsOffer({ added, projects, onUpdated, onDone }) {
-  const low = (x) => x.trim().toLowerCase();
-  const rows = added.map((a) => ({
-    ...a,
-    projects: projects
-      .filter((p) => p.categories.some((c) => low(c.name) === low(a.list) && (!a.type || low(c.type || "") === low(a.type))))
-      .map((p) => {
-        const cat = p.categories.find((c) => low(c.name) === low(a.list)).name;
-        const have = new Set(p.tasks.filter((t) => t.category === cat).map((t) => low(t.name)));
-        return { p, cat, missing: a.steps.filter((s) => !have.has(low(s))) };
-      })
-      .filter((x) => x.missing.length),
-  })).filter((a) => a.projects.length);
-  const rk = (a) => `${a.list}|${a.type}`;
-  const keys = rows.flatMap((a) => a.projects.map((x) => `${rk(a)}|${x.p.id}`));
-  const [picked, setPicked] = useState([]);
-  const [sync, setSync] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  useEffect(() => { setSync(readSync()); }, []);
-  if (!rows.length) return null;
-  const flip = (k) => setPicked(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
-
-  const apply = async () => {
-    setBusy(true); setErr("");
-    let count = 0;
-    try {
-      for (const a of rows) for (const x of a.projects) {
-        if (!picked.includes(`${rk(a)}|${x.p.id}`)) continue;
-        const base = `/api/projects/${x.p.id}`;
-        let r = await api(`${base}/tasks`, { method: "POST", body: { category: x.cat, names: x.missing, trello: false } });
-        if (sync) {
-          const old = new Set(x.p.tasks.map((t) => t.id));
-          const ids = r.tasks.filter((t) => !old.has(t.id)).map((t) => t.id);
-          for (let i = 0; i < ids.length; i += TRELLO_BATCH) r = await api(`${base}/trello`, { method: "POST", body: { taskIds: ids.slice(i, i + TRELLO_BATCH) } });
-        }
-        onUpdated(r); count++;
-      }
-      onDone(count);
-    } catch (e) { setErr(`${e.message} Projects already updated keep their new tasks.`); } finally { setBusy(false); }
-  };
-
-  return (
-    <Panel className="max-w-3xl">
-      <Heading>Add the new steps to existing projects?</Heading>
-      <p className="text-sm text-muted-foreground">
-        Pick the projects that should get them. Only the missing steps are added at the end of the list. Existing tasks and ticks stay as they are.
-      </p>
-      {err && <Problem>{err}</Problem>}
-      {rows.map((a) => (
-        <Panel key={rk(a)} inset>
-          <p><strong className="font-medium">{a.list}{a.type ? `: ${a.type}` : ""}</strong> <Hint>new: {a.steps.join(", ")}</Hint></p>
-          {a.projects.map((x) => {
-            const k = `${rk(a)}|${x.p.id}`;
-            return (
-              <Check key={k} checked={picked.includes(k)} onChange={() => flip(k)} aria-label={`Add to ${x.p.name}`}>
-                {x.p.name}{x.p.client ? ` (${x.p.client})` : ""} <Hint>{x.p.status}, gets {x.missing.length}</Hint>
-              </Check>
-            );
-          })}
-        </Panel>
-      ))}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => setPicked(keys)} disabled={busy}>Select all</Button>
-        <Button variant="outline" size="sm" onClick={() => setPicked([])} disabled={busy}>Deselect all</Button>
-        <Check checked={sync} onChange={(on) => setSync(on)}>Also add to Trello</Check>
-        <span className="flex-1" />
-        <Button variant="outline" size="sm" onClick={() => onDone(0)} disabled={busy}>Skip</Button>
-        <Button size="sm" onClick={apply} disabled={busy || !picked.length}>
-          {busy ? "Adding..." : `Add to ${picked.length} selected`}
-        </Button>
-      </div>
-    </Panel>
-  );
-}
-
 export function SettingsPage() {
-  const { config, data, load, flash, replaceProject } = useDashboard();
-  const [added, setAdded] = useState(null);
+  const { config, data, load, flash } = useDashboard();
+  // New items that didn't reach every project, kept so they can be tried again.
+  const [left, setLeft] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const addToProjects = async (added) => {
+    try {
+      const r = await api("/api/checklists/add-to-projects", { method: "POST", body: { added } });
+      setLeft(r.failed.length ? { added, text: `The checklists are saved, but the new items didn't reach ${r.failed.map((x) => x.name).join(", ")}. ${r.failed[0].error}` } : null);
+      return r.updated.length;
+    } catch (e) {
+      setLeft({ added, text: `The checklists are saved, but the new items may not have reached every current project. ${e.message}` });
+      return 0;
+    }
+  };
+  const finish = async (added) => {
+    const count = added.length ? await addToProjects(added) : 0;
+    flash(count ? `Settings saved. The new items were added to ${plural(count, "current project")}.` : "Settings saved. New projects will use them.", "/settings");
+    load();
+    window.scrollTo(0, 0);
+  };
+  const retry = async () => { setBusy(true); await finish(left.added); setBusy(false); };
+
   return (
     <>
-      {added && (
-        <NewStepsOffer added={added} projects={data.projects} onUpdated={replaceProject}
-          onDone={(n) => { setAdded(null); if (n) flash(`Added the new steps to ${n} project list${n > 1 ? "s" : ""}.`, "/settings"); }} />
+      {left && (
+        <div className="grid justify-items-start gap-2">
+          <Problem>{left.text}</Problem>
+          <Button variant="outline" size="sm" onClick={retry} disabled={busy}>{busy ? "Adding..." : "Try again"}</Button>
+        </div>
       )}
-      <Settings key={JSON.stringify(config.settings)} config={config}
-        onSaved={(a) => { flash("Settings saved. New projects will use them.", "/settings"); setAdded(a.length ? a : null); load(); window.scrollTo(0, 0); }} />
+      <Settings key={JSON.stringify(config.settings)} config={config} projects={data.projects} onSaved={finish} />
     </>
   );
 }

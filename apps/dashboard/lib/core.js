@@ -17,6 +17,7 @@
 import { GENERAL, DEFAULT_TEAM, DEFAULT_SUBFOLDERS, DEFAULT_LISTS } from "../config/checklists.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
+import { genericSteps, missingItems } from "./checklists.js";
 import { PLATFORMS, SERVICES, listName, servicesFromLists, toWebsite } from "./entry.js";
 import { MAX_FILE_BYTES, QA_LIST, SCAN_FOLDERS, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
@@ -142,7 +143,7 @@ async function loadData(env) {
     throw new HttpError(502, "Your Google Apps Script is out of date. Paste the latest packages/drive/apps-script/Code.gs into Apps Script and deploy a new version.");
   }
   const stored = d.data || {};
-  const settings = stored.settings ? upgradeDesignDraft(validateSettings({ ...stored.settings, lists: renameWebflow(stored.settings.lists) })) : defaultSettings();
+  const settings = stored.settings ? genericSteps(upgradeDesignDraft(validateSettings({ ...stored.settings, lists: renameWebflow(stored.settings.lists) }))) : defaultSettings();
   const projects = (Array.isArray(stored.projects) ? stored.projects : [])
     .map(normalizeProject)
     .filter((p) => p.id && p.name);
@@ -244,7 +245,7 @@ function normalizeProject(m = {}) {
     client: cleanText(m.client),
     website: cleanText(m.website, 300),
     categories,
-    tasks: Array.isArray(m.tasks) ? m.tasks.map(normalizeTask).filter((t) => t.id && t.name) : [],
+    tasks: Array.isArray(m.tasks) ? m.tasks.filter((t) => !t?.removed).map(normalizeTask).filter((t) => t.id && t.name) : [],
     team: Array.isArray(m.team) ? m.team.map((t) => cleanText(t, 80)).filter(Boolean) : [],
     links: Array.isArray(m.links)
       ? m.links.filter((l) => l && l.url).map((l) => ({ label: cleanText(l.label, 60) || "Link", url: String(l.url) }))
@@ -358,6 +359,25 @@ async function routeSaveSettings(env, body) {
   const settings = validateSettings(body);
   await driveCall(env, "saveSettings", { settings });
   return json({ settings });
+}
+
+// Adds new checklist items to every current project that uses the list. It only adds what a
+// project is missing, so it is safe to run again after an error.
+async function routeAddToProjects(env, body) {
+  const { settings, projects } = await loadData(env);
+  const wanted = (Array.isArray(body.added) ? body.added : []).slice(0, 100)
+    .map((a) => ({ list: cleanText(a?.list, 40), type: cleanText(a?.type, 40), steps: asLines(a?.steps) }));
+  const updated = [];
+  const failed = [];
+  for (const { project, items } of missingItems(projects, settings.lists, wanted)) {
+    try {
+      await driveCall(env, "addTasks", { id: project.id, tasks: items.flatMap((x) => makeTasks(x.category, x.names)) });
+      updated.push(project.name);
+    } catch (e) {
+      failed.push({ name: project.name, error: e.message });
+    }
+  }
+  return json({ updated, failed });
 }
 
 async function routeCreate(env, body) {
@@ -554,6 +574,42 @@ async function routeDeleteTask(env, id, taskId) {
   return json(await viewOne(env, r.project));
 }
 
+// Removes a whole list from a project, with its tasks and their Trello cards. A task whose
+// card can't be deleted is kept, and so is the list, so the removal can be tried again.
+async function routeRemoveList(env, id, body) {
+  const { project } = await getProject(env, id);
+  const name = cleanCategory(body.name);
+  if (name === GENERAL) throw new HttpError(400, "General is on every project, so it can't be removed.");
+  const tasks = project.tasks.filter((t) => t.category === name);
+  if (!tasks.length && !project.categories.some((c) => c.name === name)) throw new HttpError(404, "That list isn't on this project.");
+
+  const gone = [];
+  let error = "";
+  for (let i = 0; i < tasks.length; i += 5) {
+    await Promise.all(tasks.slice(i, i + 5).map(async (t) => {
+      try {
+        if (t.trelloCardId) await trello(env, "DELETE", `/cards/${t.trelloCardId}`);
+        gone.push(t.id);
+      } catch (e) {
+        if (e.trelloStatus === 404) gone.push(t.id);
+        else error = e.message;
+      }
+    }));
+  }
+  // The Apps Script deletes one task per call, which is slow for a long list. Marking them
+  // removed takes one call, and a removed task is never read again.
+  if (gone.length) await driveCall(env, "updateTasks", { id, updates: gone.map((taskId) => ({ taskId, fields: { removed: true } })) });
+  const kept = tasks.length - gone.length;
+  if (!kept) {
+    await driveCall(env, "updateProject", { id, fields: { platform: project.platform, services: project.services, categories: project.categories.filter((c) => c.name !== name) } });
+  }
+  const fresh = await getProject(env, id);
+  return json({
+    project: await viewOne(env, fresh.project),
+    error: kept ? `Couldn't delete ${kept} Trello card${kept > 1 ? "s" : ""}, so ${kept > 1 ? "those tasks were" : "that task was"} kept. Try removing the list again. ${error}` : "",
+  });
+}
+
 async function routeSendToTrello(env, id, body) {
   const { project } = await getProject(env, id);
   const wanted = new Set(Array.isArray(body.taskIds) ? body.taskIds : []);
@@ -666,12 +722,16 @@ export async function handle(request, env) {
     if (path === "/api/projects" && method === "POST") return await routeCreate(env, body);
     if (path === "/api/library" && method === "POST") return await routeSaveToLibrary(env, body);
 
+    if (path === "/api/checklists/add-to-projects" && method === "POST") return await routeAddToProjects(env, body);
+
     let m = path.match(/^\/api\/projects\/([^/]+)$/);
     if (m && method === "PATCH") return await routeUpdate(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/drive$/);
     if (m && method === "POST") return await routeDrive(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/tasks$/);
     if (m && method === "POST") return await routeAddTasks(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/lists\/remove$/);
+    if (m && method === "POST") return await routeRemoveList(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/qa$/);
     if (m && method === "GET") return await routeQaTasks(env, m[1]);
     if (m && method === "POST") return await routeAddQaTasks(env, m[1], body);
