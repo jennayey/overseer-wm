@@ -1,7 +1,7 @@
 import { analyzeScreenshot, type VisionCriterion } from "@overseer/checks/vision"
 import { applyChecks, cleanCustom } from "@/lib/audit/custom"
 import { TEAM_PHOTOS } from "@/lib/audit/team-photos"
-import type { CheckResult } from "@/lib/proposals/types"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 import { answer, apiKey, checkId, HttpError, readBody } from "@/lib/server/http"
 import { getShot } from "@/lib/server/shots"
 import { auditPage } from "@/lib/server/site-page"

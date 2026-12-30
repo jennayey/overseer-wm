@@ -80,10 +80,11 @@ shadcn/ui zinc, light mode only.
 - **Border** is light gray, for dividers, cards and inputs.
 - **Destructive** is the same near black as primary for now, so a delete button is black, not red.
 
-**The Exceptions Rule.** Color appears in three places the owner designed. Green: the badge next to an API
+**The Exceptions Rule.** Color appears in four places the owner designed. Green: the badge next to an API
 key in settings, when the key is connected (gray when not). Blue: the edit link at the end of a pick menu,
 such as Edit Partners. Purple: the sparkle star beside a form label, when the dashboard filled that field in
-(it goes away once someone changes the field). Any other color needs the owner's yes.
+(it goes away once someone changes the field). Yellow: the warning icon in the
+missing settings banner. Any other color needs the owner's yes.
 
 ## Typography
 
@@ -125,13 +126,18 @@ Use the component from `packages/ui` before writing a new one.
 - **New scan:** `ScanComposer`, with `ScanSettings` behind Custom scan. The notice and the asterisk show only
   when the scan differs from the defaults.
 - **Settings:** each app has its own page with `SettingsTabs`. The last tab, Global, is the same in every app.
+  The home app's settings page has API, Team and one tab per app. An app's tab shows that app's own settings as
+  nested tabs (gray pill row), from the same component the app uses.
+- **Missing settings:** `MissingSettings` sits under the header of every screen while a key or link is missing. One
+  item shows right away. Two or more fold into one line with See details, which opens a divider and one compact
+  row per item, its button on the right. It has no close button on purpose.
 - **Buttons:** black for the main action, outline for the rest. Icons come from `lucide-react`.
 - **Icon buttons:** outline, 36px square, always with an `aria-label`.
 - **Inputs:** a visible label above, a gray border, and a 3px focus ring.
 - **Lists of people:** avatar rows with dividers and no column headers.
 - **Delete:** always opens `ConfirmDialog` first. Clicking outside does not close it.
 - **API keys:** save on Enter or when leaving the field, with no Save button.
-- **Results of an action:** a toast (`sonner`).
+- **Results of an action:** a toast (`sonner`). Every save in settings confirms with one, also the ones that save by themselves.
 
 ## Do's and Don'ts
 

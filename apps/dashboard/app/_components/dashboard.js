@@ -3,8 +3,8 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
-import { GlobalSettings } from "@overseer/settings/api-keys";
-import { ArrowDown, ArrowUp, ChevronDown, Trash2 } from "lucide-react";
+import { MissingSettings } from "@overseer/settings/missing-settings";
+import { ChevronDown } from "lucide-react";
 import { Badge } from "@overseer/ui/badge";
 import { Button } from "@overseer/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card";
@@ -15,36 +15,19 @@ import { Input } from "@overseer/ui/input";
 import { PageTitle } from "@overseer/ui/page-title";
 import { Progress } from "@overseer/ui/progress";
 import { Select } from "@overseer/ui/select";
-import { SettingsTabs } from "@overseer/ui/settings-tabs";
 import { SuiteHeader } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
 import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
-import { draftChanges, fromDraft, missingItems, newList, newPart, newRow, toDraft } from "../../lib/checklists.js";
 import { shownDate } from "../../lib/brief.js";
 import { STATUSES, STATUS_LABELS, clientLinks } from "../../lib/clients.js";
-import { PROJECT_FOLDERS } from "../../config/drive-folders.js";
+import { api } from "@overseer/dashboard-kit/api.js";
+import { DashboardSettings } from "@overseer/dashboard-kit/settings.js";
+import { plural, toText } from "@overseer/dashboard-kit/text.js";
 import { PLATFORMS, servicesLabel, toWebsite } from "../../lib/entry.js";
-import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
+import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "@overseer/dashboard-kit/parts.js";
 
 const TRELLO_BATCH = 20;
-// Served under /dashboard on the Overseer domain. <Link> adds it; fetch() does not.
-const BASE_PATH = "/dashboard";
-
-export async function api(path, { method = "GET", body } = {}) {
-  const res = await fetch(`${BASE_PATH}${path}`, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || `Request failed (${res.status})`);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
 
 // Flattens the server's settings into what the screens use.
 function toConfig(d) {
@@ -79,8 +62,6 @@ function TypePicker({ config, list, value, onChange }) {
   );
 }
 
-const toText = (a) => (a || []).join("\n");
-export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const countLines = (t) => String(t || "").split("\n").filter((x) => x.trim()).length;
 
 // ---------- small pieces ----------
@@ -757,196 +738,6 @@ function NewProject({ config, client, onCreated }) {
   );
 }
 
-// ---------- settings ----------
-
-// One list's items. Each row remembers its saved text, so a renamed item isn't taken for a new one.
-function ItemsEditor({ label, items, onChange }) {
-  const box = useRef(null);
-  const [focus, setFocus] = useState(null);
-  useEffect(() => {
-    if (focus === null) return;
-    box.current?.querySelector(`[data-row="${focus}"]`)?.focus();
-    setFocus(null);
-  }, [focus]);
-  const swap = (i, j) => { const next = [...items]; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
-  const insert = (i, row) => { onChange([...items.slice(0, i), row, ...items.slice(i)]); setFocus(row.key); };
-  // Pasting several lines makes one item per line.
-  const type = (i, value) => {
-    const [first, ...rest] = value.split(/\r?\n/);
-    const more = rest.filter((x) => x.trim()).map((x) => newRow(x.trim().slice(0, 300)));
-    onChange(items.flatMap((r, j) => (j === i ? [{ ...r, text: first.slice(0, 300) }, ...more] : [r])));
-    if (more.length) setFocus(more.at(-1).key);
-  };
-  return (
-    <div ref={box} className="grid justify-items-start gap-2">
-      {items.length > 0 && (
-        <ul className="grid w-full gap-1.5">
-          {items.map((r, i) => (
-            <li key={r.key} className="flex items-start gap-1">
-              <Textarea rows={1} data-row={r.key} className="field-sizing-content min-h-9 min-w-0 flex-1 resize-none bg-background py-1.5" value={r.text}
-                placeholder="New item" aria-label={`${label} item ${i + 1}`} onChange={(e) => type(i, e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); insert(i + 1, newRow()); } }} />
-              <Button type="button" variant="ghost" size="icon" disabled={i === 0} onClick={() => swap(i, i - 1)} aria-label={`Move item ${i + 1} up`}><ArrowUp /></Button>
-              <Button type="button" variant="ghost" size="icon" disabled={i === items.length - 1} onClick={() => swap(i, i + 1)} aria-label={`Move item ${i + 1} down`}><ArrowDown /></Button>
-              <Button type="button" variant="ghost" size="icon" onClick={() => onChange(items.filter((x) => x !== r))} aria-label={`Delete item ${i + 1}${r.text ? `, ${r.text}` : ""}`}><Trash2 /></Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Button type="button" variant="outline" size="sm" onClick={() => insert(items.length, newRow())}>Add item</Button>
-    </div>
-  );
-}
-
-const quoted = (steps) => steps.map((x) => `"${x}"`).join(", ");
-const listLabel = (a) => (a.type ? `${a.list}: ${a.type}` : a.list);
-
-// What a save does to the lists and to current projects, shown before it happens.
-function SaveSummary({ changes, targets }) {
-  const { added, deleted, removed, renamed } = changes;
-  return (
-    <span className="grid max-h-[50vh] gap-3 overflow-y-auto">
-      {added.length > 0 && (
-        <span className="grid gap-1">
-          <strong className="font-medium text-foreground">New items</strong>
-          {added.map((a) => <span key={listLabel(a)}>{listLabel(a)}: {quoted(a.steps)}</span>)}
-          <span>{targets.length
-            ? `Also added, not ticked, to ${plural(targets.length, "current project")}: ${targets.map((x) => x.project.name).join(", ")}. Nothing is sent to Trello.`
-            : "No current project needs them, so only new projects get them."}</span>
-        </span>
-      )}
-      {(deleted.length > 0 || removed.length > 0) && (
-        <span className="grid gap-1">
-          <strong className="font-medium text-foreground">Deleted</strong>
-          {deleted.map((a) => <span key={listLabel(a)}>{listLabel(a)}: {quoted(a.steps)}</span>)}
-          {removed.map((name) => <span key={name}>The whole {name} list</span>)}
-          <span>Current projects keep them. New projects won't get them.</span>
-        </span>
-      )}
-      {renamed.length > 0 && (
-        <span className="grid gap-1">
-          <strong className="font-medium text-foreground">Renamed lists</strong>
-          {renamed.map((x) => <span key={x.from}>{x.from} is now {x.to}</span>)}
-          <span>Current projects keep the old name, so they won't get items you add to it later.</span>
-        </span>
-      )}
-    </span>
-  );
-}
-
-function Settings({ config, projects, onSaved }) {
-  const tab = useSearchParams().get("tab");
-  const [team, setTeam] = useState(toText(config.settings.team));
-  const [driveParent, setDriveParent] = useState(config.settings.driveParent || "");
-  const [lists, setLists] = useState(() => toDraft(config.settings.lists));
-  const [asking, setAsking] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  const update = (i, fields) => setLists((ls) => ls.map((l, j) => (j === i ? { ...l, ...fields } : l)));
-  const updatePart = (i, pi, fields) => update(i, { parts: lists[i].parts.map((p, j) => (j === pi ? { ...p, ...fields } : p)) });
-  const move = (i, d) => {
-    const j = i + d;
-    if (j < 1 || j >= lists.length) return;
-    const next = [...lists];
-    [next[i], next[j]] = [next[j], next[i]];
-    setLists(next);
-  };
-
-  const save = async (added) => {
-    setBusy(true); setErr("");
-    try {
-      await api("/api/settings", { method: "PUT", body: { team, driveParent, lists: fromDraft(lists) } });
-      await onSaved(added);
-    } catch (e) { setErr(e.message); window.scrollTo(0, 0); } finally { setBusy(false); }
-  };
-  // Deletes, and anything that reaches current projects, are confirmed first.
-  const ask = () => {
-    const changes = draftChanges(config.settings.lists, lists);
-    if (!Object.values(changes).some((x) => x.length)) return save([]);
-    setAsking({ changes, targets: missingItems(projects, fromDraft(lists), changes.added) });
-  };
-
-  // The first three tabs are one form, so Save settings saves all of them.
-  const page = (content) => (
-    <div className="grid max-w-3xl gap-4">
-      {err && <Problem>{err}</Problem>}
-      {content}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={ask} disabled={busy}>{busy ? "Saving..." : "Save settings"}</Button>
-        <Hint>Saves these three tabs to a private file in your Google Drive, not to the Trello board.</Hint>
-      </div>
-    </div>
-  );
-
-  return (
-    <SettingsTabs
-      initial={tab}
-      tabs={[
-        { id: "checklists", label: "Checklists", content: page(
-          <>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          These are the starting to-do lists for new projects. A new item is also added to current projects that use the list, not ticked.
-          Finished projects are left alone. Deleting or renaming an item only affects new projects. To bring a project fully up to date, remove
-          the list from that project and add it again. Nothing changes until you save.
-        </p>
-        {lists.map((l, i) => (
-          <Panel key={l.key} inset>
-            <div className="flex flex-wrap items-center gap-2">
-              {i === 0 ? (
-                <strong className="flex-1 font-medium">{l.name} <Hint>(every project)</Hint></strong>
-              ) : (
-                <Input type="text" className="min-w-40 flex-1" value={l.name} onChange={(e) => update(i, { name: e.target.value })} aria-label="Category name" maxLength={40} />
-              )}
-              <Hint>{l.typed ? plural(l.parts.length, "type") : plural(l.parts[0].items.length, "task")}</Hint>
-              {i > 0 && (
-                <>
-                  <Button type="button" variant="outline" size="sm" onClick={() => move(i, -1)} disabled={i === 1}>Up</Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => move(i, 1)} disabled={i === lists.length - 1}>Down</Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setLists(lists.filter((x) => x !== l))}>Remove</Button>
-                </>
-              )}
-            </div>
-            {l.parts.map((t, ti) => (
-              <div key={t.key} className="grid gap-2">
-                {l.typed && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input type="text" className="min-w-40 flex-1" value={t.name} maxLength={40} onChange={(e) => updatePart(i, ti, { name: e.target.value })} aria-label={`${l.name} type name`} />
-                    <Hint>{plural(t.items.length, "task")}</Hint>
-                    <Button type="button" variant="outline" size="sm" disabled={l.parts.length < 2}
-                      onClick={() => update(i, { parts: l.parts.filter((x) => x !== t) })}>Remove type</Button>
-                  </div>
-                )}
-                <ItemsEditor label={l.typed ? `${l.name} ${t.name}` : l.name} items={t.items} onChange={(items) => updatePart(i, ti, { items })} />
-              </div>
-            ))}
-            {l.typed && <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => update(i, { parts: [...l.parts, newPart()] })}>Add a type</Button>}
-          </Panel>
-        ))}
-        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setLists([...lists, newList()])}>Add a category</Button>
-        {asking && (
-          <ConfirmDialog open onOpenChange={() => setAsking(null)} title="Save these checklist changes?" confirmLabel="Save changes"
-            description={<SaveSummary {...asking} />} onConfirm={async () => { await save(asking.changes.added); setAsking(null); }} />
-        )}</>
-        ) },
-        { id: "team", label: "Team", content: page(
-          <Field label="One name per line. Used for assigning people and the Workload page."><Textarea className="min-h-32" value={team} onChange={(e) => setTeam(e.target.value)} />
-        </Field>
-        ) },
-        { id: "drive", label: "Google Drive", content: page(
-          <><Field label="Where client folders go: paste a link to a shared drive, or a folder inside one (or in My Drive). Leave empty for the top of My Drive."><Input type="url" value={driveParent} onChange={(e) => setDriveParent(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." />
-        </Field>
-        <Group label="Folders in every new project">
-          <ul className="grid gap-1 text-sm">{PROJECT_FOLDERS.map((x) => <li key={x}>{x}</li>)}</ul>
-        </Group>
-        <Hint>New projects go in the client&rsquo;s own folder. Clients who haven&rsquo;t signed yet wait in _prospects. Folders you already have stay as they are.</Hint></>
-        ) },
-        { id: "global", label: "Global", content: <GlobalSettings /> },
-      ]}
-    />
-  );
-}
-
 // ---------- workload ----------
 
 function Workload({ workload }) {
@@ -1047,6 +838,7 @@ export function Shell({ children }) {
         action={<NewButton />}
         settings={(icon, props) => <Link href="/settings" {...props}>{icon}</Link>}
       />
+      <MissingSettings app="dashboard" />
       <main className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-4 px-4 pt-8 pb-16 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden">
           <Title pathname={pathname} />
@@ -1096,40 +888,9 @@ export function NewProjectPage() {
 }
 
 export function SettingsPage() {
-  const { config, data, load, flash } = useDashboard();
-  // New items that didn't reach every project, kept so they can be tried again.
-  const [left, setLeft] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  const addToProjects = async (added) => {
-    try {
-      const r = await api("/api/checklists/add-to-projects", { method: "POST", body: { added } });
-      setLeft(r.failed.length ? { added, text: `The checklists are saved, but the new items didn't reach ${r.failed.map((x) => x.name).join(", ")}. ${r.failed[0].error}` } : null);
-      return r.updated.length;
-    } catch (e) {
-      setLeft({ added, text: `The checklists are saved, but the new items may not have reached every current project. ${e.message}` });
-      return 0;
-    }
-  };
-  const finish = async (added) => {
-    const count = added.length ? await addToProjects(added) : 0;
-    flash(count ? `Settings saved. The new items were added to ${plural(count, "current project")}.` : "Settings saved. New projects will use them.", "/settings");
-    load();
-    window.scrollTo(0, 0);
-  };
-  const retry = async () => { setBusy(true); await finish(left.added); setBusy(false); };
-
-  return (
-    <>
-      {left && (
-        <div className="grid justify-items-start gap-2">
-          <Problem>{left.text}</Problem>
-          <Button variant="outline" size="sm" onClick={retry} disabled={busy}>{busy ? "Adding..." : "Try again"}</Button>
-        </div>
-      )}
-      <Settings key={JSON.stringify(config.settings)} config={config} projects={data.projects} onSaved={finish} />
-    </>
-  );
+  const { config, data, load } = useDashboard();
+  const tab = useSearchParams().get("tab");
+  return <DashboardSettings settings={config.settings} projects={data.projects} initial={tab} onDone={load} />;
 }
 
 export function WorkloadPage() {

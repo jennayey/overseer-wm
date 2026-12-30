@@ -2,7 +2,7 @@ import type { OgRow } from "@overseer/checks/og"
 import type { PsiResult } from "@overseer/checks/psi"
 import type { Platform, Trackers, TrackingSummary } from "@overseer/checks/tracking"
 import type { CheckFinding } from "@overseer/checks"
-import type { CheckResult } from "../proposals/types.ts"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 
 export type AuditStatus = "queued" | "running" | "done" | "failed"
 

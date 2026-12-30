@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react"
-import { apiUrl } from "@/lib/base-path"
-import { DEFAULT_SPELL_LISTS, normalizeSpellLists, type SpellLists } from "@/lib/spell-settings"
+import { apiUrl } from "./base-path.ts"
+import { DEFAULT_SPELL_LISTS, normalizeSpellLists, type SpellLists } from "./spell-settings.ts"
 
 /**
  * Team word list and spell check switches.
@@ -57,8 +57,8 @@ interface TeamResponse {
   spellLists?: SpellLists
 }
 
-/** Sends a change to the shared list; falls back to this browser when there is no database. */
-async function pushToServer(update: Record<string, unknown>) {
+/** Sends a change to the shared list; falls back to this browser when there is no database. False when it was not saved. */
+async function pushToServer(update: Record<string, unknown>): Promise<boolean> {
   try {
     const res = await fetch(apiUrl("/api/team"), {
       method: "POST",
@@ -68,12 +68,16 @@ async function pushToServer(update: Record<string, unknown>) {
     const data: TeamResponse = await res.json()
     if (res.ok && data.configured && data.words && data.spellLists) {
       writeCache(data.words, data.spellLists, true)
-    } else if (data.configured === false) {
+      return true
+    }
+    if (data.configured === false) {
       writeCache(loadIgnoreWords(), undefined, false)
+      return true
     }
   } catch {
     // Offline: the change stays in this browser.
   }
+  return false
 }
 
 let synced: Promise<void> | null = null
@@ -106,27 +110,24 @@ export function syncTeamSettings(): Promise<void> {
 export function saveIgnoreWords(words: string[]) {
   const clean = cleanWords(words)
   writeCache(clean)
-  void pushToServer(clean.length ? { clearWords: true, addWords: clean } : { clearWords: true })
-  return clean
+  return pushToServer(clean.length ? { clearWords: true, addWords: clean } : { clearWords: true })
 }
 
 export function addIgnoreWords(words: string[]) {
   const clean = cleanWords([...loadIgnoreWords(), ...words])
   writeCache(clean)
-  void pushToServer({ addWords: words })
-  return clean
+  return pushToServer({ addWords: words })
 }
 
 export function removeIgnoreWord(word: string) {
   const clean = loadIgnoreWords().filter((w) => w.toLowerCase() !== word.toLowerCase())
   writeCache(clean)
-  void pushToServer({ removeWord: word })
-  return clean
+  return pushToServer({ removeWord: word })
 }
 
 export function saveSpellLists(lists: SpellLists) {
   writeCache(loadIgnoreWords(), lists)
-  void pushToServer({ spellLists: lists })
+  return pushToServer({ spellLists: lists })
 }
 
 export function parseIgnoreWords(text: string) {

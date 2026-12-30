@@ -14,8 +14,9 @@ import { Input } from "@overseer/ui/input";
 import { Select } from "@overseer/ui/select";
 import { Textarea } from "@overseer/ui/textarea";
 import { Tooltip } from "@overseer/ui/tooltip";
-import { api, useDashboard } from "./dashboard.js";
-import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
+import { api } from "@overseer/dashboard-kit/api.js";
+import { useDashboard } from "./dashboard.js";
+import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "@overseer/dashboard-kit/parts.js";
 import { FIELDS, FORM } from "../../config/brief.js";
 import { changesToBody, prefill, prefillClient, projectChanges } from "../../lib/brief.js";
 

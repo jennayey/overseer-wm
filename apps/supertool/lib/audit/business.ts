@@ -1,4 +1,4 @@
-import type { CheckResult } from "../proposals/types.ts"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 import type { PageSeo, SocialProfiles } from "./types.ts"
 
 /** Supertool's business checks on one page's HTML. Moved from the original Supertool. */

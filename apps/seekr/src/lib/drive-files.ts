@@ -1,6 +1,6 @@
 import { folderName, type ScanFile } from "@overseer/projects/save-files"
 import { toCsv } from "@overseer/reports/export"
-import { apiUrl } from "@/lib/base-path"
+import { apiUrl } from "@overseer/seekr-kit/base-path.ts"
 import { csvRows, exportBase } from "@/lib/export"
 import { slim } from "@/lib/saved-scans"
 import type { Report } from "@/lib/types"

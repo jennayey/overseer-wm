@@ -1,5 +1,5 @@
 import type { CSpellSettings } from "cspell-lib"
-import { dictionariesFor, type SpellLists } from "@/lib/spell-settings"
+import { dictionariesFor, type SpellLists } from "@overseer/seekr-kit/spell-settings.ts"
 
 type SpellDictionary = Awaited<ReturnType<typeof import("cspell-lib")["getDictionary"]>>
 

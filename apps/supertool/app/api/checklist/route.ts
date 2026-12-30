@@ -1,4 +1,4 @@
-import { cleanChecklist } from "@/lib/audit/checklist"
+import { cleanChecklist } from "@overseer/supertool-kit/checklist.ts"
 import { answer, HttpError, readBody } from "@/lib/server/http"
 import { writeConfig } from "@/lib/server/store"
 

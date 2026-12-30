@@ -12,7 +12,7 @@ import { buildReport, type SiteInput } from "@/lib/analyze"
 import { saveToHistory } from "@/lib/history"
 import { type SaveStatus, saveScanToServer } from "@/lib/saved-scans"
 import type { LinkStatus, PageResult, Report, ScanOptions } from "@/lib/types"
-import { apiUrl } from "@/lib/base-path"
+import { apiUrl } from "@overseer/seekr-kit/base-path.ts"
 import { normalizeInputUrl, pageKey } from "@/lib/url"
 
 const PAGE_CONCURRENCY = 3

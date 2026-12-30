@@ -1,4 +1,4 @@
-import type { ChecklistItem } from "./checklist.ts"
+import type { ChecklistItem } from "@overseer/supertool-kit/checklist.ts"
 
 /** Changes someone makes for one scan only. The team's checklist stays as it is. */
 

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@overseer/auth": "workspace:*",
+    "@overseer/dashboard-kit": "workspace:*",
     "@overseer/drive": "workspace:*",
     "@overseer/reports": "workspace:*",
     "@overseer/settings": "workspace:*",

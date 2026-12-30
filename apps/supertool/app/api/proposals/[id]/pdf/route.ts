@@ -1,4 +1,4 @@
-import { proposalFileName } from "@/lib/proposals/render"
+import { proposalFileName } from "@overseer/supertool-kit/proposals/render.ts"
 import { answer, checkId } from "@/lib/server/http"
 import { proposalPdf, streamFile } from "@/lib/server/proposal-pdf"
 import { getProposal } from "@/lib/server/store"

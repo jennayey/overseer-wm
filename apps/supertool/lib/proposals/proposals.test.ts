@@ -1,12 +1,12 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { applyEdit } from "./edit.ts"
-import { cleanSavedProposal, guessClientName, newProposalData } from "./defaults.ts"
+import { applyEdit } from "@overseer/supertool-kit/proposals/edit.ts"
+import { cleanSavedProposal, guessClientName, newProposalData } from "@overseer/supertool-kit/proposals/defaults.ts"
 import { buildPrompt, fieldsFromAnswer, sectionsToWrite } from "./generate.ts"
-import { blankCase } from "./render-case.ts"
-import { renderProposal } from "./render.ts"
-import { cleanTheme, themeStyle } from "./theme.ts"
-import type { ProposalSite, ProposalType } from "./types.ts"
+import { blankCase } from "@overseer/supertool-kit/proposals/render-case.ts"
+import { renderProposal } from "@overseer/supertool-kit/proposals/render.ts"
+import { cleanTheme, themeStyle } from "@overseer/supertool-kit/proposals/theme.ts"
+import type { ProposalSite, ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
 
 const site: ProposalSite = {
   url: "https://www.oak-hill.com",

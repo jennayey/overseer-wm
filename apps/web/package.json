@@ -11,8 +11,12 @@
   },
   "dependencies": {
     "@overseer/auth": "workspace:*",
+    "@overseer/dashboard-kit": "workspace:*",
     "@overseer/db": "workspace:*",
+    "@overseer/reports": "workspace:*",
+    "@overseer/seekr-kit": "workspace:*",
     "@overseer/settings": "workspace:*",
+    "@overseer/supertool-kit": "workspace:*",
     "@overseer/ui": "workspace:*",
     "lucide-react": "^1.94.0",
     "next": "16.5.1",

@@ -13,7 +13,16 @@ const nextConfig: NextConfig = {
   // What this build forwards to, shown by /api/health. Rewrites are fixed when the app is built,
   // so a changed env var needs a redeploy before it takes effect.
   env: { OVERSEER_ZONES_BUILT: JSON.stringify({ origins, warnings }) },
-  transpilePackages: ["@overseer/ui", "@overseer/auth", "@overseer/db", "@overseer/settings"],
+  transpilePackages: [
+    "@overseer/ui",
+    "@overseer/auth",
+    "@overseer/db",
+    "@overseer/settings",
+    "@overseer/reports",
+    "@overseer/seekr-kit",
+    "@overseer/supertool-kit",
+    "@overseer/dashboard-kit",
+  ],
   serverExternalPackages: ["postgres"],
   async rewrites() {
     return Object.entries(origins).flatMap(([path, base]) => {

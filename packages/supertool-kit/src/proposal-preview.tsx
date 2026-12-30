@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 import { toast } from "@overseer/ui/sonner"
-import { uploadImage } from "@/lib/client"
-import { previewFontFaces } from "@/lib/fonts"
-import { applyEdit, type EditTarget, setByPath } from "@/lib/proposals/edit"
-import { paginatePages } from "@/lib/proposals/paginate"
-import { REPORT_CSS } from "@/lib/proposals/report-css"
+import { uploadImage } from "./client.ts"
+import { previewFontFaces } from "./fonts.ts"
+import { applyEdit, type EditTarget, setByPath } from "./proposals/edit.ts"
+import { paginatePages } from "./proposals/paginate.ts"
+import { REPORT_CSS } from "./proposals/report-css.ts"
 
 const BASE_CSS = `*{margin:0;padding:0;box-sizing:border-box}:host{display:block;font-family:Inter,sans-serif;line-height:normal}
 .rpt-preview-wrapper{gap:24px;padding:24px 0;background:#f4f4f5}

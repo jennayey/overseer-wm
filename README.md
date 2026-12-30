@@ -15,13 +15,14 @@ Shared code lives in `packages/`:
 - `ui`: shadcn/ui components and the zinc black and white theme (light mode only).
 - `auth`: one shared team password, a signed session cookie, and the proxy guard every app uses.
 - `db`: Supabase Postgres client and every schema migration (schemas `shared`, `seekr`, `dashboard`, `supertool`).
-- `settings`: global settings (PageSpeed and Gemini keys) and the team list, read only on the server. The team list is a directory only, not logins.
+- `settings`: global settings (PageSpeed and Gemini keys), the banner about missing keys and links, and the team list. Values are read only on the server. The team list is a directory only, not logins.
 - `browser`: the headless Chromium launcher (local and Vercel), the private URL guard, and bot block detection.
 - `checks`: checks with one output shape for Seekr and Supertool: SEO and AI crawler checks, Open Graph and X card values against the standards, tracking (GA4, Tag Manager, Search Console) and platform detection, PageSpeed, axe accessibility, alt text review, and the Gemini visual check.
 - `crawl`: sitemap and robots.txt reading, same site link rules, and the bulk scan queue.
 - `reports`: CSV and JSON export, PDF export, the scan progress bar, and row selection with a bulk action bar.
 - `trello`, `drive`: Trello client and the Google Drive Apps Script client (with `apps-script/Code.gs`).
-- `projects`: connects a scan to a dashboard project: picker, banners, saving files to Drive. Seekr and Supertool call the dashboard's API on the same domain, so they need no Drive or Trello keys. Drive folders for scans are set in `apps/dashboard/config/drive-folders.js`.
+- `projects`: connects a scan to a dashboard project: picker, banners, saving files to Drive. Seekr and Supertool call the dashboard's API on the same domain, so they need no Drive or Trello keys. Drive folders for scans are set in `packages/dashboard-kit/src/drive-folders.js`.
+- `seekr-kit`, `supertool-kit`, `dashboard-kit`: each app's settings screens and what they need. The app and the home app's settings page both show them, so there is one copy.
 
 ## Run locally
 

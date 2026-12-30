@@ -11,8 +11,8 @@ import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
-import { attempt, call, fetchFile, shortDate } from "@/lib/client"
-import { PROPOSAL_TYPE_LABELS, type ProposalType } from "@/lib/proposals/types"
+import { attempt, call, fetchFile, shortDate } from "@overseer/supertool-kit/client.ts"
+import { PROPOSAL_TYPE_LABELS, type ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
 import type { ProposalRow } from "@/lib/server/store"
 
 export function ProposalList({ proposals }: { proposals: ProposalRow[] }) {

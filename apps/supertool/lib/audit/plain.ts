@@ -1,5 +1,5 @@
 import { pageNames, plainWords } from "@overseer/checks/plain"
-import type { CheckResult } from "../proposals/types.ts"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 import type { Tier } from "./scoring.ts"
 import type { AuditData, ChecklistData, GroupedFinding, Scores } from "./types.ts"
 

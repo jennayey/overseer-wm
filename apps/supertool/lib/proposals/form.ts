@@ -1,4 +1,4 @@
-import type { ProposalType } from "./types.ts"
+import type { ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
 
 /** The form next to the preview. Everything else is edited by clicking on it in the preview. */
 export interface FormField {
