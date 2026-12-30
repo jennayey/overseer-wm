@@ -532,9 +532,9 @@ function PickKind({ onPick }) {
     ["prospect", "A company you're still pitching to. You can convert it to a project when they sign."],
   ];
   return (
-    <div role="group" aria-labelledby="pick-kind" className="grid max-w-3xl gap-4">
+    <div role="group" aria-labelledby="pick-kind" className="mx-auto grid w-full max-w-3xl gap-4">
       <Heading id="pick-kind">Is this a project or a prospect?</Heading>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4">
         {options.map(([kind, text]) => (
           <button key={kind} type="button" onClick={() => onPick(kind)}
             className="grid content-start gap-1 rounded-xl border bg-card p-5 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50">
@@ -599,7 +599,7 @@ function NewProject({ config, onCreated }) {
   const noun = kind === "prospect" ? "prospect" : "project";
 
   return (
-    <form onSubmit={submit} className="max-w-3xl">
+    <form onSubmit={submit} className="mx-auto w-full max-w-3xl">
       <Panel>
         <div className="flex flex-wrap items-center gap-2">
           <KindTag kind={kind} />
@@ -830,7 +830,7 @@ export const useDashboard = () => useContext(DashboardContext);
 function Title({ pathname }) {
   if (pathname === "/") return <PageTitle title="Projects"><Link href="/workload">Workload</Link></PageTitle>;
   if (pathname.startsWith("/workload")) return <PageTitle title="Workload"><Link href="/">Projects</Link></PageTitle>;
-  if (pathname.startsWith("/new")) return <PageTitle title="New project or prospect" />;
+  if (pathname.startsWith("/new")) return <div className="mx-auto w-full max-w-3xl"><PageTitle title="New project or prospect" /></div>;
   if (pathname.startsWith("/settings")) return <PageTitle title="Settings" />;
   return null;
 }
