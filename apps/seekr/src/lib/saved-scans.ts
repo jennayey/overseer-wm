@@ -20,7 +20,7 @@ export interface ScanSummary {
  * Saved reports leave out screenshots (large data URLs) and the raw per-page crawl data,
  * which the report already summarizes. This keeps a 50-page crawl well under upload limits.
  */
-function slim(report: Report): Report {
+export function slim(report: Report): Report {
   return {
     ...report,
     pages: report.pages.map((p) => ({

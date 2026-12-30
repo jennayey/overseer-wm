@@ -4,6 +4,10 @@ import { type ReactNode, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ChevronDown, Monitor, Smartphone } from "lucide-react"
+import { addScanNote } from "@overseer/projects/client"
+import { foundPlatform, switchNote } from "@overseer/projects/platform"
+import { ProjectBar } from "@overseer/projects/project-bar"
+import { type ScanProject, useScanProject } from "@overseer/projects/use-scan-project"
 import { downloadCsv, downloadJson } from "@overseer/reports/export"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
@@ -20,6 +24,7 @@ import { Tooltip } from "@overseer/ui/tooltip"
 import { apiUrl } from "@/lib/base-path"
 import { shownStatus, STATUS_LABELS } from "@/lib/audit/list"
 import { checkGroups, resultWord } from "@/lib/audit/groups"
+import { driveFiles } from "@/lib/audit/drive-files"
 import { downloadProject } from "@/lib/audit/project-download"
 import { auditJson, projectName, reportRows } from "@/lib/audit/project-files"
 import { SCORE_CATEGORIES, tierOf } from "@/lib/audit/scoring"
@@ -42,6 +47,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
   // Kept here, so the text is still there after a look at another tab.
   const [notes, setNotes] = useState(audit.notes)
   const a = audit.audit
+  const project = useScanProject({ tool: "supertool", scanId: audit.id, url: audit.url, site: audit.host.replace(/^www\./, ""), enabled: true, files: a && (() => driveFiles(audit)) })
   const inTab = scans.active.has(audit.id)
   const status = inTab ? "running" : shownStatus(audit)
 
@@ -110,6 +116,10 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
           <div className="mt-4 flex flex-wrap gap-3">
             <Pick label="Partner" value={audit.partnerId} options={partners} none="No partner" onChange={(partnerId) => patch({ partnerId }, "Saved.")} />
             <Pick label="Industry" value={audit.industryId} options={industries} none="No industry" onChange={(industryId) => patch({ industryId }, "Saved. Scan again to use this industry's checks.")} />
+          </div>
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-1">
+            <ProjectBar scan={project} canSave={!!a && !inTab} />
+            {a && <CurrentPlatform names={a.platform} scan={project} />}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -513,6 +523,38 @@ function Screenshots({ audit, a, shots }: { audit: Audit; a: AuditData; shots: S
         })}
       </div>
     </div>
+  )
+}
+
+/** An audit looks at the site a client has now, so another platform is only worth a note, not a warning. */
+function CurrentPlatform({ names, scan }: { names: string[] | undefined; scan: ScanProject }) {
+  const [busy, setBusy] = useState(false)
+  const found = foundPlatform(names)
+  const project = scan.project
+  if (!found || !project?.platform || !project.services.includes("Website") || found.choice === project.platform) return null
+  const note = switchNote(found.name, project.platform)
+  const noted = project.scanNotes.some((n) => n.text === note)
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+      Current site: {found.name}. Being built on: {project.platform}.
+      {noted ? (
+        <span>Noted on the project.</span>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          title={`Adds "${note}" with today's date`}
+          onClick={async () => {
+            setBusy(true)
+            await attempt(async () => scan.update({ scanNotes: (await addScanNote(project.id, note)).scanNotes }), "Note added to the project.")
+            setBusy(false)
+          }}
+        >
+          Add a note to the project
+        </Button>
+      )}
+    </p>
   )
 }
 

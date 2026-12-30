@@ -26,6 +26,7 @@ function appsScript(b) {
   const change = (fn) => { try { const r = fn(); return { ok: true, project: r ? JSON.parse(JSON.stringify(r)) : null }; } catch (e) { return { ok: false, error: e.message }; } };
   switch (b.action) {
     case "createFolder": return { ok: true, id: "drive1", url: "https://drive.google.com/drive/folders/drive1" };
+    case "saveFile": return scriptVersion < 4 ? { ok: false, error: "Unknown action" } : { ok: true, fileUrl: "https://drive.google.com/file/d/f1", folderUrl: "https://drive.google.com/drive/folders/scan1" };
     case "getData": return { ok: true, version: scriptVersion, data: JSON.parse(JSON.stringify(data)) };
     case "saveSettings": return change(() => { data.settings = b.settings; });
     case "createProject": return change(() => { data.projects.push(b.project); });
@@ -401,6 +402,78 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   // a Design list for an app isn't a website
   x = await call("POST", "/api/projects", { name: "App design", categories: ["Design"], types: { Design: "Web app" } });
   assert.deepEqual([x.data.services, x.data.platform], [[], ""]);
+}
+
+// ---------- scans from Seekr and Supertool ----------
+{
+  driveData.projects.push({ id: "scan-project-1", name: "Birch Dental", website: "https://birch.example", categories: [{ name: "Website" }], tasks: [], driveFolderUrl: "https://drive.google.com/drive/folders/folder12345" });
+  const base = "/api/projects/scan-project-1";
+  const get = async () => (await call("GET", `${base}/qa`)).data;
+
+  let x = await call("GET", "/dashboard/api/projects");
+  assert.equal(x.status, 200);
+  const item = x.data.projects.find((p) => p.id === "scan-project-1");
+  assert.deepEqual([item.name, item.website, item.kind, item.platform], ["Birch Dental", "https://birch.example", "project", ""]);
+  assert.equal(item.tasks, undefined, "the list leaves tasks out");
+
+  // files
+  const send = async (q, bytes) => {
+    const res = await handle(new Request(`http://localhost${base}/scan-files?${new URLSearchParams(q)}`, { method: "POST", body: bytes }), env);
+    return { status: res.status, data: await res.json() };
+  };
+  const q = { tool: "seekr", folder: "2026-12-30 1405 birch.example full", name: "Birch/report.pdf" };
+  x = await send(q, "PDFDATA");
+  assert.equal(x.status, 502, "an old Apps Script says what to do");
+  assert.match(x.data.error, /Paste the latest/);
+  scriptVersion = 4;
+  x = await send(q, "PDFDATA");
+  assert.equal(x.status, 201, JSON.stringify(x.data));
+  let sent = driveCalls.findLast((c) => c.action === "saveFile");
+  assert.deepEqual([sent.folderId, sent.path, sent.name, sent.mimeType], ["folder12345", "06-qa/scans/2026-12-30 1405 birch.example full", "Birch-report.pdf", "application/pdf"]);
+  assert.equal(Buffer.from(sent.data, "base64").toString(), "PDFDATA");
+  await send({ ...q, tool: "supertool", folder: "../a/b", name: "r.csv" }, "a,b");
+  sent = driveCalls.findLast((c) => c.action === "saveFile");
+  assert.equal(sent.path, "02-research/audits/..-a-b");
+  assert.equal((await send({ ...q, tool: "other" }, "x")).status, 400);
+  assert.equal((await send({ ...q, name: "x.exe" }, "x")).status, 400);
+  assert.equal((await send(q, "")).status, 400);
+  assert.equal((await send(q, new Uint8Array(4_300_001))).status, 413);
+  driveData.projects.find((p) => p.id === "scan-project-1").driveFolderUrl = "";
+  assert.equal((await send(q, "x")).status, 409);
+
+  // QA tasks: one per problem type, never twice
+  const add = (items, more = {}) => call("POST", `${base}/qa`, { site: "birch.example", link: "https://overseer.example/seekr/scans/s1", scannedAt: "2026-01-01T00:00:00.000Z", items, ...more });
+  const alt = { key: "a11y-image-alt|Missing alt text", name: "Missing alt text (12 places)" };
+  const link = { key: "broken-link|Broken link", name: "Broken link (1 place)" };
+  x = await add([alt, alt]);
+  assert.equal(x.status, 201, JSON.stringify(x.data));
+  assert.equal(x.data.added, 1);
+  assert.deepEqual(x.data.tasks.map((t) => [t.category, t.name, t.done, t.link]), [["QA", alt.name, false, "https://overseer.example/seekr/scans/s1"]]);
+  assert.equal(x.data.tasks[0].trello, null);
+  x = await add([alt, link], { trello: true });
+  assert.equal(x.data.added, 1, "the open one is skipped");
+  assert.equal(x.data.tasks[1].trello.list, "Backlog");
+  assert.match(board.cards.at(-1).name, /^Birch Dental - QA \| Broken link/);
+  assert.match(board.cards.at(-1).desc, /seekr\/scans\/s1/);
+
+  // done in the dashboard, and done in Trello
+  await call("PATCH", `${base}/tasks/${x.data.tasks[0].id}`, { done: true });
+  board.cards.at(-1).dueComplete = true;
+  let t = (await get()).tasks;
+  assert.deepEqual(t.map((y) => y.done), [true, true]);
+  assert.ok(t.every((y) => y.doneAt > "2026-01-01"), "the time it was done is kept");
+  assert.equal((await add([alt])).data.added, 0, "done after this scan, so it waits for the next one");
+  assert.equal((await add([alt], { scannedAt: "2999-01-01T00:00:00.000Z" })).data.added, 1, "back in a later scan, so it is added again");
+  await call("PATCH", `${base}/tasks/${t[0].id}`, { done: false });
+  assert.equal((await get()).tasks[0].doneAt, "");
+  assert.equal((await add([alt], { link: "javascript:alert(1)" })).status, 400);
+
+  // dated notes
+  await call("PATCH", base, { addScanNote: "Previously WordPress, now Webflow" });
+  await call("PATCH", base, { addScanNote: "Second note" });
+  const notes = (await get()).project.scanNotes;
+  assert.deepEqual(notes.map((y) => y.text), ["Previously WordPress, now Webflow", "Second note"]);
+  assert.match(notes[0].date, /^\d{4}-\d\d-\d\d$/);
 }
 
 console.log(`All API tests passed (${calls.length} fake API calls).`);

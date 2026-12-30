@@ -1,9 +1,10 @@
 /**
  * Google Apps Script web app for the project dashboard. Runs as YOUR Google
- * account and does two things:
+ * account and does three things:
  *   1. Creates project folders (and their subfolders) in Google Drive.
  *   2. Saves the dashboard's settings, projects and tasks in one private
  *      file in your Drive: "Rover Dashboard Data (do not delete).json".
+ *   3. Saves scan reports from Seekr and Supertool in a project's folder.
  *
  * Setup (once):
  * 1. Paste this whole file into your Apps Script project (replace everything).
@@ -25,7 +26,7 @@ const SECRET = 'PASTE_A_LONG_RANDOM_SECRET_HERE';
 const PARENT_FOLDER_ID = ''; // optional fallback, see step 3
 
 const DATA_FILE_NAME = 'Rover Dashboard Data (do not delete).json';
-const API_VERSION = 3;
+const API_VERSION = 4;
 
 function doPost(e) {
   try {
@@ -37,6 +38,8 @@ function doPost(e) {
         return reply({ ok: true, version: API_VERSION });
       case 'createFolder':
         return reply(createFolder(body));
+      case 'saveFile':
+        return reply(saveFile(body));
       case 'getData':
         return reply({ ok: true, version: API_VERSION, data: readData() });
       case 'saveSettings':
@@ -107,15 +110,41 @@ function createFolder(body) {
   const folder = existing.hasNext() ? existing.next() : parent.createFolder(name);
   (Array.isArray(body.subfolders) ? body.subfolders : []).forEach(function (path) {
     // "02 Assets/Logos" makes a nested folder.
-    let current = folder;
-    String(path || '').split('/').forEach(function (part) {
-      part = part.trim().slice(0, 80);
-      if (!part) return;
-      const found = current.getFoldersByName(part);
-      current = found.hasNext() ? found.next() : current.createFolder(part);
-    });
+    openPath(folder, path);
   });
   return { ok: true, id: folder.getId(), url: folder.getUrl() };
+}
+
+// Walks a path like "06-qa/scans" inside a folder and makes the parts that are missing.
+function openPath(folder, path) {
+  let current = folder;
+  String(path || '').split('/').forEach(function (part) {
+    part = part.trim().slice(0, 120);
+    if (!part) return;
+    const found = current.getFoldersByName(part);
+    current = found.hasNext() ? found.next() : current.createFolder(part);
+  });
+  return current;
+}
+
+// Saves one report file. body: { folderId, path, name, mimeType, data (base64) }.
+// It always adds a new file and never replaces one.
+function saveFile(body) {
+  let root;
+  try {
+    root = DriveApp.getFolderById(String(body.folderId || ''));
+  } catch (e) {
+    return { ok: false, error: 'Cannot open the project folder. Check that your Google account can add files there' };
+  }
+  const name = String(body.name || '').trim().slice(0, 200);
+  if (!name || !body.data) return { ok: false, error: 'Missing file' };
+  // The three files of a report arrive one by one; the lock keeps them in one folder.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let folder;
+  try { folder = openPath(root, body.path); } finally { lock.releaseLock(); }
+  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(body.data), String(body.mimeType || 'application/octet-stream'), name));
+  return { ok: true, fileUrl: file.getUrl(), folderUrl: folder.getUrl() };
 }
 
 // ---------- data file ----------

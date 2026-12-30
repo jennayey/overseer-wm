@@ -1,4 +1,5 @@
-import type { IssueState, IssueStatus, Report, VerifyResult } from "@/lib/types"
+import type { IssueState, IssueStatus, Report, ReportIssue, VerifyResult } from "@/lib/types"
+import { problemKey } from "@/lib/qa"
 import { pageKey } from "@/lib/url"
 import { db } from "@overseer/db"
 
@@ -96,4 +97,56 @@ export async function reconcileStatuses(site: string, report: Report): Promise<V
     `
   }
   return result
+}
+
+/** The name shown on "Marked fixed by" when a task on the dashboard was ticked. */
+const BY_TASK = "a dashboard task"
+
+/**
+ * A done QA task marks its issues as fixed, so the next scan checks them. If a scan after that
+ * already found an issue again, it is still broken. Reopening the task takes the mark away.
+ * What someone set by hand in Seekr stays, unless the task was done later than a "still broken".
+ */
+export async function syncFromTasks(scanId: string, tasks: { key: string; done: boolean; doneAt: Date }[]): Promise<IssueStatus[] | null> {
+  const sql = await db()
+  const [scan] = await sql<{ site: string; issues: Pick<ReportIssue, "id" | "rule" | "title" | "message" | "pages">[] }[]>`
+    select site, report->'issues' as issues from seekr.scans where id = ${scanId}`
+  if (!scan) return null
+  const byKey = new Map(tasks.map((t) => [t.key, t]))
+  const current = new Map((await listStatuses(scan.site)).map((s) => [s.issueId, s]))
+  const done = tasks.filter((t) => t.done)
+  const since = new Date(Math.min(...done.map((t) => t.doneAt.getTime()), Date.now()))
+  const later = done.length
+    ? (
+        await sql<{ finished_at: Date; ids: string[] }[]>`
+          select finished_at, jsonb_path_query_array(report, '$.issues[*].id') as ids
+          from seekr.scans where site = ${scan.site} and finished_at > ${since}`
+      ).map((s) => ({ at: new Date(s.finished_at), ids: new Set(s.ids) }))
+    : []
+
+  const rows: { issue_id: string; status: IssueState; pages: string[]; title: string; message: string }[] = []
+  const reopened: string[] = []
+  for (const issue of scan.issues) {
+    const task = byKey.get(problemKey(issue))
+    if (!task) continue
+    const now = current.get(issue.id)
+    if (!task.done) {
+      if (now?.status === "marked_fixed" && now.byName === BY_TASK) reopened.push(issue.id)
+      continue
+    }
+    if (now && (now.status !== "still_broken" || new Date(now.updatedAt) >= task.doneAt)) continue
+    const again = later.some((s) => s.at > task.doneAt && s.ids.has(issue.id))
+    rows.push({ issue_id: issue.id, status: again ? "still_broken" : "marked_fixed", pages: issue.pages.slice(0, 200), title: issue.title.slice(0, 300), message: issue.message.slice(0, 1000) })
+  }
+  if (reopened.length) await sql`delete from seekr.issue_status where site = ${scan.site} and issue_id = any(${reopened})`
+  if (rows.length) {
+    await sql`
+      insert into seekr.issue_status (site, issue_id, status, by_name, pages, title, message)
+      select ${scan.site}, r.issue_id, r.status, ${BY_TASK}, r.pages, r.title, r.message
+      from jsonb_to_recordset(${sql.json(rows)}) as r(issue_id text, status text, pages jsonb, title text, message text)
+      on conflict (site, issue_id) do update set
+        status = excluded.status, by_name = excluded.by_name, pages = excluded.pages,
+        title = excluded.title, message = excluded.message, updated_at = now()`
+  }
+  return listStatuses(scan.site)
 }

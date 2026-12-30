@@ -21,6 +21,7 @@ Shared code lives in `packages/`:
 - `crawl`: sitemap and robots.txt reading, same site link rules, and the bulk scan queue.
 - `reports`: CSV and JSON export, PDF export, the scan progress bar, and row selection with a bulk action bar.
 - `trello`, `drive`: Trello client and the Google Drive Apps Script client (with `apps-script/Code.gs`).
+- `projects`: connects a scan to a dashboard project: picker, banners, saving files to Drive. Seekr and Supertool call the dashboard's API on the same domain, so they need no Drive or Trello keys. Drive folders for scans are set in `apps/dashboard/lib/scans.js`.
 
 ## Run locally
 

@@ -189,6 +189,7 @@ function TaskRow({ task, busy, onToggle, onTrello, onDelete, onRename }) {
         <span className={cn("min-w-48 flex-1 text-sm wrap-anywhere", task.done && "text-muted-foreground line-through")} onDoubleClick={() => setEditing(true)} title="Double-click to rename">{task.name}</span>
       )}
       <span className="flex flex-wrap items-center gap-1">
+        {task.link && <a className={cn("px-3 text-sm text-muted-foreground", linkClass)} href={task.link} target="_blank" rel="noreferrer">Seekr report</a>}
         {task.trello ? (
           <a className={cn("px-3 text-sm text-muted-foreground", linkClass)} href={task.trello.url || undefined} target="_blank" rel="noreferrer">
             {task.trello.state === "missing" ? "Archived in Trello" : `In Trello${task.trello.state === "open" && task.trello.list ? `: ${task.trello.list}` : ""}`}
@@ -307,6 +308,7 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
             {p.links.map((l, i) => <a key={i} href={l.url} target="_blank" rel="noreferrer">{l.label}</a>)}
           </dd>
           {p.notes && (<><dt>Notes</dt><dd className="whitespace-pre-wrap">{p.notes}</dd></>)}
+          {p.scanNotes?.length > 0 && (<><dt>Notes from scans</dt><dd>{p.scanNotes.map((n, i) => <p key={i}>{n.date}: {n.text}</p>)}</dd></>)}
         </dl>
         <Button variant="outline" className="justify-self-start" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {editing && <EditProject p={p} config={config} onSaved={(x) => { setEditing(false); onChange(x); }} />}

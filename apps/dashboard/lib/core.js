@@ -18,6 +18,7 @@ import { GENERAL, DEFAULT_TEAM, DEFAULT_SUBFOLDERS, DEFAULT_LISTS } from "../con
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
 import { PLATFORMS, SERVICES, listName, servicesFromLists, toWebsite } from "./entry.js";
+import { MAX_FILE_BYTES, QA_LIST, SCAN_FOLDERS, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
 const MAX_TRELLO_PER_CALL = 20;
 const MAX_TASK_CHARS = 20000;
@@ -98,8 +99,9 @@ function cardTitle(project, task) {
   return `${project.name} - ${task.category} | ${task.name}`.slice(0, 500);
 }
 
-function cardDescription(project) {
+function cardDescription(project, task) {
   const out = [];
+  if (task?.link) out.push(`**Seekr report:** ${task.link}`);
   if (project.client) out.push(`**Client:** ${project.client}`);
   if (project.driveFolderUrl) out.push(`**Drive folder:** ${project.driveFolderUrl}`);
   if (project.briefUrl) out.push(`**Project brief:** ${project.briefUrl}`);
@@ -206,6 +208,10 @@ function normalizeTask(t = {}) {
     done: Boolean(t.done),
     trelloCardId: t.trelloCardId || "",
     trelloUrl: t.trelloUrl || "",
+    doneAt: t.done ? cleanText(t.doneAt, 40) : "",
+    // Tasks added from a Seekr report link back to it.
+    ...(t.link ? { link: String(t.link) } : {}),
+    ...(cleanSource(t.source) ? { source: cleanSource(t.source) } : {}),
   };
 }
 
@@ -247,6 +253,7 @@ function normalizeProject(m = {}) {
     driveFolderId: m.driveFolderId || "",
     briefUrl: m.briefUrl || "",
     notes: cleanText(m.notes, 2000),
+    scanNotes: cleanScanNotes(m.scanNotes),
     status: ["active", "on hold", "done"].includes(m.status) ? m.status : "active",
     createdAt: m.createdAt || new Date().toISOString(),
   };
@@ -320,10 +327,10 @@ async function saveTrelloCompletions(env, projects, snapshot) {
   for (const p of projects) {
     const updates = p.tasks
       .filter((t) => !t.done && t.trelloCardId && snapshot.cards.get(t.trelloCardId)?.dueComplete)
-      .map((t) => ({ taskId: t.id, fields: { done: true } }));
+      .map((t) => ({ taskId: t.id, fields: { done: true, doneAt: new Date().toISOString() } }));
     if (!updates.length) continue;
     await driveCall(env, "updateTasks", { id: p.id, updates });
-    for (const u of updates) p.tasks.find((t) => t.id === u.taskId).done = true;
+    for (const u of updates) Object.assign(p.tasks.find((t) => t.id === u.taskId), u.fields);
   }
 }
 
@@ -439,6 +446,8 @@ async function routeUpdate(env, id, body) {
   if ("client" in body) fields.client = cleanText(body.client);
   if ("team" in body) fields.team = normalizeProject({ team: body.team }).team;
   if ("notes" in body) fields.notes = cleanText(body.notes, 2000);
+  // A dated note from a scan, added after the ones already there.
+  if (body.addScanNote) fields.scanNotes = cleanScanNotes([...project.scanNotes, { date: new Date().toISOString().slice(0, 10), text: body.addScanNote }]);
   if ("status" in body) fields.status = normalizeProject({ status: body.status }).status;
   if ("briefUrl" in body) fields.briefUrl = cleanUrl(body.briefUrl);
   if ("driveFolderUrl" in body) fields.driveFolderUrl = cleanUrl(body.driveFolderUrl);
@@ -518,6 +527,7 @@ async function routeUpdateTask(env, id, taskId, body) {
   }
   if ("done" in body) {
     fields.done = Boolean(body.done);
+    fields.doneAt = fields.done ? new Date().toISOString() : "";
     // Keep the Trello card in step with the dashboard.
     if (task.trelloCardId) {
       await trello(env, "PUT", `/cards/${task.trelloCardId}`, { dueComplete: fields.done }).catch(() => null);
@@ -559,17 +569,81 @@ async function routeSendToTrello(env, id, body) {
 // Creates one Backlog card per task and remembers the card on the task.
 async function sendTasks(env, project, tasks) {
   const list = await findBacklogList(env);
-  const desc = cardDescription(project);
   const updates = [];
   try {
     for (const t of tasks) {
-      const card = await trello(env, "POST", "/cards", { idList: list.id, name: cardTitle(project, t), desc, pos: "bottom", dueComplete: t.done || undefined });
+      const card = await trello(env, "POST", "/cards", { idList: list.id, name: cardTitle(project, t), desc: cardDescription(project, t), pos: "bottom", dueComplete: t.done || undefined });
       updates.push({ taskId: t.id, fields: { trelloCardId: card.id, trelloUrl: card.shortUrl || card.url || "" } });
     }
   } finally {
     // Save whatever was created, even if a later card failed, so nothing is sent twice.
     if (updates.length) await driveCall(env, "updateTasks", { id: project.id, updates });
   }
+}
+
+// ---------- scans from Seekr and Supertool ----------
+
+async function routeProjectList(env) {
+  const { projects } = await loadData(env);
+  return json({ projects: projects.map(projectSummary) });
+}
+
+// One file of a report. The body is the file itself; the server puts it in Drive.
+async function routeScanFile(env, id, request, params) {
+  const folder = SCAN_FOLDERS[params.get("tool")];
+  if (!folder) throw new HttpError(400, "Unknown tool.");
+  const run = cleanFileName(params.get("folder"), 120);
+  const name = cleanFileName(params.get("name"));
+  const mimeType = fileType(name);
+  if (!run || !mimeType) throw new HttpError(400, "Only PDF, CSV and JSON reports can be saved.");
+  const bytes = Buffer.from(await request.arrayBuffer());
+  if (!bytes.length) throw new HttpError(400, "The file is empty.");
+  if (bytes.length > MAX_FILE_BYTES) throw new HttpError(413, `${name} is too large to save to Drive.`);
+  const { project } = await getProject(env, id);
+  if (!project.driveFolderId && !project.driveFolderUrl) throw new HttpError(409, `${project.name} has no Drive folder yet.`);
+  let folderId = project.driveFolderId;
+  try {
+    folderId ||= driveFolderId(project.driveFolderUrl);
+  } catch {
+    throw new HttpError(409, `The Drive link on ${project.name} isn't a link to a Drive folder.`);
+  }
+  const r = await driveCall(env, "saveFile", { folderId, path: `${folder}/${run}`, name, mimeType, data: bytes.toString("base64") });
+  return json({ folderUrl: r.folderUrl, fileUrl: r.fileUrl }, 201);
+}
+
+const qaView = (view) => ({ project: projectSummary(view), tasks: view.tasks.filter((t) => t.source) });
+
+async function routeQaTasks(env, id) {
+  const { project } = await getProject(env, id);
+  return json(qaView(await viewOne(env, project)));
+}
+
+// Adds the picked problems from a Seekr report as tasks in the QA list.
+async function routeAddQaTasks(env, id, body) {
+  const { project } = await getProject(env, id);
+  const site = cleanText(body.site);
+  const link = cleanUrl(body.link);
+  const tasks = [];
+  for (const item of Array.isArray(body.items) ? body.items.slice(0, 200) : []) {
+    const source = cleanSource({ tool: "seekr", site, key: item?.key });
+    const name = cleanText(item?.name, 300);
+    if (!source || !name || alreadyAdded([...project.tasks, ...tasks], source, cleanText(body.scannedAt, 40))) continue;
+    tasks.push({ ...makeTasks(QA_LIST, [name])[0], link, source });
+  }
+  if (body.trello && tasks.length > MAX_TRELLO_PER_CALL) throw new HttpError(400, `Add at most ${MAX_TRELLO_PER_CALL} tasks to Trello at a time.`);
+  if (!tasks.length) return json({ ...qaView(await viewOne(env, project)), added: 0 });
+  if (!project.categories.some((c) => c.name === QA_LIST)) {
+    await driveCall(env, "updateProject", { id, fields: { platform: project.platform, services: project.services, categories: [...project.categories, { name: QA_LIST, owner: "", type: "" }] } });
+  }
+  const r = await driveCall(env, "addTasks", { id, tasks });
+  let saved = r.project;
+  let trelloError = "";
+  if (body.trello) {
+    // The tasks are saved by now, so a Trello problem is reported without hiding that.
+    try { await sendTasks(env, normalizeProject(saved), tasks); } catch (e) { trelloError = e.message; }
+    saved = (await getProject(env, id)).project;
+  }
+  return json({ ...qaView(await viewOne(env, saved)), added: tasks.length, trelloError }, 201);
 }
 
 export async function handle(request, env) {
@@ -582,10 +656,13 @@ export async function handle(request, env) {
 
     requireEnv(env, ["TRELLO_KEY", "TRELLO_TOKEN", "TRELLO_BOARD_ID", "DRIVE_SCRIPT_URL", "DRIVE_SECRET"]);
     const method = request.method.toUpperCase();
+    const upload = path.match(/^\/api\/projects\/([^/]+)\/scan-files$/);
+    if (upload && method === "POST") return await routeScanFile(env, upload[1], request, url.searchParams);
     const body = ["POST", "PUT", "PATCH"].includes(method) ? await request.json().catch(() => ({})) : {};
 
     if (path === "/api/dashboard" && method === "GET") return await routeDashboard(env);
     if (path === "/api/settings" && method === "PUT") return await routeSaveSettings(env, body);
+    if (path === "/api/projects" && method === "GET") return await routeProjectList(env);
     if (path === "/api/projects" && method === "POST") return await routeCreate(env, body);
     if (path === "/api/library" && method === "POST") return await routeSaveToLibrary(env, body);
 
@@ -595,6 +672,9 @@ export async function handle(request, env) {
     if (m && method === "POST") return await routeDrive(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/tasks$/);
     if (m && method === "POST") return await routeAddTasks(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/qa$/);
+    if (m && method === "GET") return await routeQaTasks(env, m[1]);
+    if (m && method === "POST") return await routeAddQaTasks(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/trello$/);
     if (m && method === "POST") return await routeSendToTrello(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/tasks\/([^/]+)$/);

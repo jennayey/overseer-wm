@@ -2,11 +2,14 @@
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { saveIfConnected } from "@overseer/projects/save-files"
 import { ScanProgress } from "@overseer/reports/scan-progress"
 import { toast } from "@overseer/ui/sonner"
 import type { CustomScan } from "@/lib/audit/custom"
+import { driveFiles } from "@/lib/audit/drive-files"
 import { runAudit } from "@/lib/audit/scan-client"
 import { attempt, call } from "@/lib/client"
+import type { Audit } from "@/lib/server/store"
 import { useDownloads } from "./download-provider"
 
 /**
@@ -38,6 +41,17 @@ interface ScanApi {
 const Context = createContext<ScanApi>({ start: () => {}, stop: () => {}, active: new Set() })
 export const useScans = () => useContext(Context)
 
+/** Saves a finished scan's files to its project, if it has one. The next website doesn't wait for it. */
+async function saveToDrive(job: ScanJob) {
+  try {
+    const { audit } = await call<{ audit: Audit }>(`/api/audits/${job.id}`)
+    const { folder, files } = driveFiles(audit)
+    await saveIfConnected("supertool", job.id, folder, () => files)
+  } catch (err) {
+    toast.error(`The files of ${job.host} weren't saved to Drive`, { description: err instanceof Error ? err.message : undefined })
+  }
+}
+
 export function ScanProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const { cards } = useDownloads()
@@ -57,6 +71,7 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       try {
         const result = await runAudit(job.id, { maxPages: job.maxPages, custom: job.custom, signal: ctrl.signal, onStep: (step) => setState((s) => s && { ...s, step }) })
         if (result === "failed") failed++
+        else void saveToDrive(job)
       } catch (err) {
         if (ctrl.signal.aborted) break
         failed++
