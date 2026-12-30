@@ -8,15 +8,27 @@ const ownerOf = (p, list) => p.categories.find((c) => c.name.toLowerCase() === (
 
 const linkField = (l) => LINK_LABELS.find(([, words]) => words.test(l.label))?.[0];
 
-/** What the dashboard already knows, as form answers. Only filled fields are included. */
-export function prefill(p, dashboardLink, client) {
+const onlyFilled = (a) => Object.fromEntries(Object.entries(a).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
+
+/** What the client's record fills in on the form. */
+export function prefillClient(client) {
   const contact = client?.contacts[0];
-  const lists = p.categories.map((c) => c.name);
-  const a = {
-    client: p.client,
+  return onlyFilled({
+    client: client?.name,
     contact: contact && [contact.name, contact.role].filter(Boolean).join(", "),
     email: contact?.email,
     phone: contact?.phone,
+    website: client?.website,
+    driveFolder: client?.folderUrl,
+  });
+}
+
+/** What the dashboard already knows, as form answers. Only filled fields are included. */
+export function prefill(p, dashboardLink, client) {
+  const lists = p.categories.map((c) => c.name);
+  const a = {
+    ...prefillClient(client),
+    client: p.client,
     projectName: p.name,
     services: BRIEF_SERVICES.filter((s) => lists.includes(s) || p.services.includes(s)),
     platform: p.platform,
@@ -32,7 +44,7 @@ export function prefill(p, dashboardLink, client) {
     const key = linkField(l);
     if (key && !a[key]) a[key] = l.url;
   }
-  return Object.fromEntries(Object.entries(a).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
+  return onlyFilled(a);
 }
 
 const sameLink = (a, b) => (toWebsite(a) || a || "") === (toWebsite(b) || b || "");
@@ -119,5 +131,17 @@ export function briefRequest(project, client, answers) {
   return {
     id: project.id, client, docTitle: `${client} - Client brief`, prospect: project.kind === "prospect",
     clientTabs: clientTabs(a), projectTab: projectTab(a),
+  };
+}
+
+/**
+ * The same for a client without a project. The script always adds one tab after the client's own
+ * tabs, so the last of those goes in the project's place and the doc has no project tab yet.
+ */
+export function clientBriefRequest(client, answers) {
+  const tabs = clientTabs({ ...answers, client: client.name });
+  return {
+    id: client.id, client: client.folderName, docTitle: `${client.name} - Client brief`, prospect: client.stage === "prospect",
+    clientTabs: tabs.slice(0, -1), projectTab: { ...tabs.at(-1), children: [] },
   };
 }

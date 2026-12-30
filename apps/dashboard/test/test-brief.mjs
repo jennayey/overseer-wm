@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { handle } from "../lib/core.js";
+import { clientLinks } from "../lib/clients.js";
 import { changesToBody, prefill, projectChanges } from "../lib/brief.js";
 
 // ---- fake Google ----
@@ -232,6 +233,54 @@ assert.equal(files.get(r.data.briefDocId).parent, team.kids[1].kids[0]); assert.
   const a = prefill(d.projects.find((x) => x.id === "project-07"), "x", d.clients[0]);
   assert.deepEqual([a.client, a.contact, a.email, a.projectType, a.startDate], ["Rowan Group", "Kai, Owner", "kai@rowan.test", "Monthly retainer", "2027-01-05"]);
   assert.deepEqual(projectChanges(two.data, { ...a, projectType: "Monthly retainer", dueDate: "2027-02-01" }).map((x) => [x.key, x.body]), [["dueDate", { dueDate: "2027-02-01" }]]);
+}
+
+// a brief made on the client's page has only the client's tabs, and projects add theirs to it
+{
+  const c = (await call("POST", "/clients", { name: "Hazel", stage: "prospect", website: "hazel.test" })).data;
+  const make = (id, answers) => call("POST", `/clients/${id}/brief`, { answers });
+  const seen = async (id) => { const d = (await call("GET", "/dashboard")).data; return clientLinks(d.clients.find((x) => x.id === id), d.projects).briefUrl; };
+  assert.equal((await make("nope")).status, 404);
+  assert.equal((await make(c.id, { website: "javascript:alert(1)" })).status, 400);
+  const one = await make(c.id, { industry: "Food", website: "hazel.test" });
+  assert.equal(one.status, 201, JSON.stringify(one.data));
+  const d = one.data.client.briefDocId;
+  assert.equal(files.get(d).name, "Hazel - Client brief");
+  assert.equal(files.get(d).parent, team.kids.find((k) => k.name === "_prospects").kids.find((k) => k.name === "Hazel"));
+  assert.deepEqual(titles(docs.get(d)), ["Client", "Logins and access", "Links and assets"]);
+  assert.ok(docs.get(d).every((t) => !t.childTabs.length));
+  assert.equal(cellOf(find(d, "Client"), "Industry").text, "Food");
+  assert.equal(cellOf(find(d, "Links and assets"), "Live website").link, "https://hazel.test");
+  assert.equal(await seen(c.id), `https://docs.google.com/document/d/${d}/edit`);
+  // asking again changes nothing, and a rename keeps the same doc
+  assert.equal((await make(c.id)).data.client.briefDocId, d);
+  await call("PATCH", `/clients/${c.id}`, { name: "Hazel Group" });
+  add("project-08", { clientId: c.id });
+  assert.equal((await call("POST", "/projects/project-08/brief", {})).data.briefDocId, d);
+  assert.deepEqual(titles(docs.get(d)), ["Client", "Logins and access", "Links and assets", "Project project-08"]);
+  // the doc was put in the trash: the next project makes a new one and the client links to it
+  files.get(d).trashed = true;
+  add("project-09", { clientId: c.id });
+  const next = (await call("POST", "/projects/project-09/brief", {})).data.briefDocId;
+  assert.notEqual(next, d); assert.ok((await seen(c.id)).includes(next));
+
+  // removed and added again: the old doc is linked, not copied or changed
+  const elm = (await call("POST", "/clients", { name: "Elm" })).data;
+  const doc1 = (await make(elm.id)).data.client.briefDocId;
+  await call("DELETE", `/clients/${elm.id}`);
+  const again = (await call("POST", "/clients", { name: "elm" })).data;
+  const linked = (await make(again.id)).data;
+  assert.deepEqual([linked.client.briefDocId, linked.found], [doc1, true]);
+  assert.equal(docs.get(doc1).length, 3);
+  // ... and if that doc is in the trash they get a new one
+  await call("DELETE", `/clients/${again.id}`);
+  files.get(doc1).trashed = true;
+  const third = (await call("POST", "/clients", { name: "Elm" })).data;
+  failOn = "fill";
+  assert.notEqual((await make(third.id)).status, 201); failOn = "";
+  assert.equal(await seen(third.id), "", "a failed try doesn't link to the trashed doc");
+  const fresh = (await make(third.id)).data;
+  assert.notEqual(fresh.client.briefDocId, doc1); assert.equal(fresh.found, false);
 }
 
 // form rules: what is filled in, and what the "update the project too?" notice offers

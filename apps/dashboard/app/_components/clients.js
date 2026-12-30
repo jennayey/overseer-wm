@@ -5,6 +5,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 import { ListToolbar } from "@overseer/reports/list-toolbar";
 import { Badge } from "@overseer/ui/badge";
 import { Button } from "@overseer/ui/button";
@@ -209,11 +210,14 @@ export function ClientPage() {
             ))}
             {!c.contacts.length && <Hint>None yet</Hint>}
           </dd>
-          <dt>Drive folder</dt><dd>{c.folderUrl ? <a className={linkClass} href={c.folderUrl} target="_blank" rel="noreferrer">Open folder</a> : <Hint>Made with their first project folder</Hint>}</dd>
-          <dt>Brief</dt><dd>{c.briefUrl ? <a className={linkClass} href={c.briefUrl} target="_blank" rel="noreferrer">Open brief</a> : <Hint>Made from a project</Hint>}</dd>
+          <dt>Drive folder</dt><dd>{c.folderUrl ? <a className={linkClass} href={c.folderUrl} target="_blank" rel="noreferrer">Open folder</a> : <Hint>Shown here once they have a project folder</Hint>}</dd>
           {c.notes && <><dt>Notes</dt><dd className="whitespace-pre-wrap">{c.notes}</dd></>}
         </dl>
-        <Button variant="outline" className="justify-self-start" onClick={() => setEditing((v) => !v)}>{editing ? "Close client details" : "Edit client details"}</Button>
+        <div className="flex flex-wrap gap-2">
+          {c.briefUrl ? <Button asChild variant="outline"><a href={c.briefUrl} target="_blank" rel="noreferrer">See client brief <ExternalLink aria-hidden /></a></Button>
+            : <Button asChild variant="outline"><Link href={`/clients/${c.id}/brief`}>Create client brief</Link></Button>}
+          <Button variant="outline" onClick={() => setEditing((v) => !v)}>{editing ? "Close client details" : "Edit client details"}</Button>
+        </div>
         {editing && (
           <div className="border-t pt-5">
             <ClientForm start={{ name: c.name, folderName: c.folderName, stage: c.stage, website: c.website, contacts: c.contacts, notes: c.notes }}

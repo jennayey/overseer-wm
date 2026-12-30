@@ -18,10 +18,10 @@ import { GENERAL, DEFAULT_TEAM, DEFAULT_LISTS } from "../config/checklists.js";
 import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "../config/drive-folders.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
-import { STATUSES, isClientName, readStatus } from "./clients.js";
+import { STATUSES, clientKey, isClientName, readStatus } from "./clients.js";
 import { genericSteps, missingItems } from "./checklists.js";
 import { PLATFORMS, listName, servicesFromLists, sortServices, toWebsite } from "./entry.js";
-import { briefRequest, cleanAnswers, shownDate } from "./brief.js";
+import { briefRequest, cleanAnswers, clientBriefRequest, shownDate } from "./brief.js";
 import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
 const MAX_TRELLO_PER_CALL = 20;
@@ -153,7 +153,9 @@ async function loadData(env) {
   const records = (Array.isArray(stored.projects) ? stored.projects : []).filter((x) => x && !x.removed);
   const clients = records.filter((x) => x.type === "client").map(normalizeClient).filter((c) => c.id && c.name);
   const projects = records.filter((x) => x.type !== "client").map((p) => normalizeProject(p, clients)).filter((p) => p.id && p.name);
-  return { settings, clients, projects, version: d.version };
+  // Every brief ever made, also from removed records, so a client never gets a second doc.
+  const briefs = (Array.isArray(stored.projects) ? stored.projects : []).filter((x) => x?.briefDocId);
+  return { settings, clients, projects, briefs, version: d.version };
 }
 
 // ---------- settings ----------
@@ -249,6 +251,9 @@ function normalizeClient(m = {}) {
     notes: cleanText(m.notes, 2000),
     // The script finds the Drive folder and the brief by name, so a renamed client keeps the first one here.
     folderName: cleanText(m.folderName, 100) || name,
+    // Set when the brief was made on the client's page.
+    briefDocId: m.briefDocId || "",
+    briefClient: cleanText(m.briefClient),
     createdAt: m.createdAt || new Date().toISOString(),
   };
 }
@@ -690,10 +695,36 @@ async function routeCreateBrief(env, id, body) {
   if (record) {
     request.prospect = record.stage === "prospect";
     // The script finds the client's doc and folder by the name they were made with.
-    request.client = projects.find((p) => p.clientId === record.id && p.briefDocId)?.briefClient || record.folderName;
+    request.client = record.briefClient || projects.find((p) => p.clientId === record.id && p.briefDocId)?.briefClient || record.folderName;
   }
   const r = await driveCall(env, "createBrief", request);
+  // The client's first doc was in the trash, so the script made a new one.
+  if (record?.briefDocId && record.briefDocId !== r.project.briefDocId) {
+    await driveCall(env, "updateProject", { id: record.id, fields: briefFields(r.project) });
+  }
   return json(await viewOne(env, r.project, clients), 201);
+}
+
+const briefFields = (x) => ({ briefDocId: x.briefDocId || "", briefTabId: x.briefTabId || "", briefClient: x.briefClient || "" });
+
+// Makes the client's Google Doc before they have a project. Projects add their tabs to it later.
+async function routeCreateClientBrief(env, id, body) {
+  const { clients, briefs, settings } = await loadData(env);
+  const client = findClient(clients, id);
+  let answers;
+  try { answers = cleanAnswers(body.answers); } catch (e) { throw new HttpError(400, e.message); }
+  // A doc made from a project, or for a client of the same name that was removed, is linked to the
+  // client first. The script then hands it back if it still exists, and makes a new one if not.
+  const known = client.briefDocId ? null
+    : briefs.find((x) => x.clientId === id) || briefs.find((x) => clientKey(x.briefClient) === clientKey(client.folderName));
+  if (known) await driveCall(env, "updateProject", { id, fields: briefFields(known) });
+  try {
+    const r = await driveCall(env, "createBrief", { ...clientBriefRequest(client, answers), parentId: driveFolderId(settings.driveParent) });
+    return json({ client: normalizeClient(r.project), found: Boolean(known) && known.briefDocId === r.project.briefDocId }, 201);
+  } catch (e) {
+    if (known) await driveCall(env, "updateProject", { id, fields: briefFields({}) }).catch(() => null);
+    throw e;
+  }
 }
 
 // Copies one dated note to the brief's Notes tab.
@@ -945,6 +976,8 @@ export async function handle(request, env) {
     let m = path.match(/^\/api\/clients\/([^/]+)$/);
     if (m && method === "PATCH") return await routeUpdateClient(env, m[1], body);
     if (m && method === "DELETE") return await routeRemoveClient(env, m[1]);
+    m = path.match(/^\/api\/clients\/([^/]+)\/brief$/);
+    if (m && method === "POST") return await routeCreateClientBrief(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)$/);
     if (m && method === "PATCH") return await routeUpdate(env, m[1], body);
     if (m && method === "DELETE") return await routeRemoveProject(env, m[1]);

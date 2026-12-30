@@ -22,10 +22,10 @@ export function readStatus(m) {
 /** True when the name belongs to this client: its own, or the older one its Drive folder still has. */
 export const isClientName = (c, name) => [c.name, c.folderName].some((x) => clientKey(x) === clientKey(name));
 
-/** The client's Drive folder and brief. They are made with a project, so they are read from there. */
+/** The client's Drive folder and brief. The folder is read from their projects. The brief can also be made on the client. */
 export function clientLinks(client, projects) {
   const own = projects.filter((p) => p.clientId === client.id);
-  const doc = own.find((p) => p.briefDocId);
+  const doc = client.briefDocId ? client : own.find((p) => p.briefDocId);
   return {
     folderUrl: own.find((p) => p.clientFolderUrl)?.clientFolderUrl || "",
     briefUrl: doc ? `https://docs.google.com/document/d/${doc.briefDocId}/edit` : "",
