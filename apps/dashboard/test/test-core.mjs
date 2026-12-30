@@ -146,7 +146,7 @@ assert.match(r.data.error, /Paste the latest/, "an old Apps Script says what to 
 scriptVersion = 5;
 r = await call("POST", "/api/projects", { name: "Acme Bakery", createDrive: true });
 assert.equal(r.status, 400);
-assert.match(r.data.error, /client name/);
+assert.match(r.data.error, /Pick a client/);
 r = await call("POST", "/api/projects", {
   name: "Acme Bakery", client: "Acme", categories: ["Website", "SEO", "Nonsense"], team: ["Ana", "Ben"],
   owners: { General: "Ana", Website: "Ana", SEO: "Ben" }, createDrive: true,
@@ -181,7 +181,7 @@ const kickoff = proj.tasks.find((t) => t.name === "Kickoff");
 r = await call("POST", `/api/projects/${proj.id}/trello`, { taskIds: [kickoff.id, audit.id] });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 const newCards = board.cards.slice(cardsBefore);
-assert.deepEqual(newCards.map((c) => [c.name, c.idList]), [["Acme Bakery - General | Kickoff", "list-backlog"], ["Acme Bakery - SEO | Audit", "list-backlog"]]);
+assert.deepEqual(newCards.map((c) => [c.name, c.idList]), [["Acme - Acme Bakery - General | Kickoff", "list-backlog"], ["Acme - Acme Bakery - SEO | Audit", "list-backlog"]]);
 assert.match(newCards[0].desc, /drive.google.com/);
 const k2 = r.data.tasks.find((t) => t.id === kickoff.id);
 assert.deepEqual([k2.trello.state, k2.trello.list], ["open", "Backlog"]);
@@ -219,7 +219,7 @@ const before = board.cards.length;
 r = await call("POST", `/api/projects/${proj.id}/tasks`, { category: "SEO", name: "Fix 404s", trello: true });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(board.cards.length, before + 1);
-assert.equal(board.cards.at(-1).name, "Acme Bakery - SEO | Fix 404s");
+assert.equal(board.cards.at(-1).name, "Acme - Acme Bakery - SEO | Fix 404s");
 assert.equal(r.data.tasks.find((t) => t.name === "Fix 404s").trello.list, "Backlog");
 // deleting a task deletes its Trello card for good
 const fix = r.data.tasks.find((t) => t.name === "Fix 404s");
@@ -275,7 +275,10 @@ assert.deepEqual(p.team, ["Ana", "Cy"]);
 assert.equal(p.categories.find((c) => c.name === "SEO").owner, "Cy");
 assert.deepEqual(p.links, [{ label: "Figma", url: "https://figma.com/x" }]);
 const cy = r.data.workload.find((w) => w.name === "Cy");
-assert.deepEqual([cy.activeProjects, cy.ownedLists, cy.openTasks], [1, 1, 4]);
+assert.equal(cy.activeProjects, 0, "projects on hold don't count");
+await call("PATCH", `/api/projects/${proj.id}`, { status: "active" });
+r = await call("GET", "/api/dashboard");
+assert.deepEqual(r.data.workload.filter((w) => w.name === "Cy").map((w) => [w.activeProjects, w.ownedLists, w.openTasks, w.projectNames]), [[1, 1, 4, ["Acme Bakery (Acme)"]]]);
 assert.equal(r.data.workload.find((w) => w.name === "Ben").activeProjects, 0);
 
 // Drive folder later needs a client
@@ -285,7 +288,9 @@ assert.equal(r.data.driveFolderUrl, "");
 {
   const id = r.data.id;
   assert.equal((await call("POST", `/api/projects/${id}/drive`, {})).status, 400);
-  r = await call("POST", `/api/projects/${id}/drive`, { client: "No Drive" });
+  const c = await call("POST", "/api/clients", { name: "No Drive" });
+  await call("PATCH", `/api/projects/${id}`, { clientId: c.data.id });
+  r = await call("POST", `/api/projects/${id}/drive`);
   assert.equal(r.data.client, "No Drive");
 }
 assert.equal(r.data.driveFolderUrl, "https://drive.google.com/drive/folders/drive1");
@@ -357,32 +362,32 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   driveData.projects.push({ id: "old-entry-1", name: "Old entry", tasks: [] });
   let x = await call("GET", "/api/dashboard");
   assert.equal(x.data.projects.find((p) => p.id === "old-entry-1").kind, "project", "old entries are projects");
-  x = await call("POST", "/api/projects", { name: "Acme pitch", kind: "prospect", client: "Acme", website: "www.acme.com/", createDrive: true });
+  x = await call("POST", "/api/projects", { name: "Acme pitch", status: "prospect", client: "Acme", website: "www.acme.com/", createDrive: true });
   assert.equal(x.status, 201, JSON.stringify(x.data));
   assert.equal(x.data.kind, "prospect");
   assert.equal(x.data.website, "https://www.acme.com");
   const before = x.data;
   assert.equal(driveCalls.findLast((c) => c.action === "createProjectFolder").prospect, true);
   signFails = true;
-  assert.equal((await call("PATCH", `/api/projects/${before.id}`, { kind: "project" })).status, 502);
+  assert.equal((await call("PATCH", `/api/projects/${before.id}`, { status: "active" })).status, 502);
   x = await call("GET", "/api/dashboard");
   assert.equal(x.data.projects.find((p) => p.id === before.id).kind, "prospect", "the tag stays when the move fails");
   signFails = false;
-  x = await call("PATCH", `/api/projects/${before.id}`, { kind: "project" });
+  x = await call("PATCH", `/api/projects/${before.id}`, { status: "active" });
   assert.equal(driveCalls.findLast((c) => c.action === "signClient").clientFolderId, "client1");
   const signs = () => driveCalls.filter((c) => c.action === "signClient").length;
   const count = signs();
-  await call("PATCH", `/api/projects/${before.id}`, { kind: "project" });
+  await call("PATCH", `/api/projects/${before.id}`, { status: "active" });
   assert.equal(signs(), count, "saving a project again moves nothing");
   // a new folder link replaces the saved folder id
   const y = await call("PATCH", `/api/projects/${before.id}`, { driveFolderUrl: "https://drive.google.com/drive/folders/other123456" });
   assert.equal(y.data.driveFolderId, "");
   driveData.projects.find((p) => p.id === before.id).driveFolderId = before.driveFolderId;
   driveData.projects.find((p) => p.id === before.id).driveFolderUrl = before.driveFolderUrl;
-  assert.deepEqual(x.data, { ...before, kind: "project" }, "converting changes only the tag");
+  assert.deepEqual(x.data, { ...before, kind: "project", status: "active" }, "converting changes only the tag");
   x = await call("PATCH", `/api/projects/${before.id}`, { client: "Acme" });
   assert.equal(x.data.kind, "project");
-  assert.equal((await call("PATCH", `/api/projects/${before.id}`, { kind: "nope" })).status, 400);
+  assert.equal((await call("PATCH", `/api/projects/${before.id}`, { status: "nope" })).status, 400);
   for (const website of ["not a site", "javascript:alert(1)", "ftp://acme.com", "acme", "me@acme.com", "1.2"]) assert.equal((await call("PATCH", `/api/projects/${before.id}`, { website })).status, 400, website);
   assert.equal((await call("PATCH", `/api/projects/${before.id}`, { website: "" })).data.website, "");
 }
@@ -396,7 +401,7 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   assert.deepEqual(x.data.services, ["SEO", "GHL", "Care"], "the usual order, then others; QA and General aren't services");
   x = await call("PATCH", "/api/projects/old-entry-2", { services: [] });
   assert.deepEqual(x.data.services, [], "no services stays empty");
-  x = await call("POST", "/api/projects", { name: "SEO pitch", kind: "prospect", categories: ["SEO"] });
+  x = await call("POST", "/api/projects", { name: "SEO pitch", status: "prospect", categories: ["SEO"] });
   assert.deepEqual(x.data.services, ["SEO"]);
   assert.deepEqual([[], ["SEO"], ["SEO", "GHL"], SERVICES, ["SEO", "Website", "GHL"], ["Website", "Design"], [...SERVICES, "Care"]].map(servicesLabel),
     ["", "SEO only", "SEO + GHL", "All services", "All services", "Website + Design", "All services + Care"]);

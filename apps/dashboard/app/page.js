@@ -1,5 +1,5 @@
 "use client";
 
-import { ProjectsPage } from "./_components/dashboard.js";
+import { ClientsPage } from "./_components/clients.js";
 
-export default ProjectsPage;
+export default ClientsPage;

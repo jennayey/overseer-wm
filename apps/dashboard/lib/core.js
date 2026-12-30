@@ -9,7 +9,7 @@
 //     The Apps Script also creates project folders.
 //   * Trello: nothing is created until you click "Add to Trello" on a task.
 //     Then one card goes into the board's "Backlog" list (TRELLO_LIST_NAME),
-//     titled "<Project> - <Category> | <Task>".
+//     titled "<Client> - <Project> - <Category> | <Task>".
 //   * Done: tick a task in the dashboard. If the task is on Trello, ticking it
 //     also marks the Trello card complete, and completing the card in Trello
 //     shows the task as done here.
@@ -18,9 +18,10 @@ import { GENERAL, DEFAULT_TEAM, DEFAULT_LISTS } from "../config/checklists.js";
 import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "../config/drive-folders.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
+import { STATUSES, clientKey, isClientName, readStatus } from "./clients.js";
 import { genericSteps, missingItems } from "./checklists.js";
 import { PLATFORMS, listName, servicesFromLists, sortServices, toWebsite } from "./entry.js";
-import { briefRequest, cleanAnswers, shownDate } from "./brief.js";
+import { briefRequest, cleanAnswers, clientBriefRequest, shownDate } from "./brief.js";
 import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
 const MAX_TRELLO_PER_CALL = 20;
@@ -72,6 +73,13 @@ function cleanServices(v, lists) {
   return sortServices(v.map(cleanCategory).filter((x) => x && x !== GENERAL && x !== QA_LIST)).slice(0, 20);
 }
 
+// A day from a date field, such as "2027-01-05". Empty is fine.
+function cleanDay(v) {
+  const day = String(v || "").trim();
+  if (day && !shownDate(day)) throw new HttpError(400, `"${cleanText(day, 40)}" isn't a date.`);
+  return day;
+}
+
 function cleanText(s, max = 200) {
   return String(s ?? "").trim().slice(0, max);
 }
@@ -95,7 +103,7 @@ function newId() {
 }
 
 function cardTitle(project, task) {
-  return `${project.name} - ${task.category} | ${task.name}`.slice(0, 500);
+  return `${project.client ? `${project.client} - ` : ""}${project.name} - ${task.category} | ${task.name}`.slice(0, 500);
 }
 
 function cardDescription(project, task) {
@@ -141,10 +149,13 @@ async function loadData(env) {
   }
   const stored = d.data || {};
   const settings = stored.settings ? genericSteps(upgradeDesignDraft(validateSettings({ ...stored.settings, lists: renameWebflow(stored.settings.lists) }))) : defaultSettings();
-  const projects = (Array.isArray(stored.projects) ? stored.projects : [])
-    .map(normalizeProject)
-    .filter((p) => p.id && p.name);
-  return { settings, projects, version: d.version };
+  // Clients are kept in the same list. Removed records stay in the file but are never shown.
+  const records = (Array.isArray(stored.projects) ? stored.projects : []).filter((x) => x && !x.removed);
+  const clients = records.filter((x) => x.type === "client").map(normalizeClient).filter((c) => c.id && c.name);
+  const projects = records.filter((x) => x.type !== "client").map((p) => normalizeProject(p, clients)).filter((p) => p.id && p.name);
+  // Every brief ever made, also from removed records, so a client never gets a second doc.
+  const briefs = (Array.isArray(stored.projects) ? stored.projects : []).filter((x) => x?.briefDocId);
+  return { settings, clients, projects, briefs, version: d.version };
 }
 
 // ---------- settings ----------
@@ -229,17 +240,51 @@ function cleanPlatform(m) {
   return Array.isArray(m.categories) && m.categories.some((c) => cleanText(c.name).toLowerCase() === "webflow") ? "Webflow" : "";
 }
 
-function normalizeProject(m = {}) {
+function normalizeClient(m = {}) {
+  const name = cleanText(m.name, 100);
+  return {
+    id: cleanText(m.id, 64),
+    name,
+    stage: m.stage === "client" ? "client" : "prospect",
+    website: cleanText(m.website, 300),
+    contacts: cleanContacts(m.contacts),
+    notes: cleanText(m.notes, 2000),
+    // The script finds the Drive folder and the brief by name, so a renamed client keeps the first one here.
+    folderName: cleanText(m.folderName, 100) || name,
+    // Set when the brief was made on the client's page.
+    briefDocId: m.briefDocId || "",
+    briefClient: cleanText(m.briefClient),
+    createdAt: m.createdAt || new Date().toISOString(),
+  };
+}
+
+function cleanContacts(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 20)
+    .map((c) => ({ name: cleanText(c?.name, 100), role: cleanText(c?.role, 100), email: cleanText(c?.email, 200), phone: cleanText(c?.phone, 60) }))
+    .filter((c) => c.name || c.role || c.email || c.phone);
+}
+
+// `clients` gives a project its client's current name and website.
+function normalizeProject(m = {}, clients = []) {
   const categories = cleanCategories(m.categories);
+  const client = clients.find((c) => c.id === m.clientId);
   return {
     id: cleanText(m.id, 64),
     name: cleanText(m.name, 100),
-    // Entries saved before the tag existed are projects.
-    kind: m.kind === "prospect" ? "prospect" : "project",
+    // Whether this work was ever signed. A paused or lost pitch stays a prospect here.
+    kind: m.kind === "prospect" || m.status === "prospect" ? "prospect" : "project",
+    status: readStatus(m),
+    retainer: Boolean(m.retainer),
+    startDate: cleanText(m.startDate, 10),
+    dueDate: cleanText(m.dueDate, 10),
     services: cleanServices(m.services, categories),
     platform: cleanPlatform(m),
-    client: cleanText(m.client),
+    clientId: client?.id || "",
+    // Without a client record this is the name someone typed on the project.
+    client: client?.name || cleanText(m.client),
+    // Empty means the project is about the client's own website.
     website: cleanText(m.website, 300),
+    clientWebsite: client?.website || "",
     categories,
     tasks: Array.isArray(m.tasks) ? m.tasks.filter((t) => !t?.removed).map(normalizeTask).filter((t) => t.id && t.name) : [],
     team: Array.isArray(m.team) ? m.team.map((t) => cleanText(t, 80)).filter(Boolean) : [],
@@ -258,7 +303,6 @@ function normalizeProject(m = {}) {
     briefClient: cleanText(m.briefClient),
     notes: cleanText(m.notes, 2000),
     scanNotes: cleanScanNotes(m.scanNotes),
-    status: ["active", "on hold", "done"].includes(m.status) ? m.status : "active",
     createdAt: m.createdAt || new Date().toISOString(),
   };
 }
@@ -308,14 +352,14 @@ function buildView(projects, snapshot, team) {
     p.team.forEach((n) => names.add(n));
     p.categories.forEach((c) => c.owner && names.add(c.owner));
   }
-  const active = view.filter((p) => p.status !== "done");
+  const active = view.filter((p) => p.status === "active" || p.status === "prospect");
   const workload = [...names].map((name) => {
     const onProjects = active.filter((p) => p.team.includes(name) || p.categories.some((c) => c.owner === name));
     const owned = active.flatMap((p) => p.categories.filter((c) => c.owner === name));
     return {
       name,
       activeProjects: onProjects.length,
-      projectNames: onProjects.map((p) => p.name),
+      projectNames: onProjects.map((p) => (p.client ? `${p.name} (${p.client})` : p.name)),
       ownedLists: owned.length,
       openTasks: owned.reduce((a, c) => a + (c.total - c.done), 0),
     };
@@ -338,8 +382,8 @@ async function saveTrelloCompletions(env, projects, snapshot) {
   }
 }
 
-async function viewOne(env, project) {
-  project = normalizeProject(project);
+async function viewOne(env, project, clients) {
+  project = normalizeProject(project, clients);
   let snapshot = null;
   if (project.tasks.some((t) => t.trelloCardId)) snapshot = await trelloSnapshot(env).catch(() => null);
   await saveTrelloCompletions(env, [project], snapshot);
@@ -349,10 +393,11 @@ async function viewOne(env, project) {
 // ---------- routes ----------
 
 async function routeDashboard(env) {
-  const [{ settings, projects }, snapshot] = await Promise.all([loadData(env), trelloSnapshot(env)]);
+  const [{ settings, clients, projects }, snapshot] = await Promise.all([loadData(env), trelloSnapshot(env)]);
   await saveTrelloCompletions(env, projects, snapshot);
   return json({
     settings,
+    clients,
     board: { name: snapshot.board.name, url: snapshot.board.url, list: trelloListName(env) },
     ...buildView(projects, snapshot, settings.team),
   });
@@ -385,10 +430,10 @@ async function routeAddToProjects(env, body) {
 
 // Makes the project's folder, with everything in it, inside the client's folder.
 // Returns the fields to save on the project.
-async function makeProjectFolder(env, settings, { name, client, kind, createdAt }) {
-  if (!client) throw new HttpError(400, `Add a client name to ${name} first. Its Drive folder goes inside the client's folder.`);
+async function makeProjectFolder(env, settings, { name, client, status, createdAt }, record) {
+  if (!client) throw new HttpError(400, `Pick a client for ${name} first. Its Drive folder goes inside the client's folder.`);
   const r = await driveCall(env, "createProjectFolder", {
-    parentId: driveFolderId(settings.driveParent), client, prospect: kind === "prospect", name, date: createdAt,
+    parentId: driveFolderId(settings.driveParent), client: record?.folderName || client, prospect: record ? record.stage === "prospect" : status === "prospect", name, date: createdAt,
     topFolders: TOP_FOLDERS, clientFolders: CLIENT_FOLDERS, folders: PROJECT_FOLDERS,
   });
   return { driveFolderUrl: r.url, driveFolderId: r.id, clientFolderUrl: r.clientUrl, clientFolderId: r.clientId };
@@ -404,10 +449,19 @@ async function routeCreate(env, body) {
     .filter((l) => l && String(l.url || "").trim())
     .map((l) => ({ label: cleanText(l.label, 60) || "Link", url: cleanUrl(l.url) }));
 
-  const { settings, projects } = await loadData(env);
-  if (projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-    throw new HttpError(409, `A project or prospect named "${name}" already exists.`);
+  const dates = { startDate: cleanDay(body.startDate), dueDate: cleanDay(body.dueDate) };
+
+  const data = await loadData(env);
+  const { settings, clients, projects } = data;
+  // The screens always send a client. A project without one waits under "No client yet".
+  const client = body.clientId ? findClient(clients, body.clientId) : null;
+  if (projects.some((p) => p.clientId === (client?.id || "") && sameName(p.name, name))) {
+    throw new HttpError(409, `${client ? `${client.name} already has a project` : "There is already a project"} named "${name}".`);
   }
+  // A finished project from before: it only points to the folder it already has.
+  const imported = body.imported ? importedFolder(body.driveFolderUrl) : null;
+  const same = imported && projects.find((p) => p.driveFolderId === imported.driveFolderId || p.driveFolderUrl === imported.driveFolderUrl);
+  if (same) throw new HttpError(409, `That Drive folder already belongs to ${same.name}${same.client ? ` (${same.client})` : ""}.`);
   // Library categories keep their Settings order; custom ones follow in the order given.
   const known = settings.lists.map((l) => l.name);
   const picked = [];
@@ -420,14 +474,18 @@ async function routeCreate(env, body) {
   const categoryNames = [GENERAL, ...known.filter((n) => picked.includes(n)), ...picked.filter((c) => !known.includes(c))];
   const custom = body.checklists && typeof body.checklists === "object" ? body.checklists : {};
   const typeOf = Object.fromEntries(categoryNames.map((c) => [c, pickType(settings, c, body.types && body.types[c])]));
-  const tasks = categoryNames.flatMap((c) =>
+  const tasks = imported ? [] : categoryNames.flatMap((c) =>
     makeTasks(c, custom[c] !== undefined ? custom[c] : typeOf[c]?.tasks || settings.lists.find((l) => l.name === c)?.tasks || [])
   );
 
   const project = normalizeProject({
     id: newId(),
     name,
-    kind: body.kind,
+    clientId: client?.id,
+    status: imported ? "done" : STATUSES.includes(body.status) ? body.status : client?.stage === "prospect" ? "prospect" : "active",
+    retainer: body.retainer,
+    ...dates,
+    ...imported,
     services: body.services,
     platform: PLATFORMS.includes(body.platform) ? body.platform : "",
     client: body.client,
@@ -438,10 +496,17 @@ async function routeCreate(env, body) {
     links,
     briefUrl,
     notes: body.notes,
-  });
-  if (body.createDrive) Object.assign(project, await makeProjectFolder(env, settings, project));
+  }, clients);
+  if (project.status === "active") await signFor(env, data, project, client);
+  if (body.createDrive && !imported) Object.assign(project, await makeProjectFolder(env, settings, project, client));
   await driveCall(env, "createProject", { project });
-  return json(await viewOne(env, project), 201);
+  return json(await viewOne(env, project, clients), 201);
+}
+
+function importedFolder(link) {
+  const driveFolderUrl = cleanUrl(link);
+  if (!/\/folders\//.test(driveFolderUrl)) throw new HttpError(400, "Paste the link to the project's folder in Google Drive.");
+  return { driveFolderUrl, driveFolderId: driveFolderId(driveFolderUrl) };
 }
 
 // For a library list with types, the chosen type (or the first one). Null otherwise.
@@ -458,6 +523,33 @@ async function getProject(env, id) {
   const project = data.projects.find((p) => p.id === id);
   if (!project) throw new HttpError(404, "Project not found.");
   return { ...data, project };
+}
+
+function findClient(clients, id) {
+  const client = clients.find((c) => c.id === id);
+  if (!client) throw new HttpError(404, "That client wasn't found. Refresh the page and try again.");
+  return client;
+}
+
+// The client signed: their folder leaves _prospects and the tag changes. The move comes first,
+// so if it fails the tag stays and it can be tried again.
+async function signClient(env, { settings, projects, version }, client) {
+  if (client.stage === "client") return;
+  if (version >= CLIENT_FOLDER_VERSION) {
+    const clientFolderId = projects.find((p) => p.clientId === client.id && p.clientFolderId)?.clientFolderId || "";
+    await driveCall(env, "signClient", { parentId: driveFolderId(settings.driveParent), clientFolderId, client: client.folderName });
+  }
+  await driveCall(env, "updateProject", { id: client.id, fields: { stage: "client" } });
+  client.stage = "client";
+}
+
+// Active work means the client signed. A project without a client record still moves the folder of the name on it.
+async function signFor(env, data, project, client) {
+  if (client) return signClient(env, data, client);
+  const name = project.client || project.briefClient;
+  if (project.kind === "prospect" && data.version >= CLIENT_FOLDER_VERSION && (project.clientFolderId || name)) {
+    await driveCall(env, "signClient", { parentId: driveFolderId(data.settings.driveParent), clientFolderId: project.clientFolderId, client: name });
+  }
 }
 
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -478,21 +570,27 @@ function listsForServices(project, settings, services, types) {
 }
 
 async function routeUpdate(env, id, body) {
-  const { project, settings, version } = await getProject(env, id);
+  const data = await getProject(env, id);
+  const { project, clients, settings } = data;
   const fields = {};
-  if ("kind" in body) {
-    if (!["project", "prospect"].includes(body.kind)) throw new HttpError(400, "Pick Project or Prospect.");
-    fields.kind = body.kind;
+  if ("status" in body) {
+    if (!STATUSES.includes(body.status)) throw new HttpError(400, "Pick Active, Prospect, On hold or Done.");
+    fields.status = body.status;
+    // Pausing or finishing says nothing about whether the work was signed.
+    if (body.status === "active") fields.kind = "project";
+    if (body.status === "prospect") fields.kind = "prospect";
   }
+  if ("clientId" in body) fields.clientId = findClient(clients, body.clientId).id;
+  if ("retainer" in body) fields.retainer = Boolean(body.retainer);
+  if ("startDate" in body) fields.startDate = cleanDay(body.startDate);
+  if ("dueDate" in body) fields.dueDate = cleanDay(body.dueDate);
   if (Array.isArray(body.services)) fields.services = cleanServices(body.services);
   if ("platform" in body) fields.platform = PLATFORMS.includes(body.platform) ? body.platform : "";
   if ("website" in body) fields.website = cleanWebsite(body.website);
-  if ("client" in body) fields.client = cleanText(body.client);
   if ("team" in body) fields.team = normalizeProject({ team: body.team }).team;
   if ("notes" in body) fields.notes = cleanText(body.notes, 2000);
   // A dated note from a scan, added after the ones already there.
   if (body.addScanNote) fields.scanNotes = cleanScanNotes([...project.scanNotes, { date: new Date().toISOString().slice(0, 10), text: body.addScanNote }]);
-  if ("status" in body) fields.status = normalizeProject({ status: body.status }).status;
   if ("briefUrl" in body) fields.briefUrl = cleanUrl(body.briefUrl);
   if ("driveFolderUrl" in body) {
     fields.driveFolderUrl = cleanUrl(body.driveFolderUrl);
@@ -509,9 +607,10 @@ async function routeUpdate(env, id, body) {
     // The lists are saved under their new names, so keep the platform the old name gave.
     fields.platform ??= project.platform;
   }
-  // A signed client's folder leaves _prospects. This comes first, so if it fails the tag stays and it can be tried again.
-  if (fields.kind === "project" && project.kind === "prospect" && version >= CLIENT_FOLDER_VERSION && (project.clientFolderId || project.client || project.briefClient)) {
-    await driveCall(env, "signClient", { parentId: driveFolderId(settings.driveParent), clientFolderId: project.clientFolderId, client: project.client || project.briefClient });
+  const status = fields.status ?? project.status;
+  const clientId = fields.clientId ?? project.clientId;
+  if (status === "active" && (status !== project.status || clientId !== project.clientId)) {
+    await signFor(env, data, project, clients.find((c) => c.id === clientId));
   }
   // A new service brings its task list. A service that is taken off leaves its list and tasks on the project.
   const added = listsForServices(project, settings, fields.services || [], body.types);
@@ -521,38 +620,121 @@ async function routeUpdate(env, id, body) {
     fields.platform ??= project.platform;
   }
   const r = await driveCall(env, "updateProject", { id, fields });
-  return json(await viewOne(env, r.project));
+  return json(await viewOne(env, r.project, clients));
 }
 
-async function routeDrive(env, id, body) {
-  const { project, settings } = await getProject(env, id);
-  if (project.driveFolderUrl) return json(await viewOne(env, project));
-  const client = cleanText(body.client) || project.client;
-  const drive = await makeProjectFolder(env, settings, { ...project, client });
-  const r = await driveCall(env, "updateProject", { id, fields: { client, ...drive } });
-  return json(await viewOne(env, r.project));
+// Hides the project. Its record stays in the data file, and Trello and Drive aren't touched.
+async function routeRemoveProject(env, id) {
+  await getProject(env, id);
+  await driveCall(env, "updateProject", { id, fields: { removed: true } });
+  return json({ ok: true });
+}
+
+// ---------- clients ----------
+
+function clientName(value, clients) {
+  const name = cleanText(value, 100).replace(/[|]/g, "-").replace(/\s+/g, " ");
+  if (!name) throw new HttpError(400, "Give the client a name.");
+  const taken = clients.find((c) => isClientName(c, name));
+  if (taken) throw new HttpError(409, sameName(taken.name, name) ? `There is already a client named "${taken.name}".` : `${taken.name}'s Drive folder is already named "${taken.folderName}". Pick another name.`);
+  return name;
+}
+
+async function routeCreateClient(env, body) {
+  const website = cleanWebsite(body.website);
+  const { clients } = await loadData(env);
+  const client = normalizeClient({ id: newId(), name: clientName(body.name, clients), stage: body.stage, website, contacts: body.contacts, notes: body.notes });
+  await driveCall(env, "createProject", { project: { type: "client", ...client } });
+  return json(client, 201);
+}
+
+async function routeUpdateClient(env, id, body) {
+  const data = await loadData(env);
+  const client = findClient(data.clients, id);
+  const fields = {};
+  // The folder keeps its name in Drive, so a rename remembers it.
+  if ("name" in body) Object.assign(fields, { name: clientName(body.name, data.clients.filter((c) => c !== client)), folderName: client.folderName });
+  if ("website" in body) fields.website = cleanWebsite(body.website);
+  if ("contacts" in body) fields.contacts = cleanContacts(body.contacts);
+  if ("notes" in body) fields.notes = cleanText(body.notes, 2000);
+  if ("stage" in body) {
+    if (!["client", "prospect"].includes(body.stage)) throw new HttpError(400, "Pick Client or Prospect.");
+    if (body.stage === "client") await signClient(env, data, client);
+    else fields.stage = "prospect";
+  }
+  const r = await driveCall(env, "updateProject", { id, fields });
+  return json(normalizeClient(r.project));
+}
+
+async function routeRemoveClient(env, id) {
+  const { clients, projects } = await loadData(env);
+  const client = findClient(clients, id);
+  if (projects.some((p) => p.clientId === id)) throw new HttpError(409, `${client.name} still has projects. Move or remove them first.`);
+  await driveCall(env, "updateProject", { id, fields: { removed: true } });
+  return json({ ok: true });
+}
+
+async function routeDrive(env, id) {
+  const { project, clients, settings } = await getProject(env, id);
+  if (project.driveFolderUrl) return json(await viewOne(env, project, clients));
+  const fields = await makeProjectFolder(env, settings, project, clients.find((c) => c.id === project.clientId));
+  const r = await driveCall(env, "updateProject", { id, fields });
+  return json(await viewOne(env, r.project, clients));
 }
 
 // Makes the client's Google Doc, or adds this project's tab to the one they already have.
 async function routeCreateBrief(env, id, body) {
-  const { project, settings } = await getProject(env, id);
+  const { project, projects, clients, settings } = await getProject(env, id);
   if (project.briefUrl) throw new HttpError(409, `${project.name} already has a brief link. To make a new brief, clear that link in the project settings first.`);
-  const client = cleanText(body.client).replace(/\s+/g, " ");
-  if (!client) throw new HttpError(400, "Pick a client, or add a new one.");
+  const record = clients.find((c) => c.id === project.clientId);
+  const client = record?.name || cleanText(body.client).replace(/\s+/g, " ");
+  if (!client) throw new HttpError(400, `Pick a client for ${project.name} first.`);
   let answers;
   try { answers = cleanAnswers(body.answers); } catch (e) { throw new HttpError(400, e.message); }
-  const r = await driveCall(env, "createBrief", { ...briefRequest(project, client, answers), parentId: driveFolderId(settings.driveParent) });
-  return json(await viewOne(env, r.project), 201);
+  const request = { ...briefRequest(project, client, answers), parentId: driveFolderId(settings.driveParent) };
+  if (record) {
+    request.prospect = record.stage === "prospect";
+    // The script finds the client's doc and folder by the name they were made with.
+    request.client = record.briefClient || projects.find((p) => p.clientId === record.id && p.briefDocId)?.briefClient || record.folderName;
+  }
+  const r = await driveCall(env, "createBrief", request);
+  // The client's first doc was in the trash, so the script made a new one.
+  if (record?.briefDocId && record.briefDocId !== r.project.briefDocId) {
+    await driveCall(env, "updateProject", { id: record.id, fields: briefFields(r.project) });
+  }
+  return json(await viewOne(env, r.project, clients), 201);
+}
+
+const briefFields = (x) => ({ briefDocId: x.briefDocId || "", briefTabId: x.briefTabId || "", briefClient: x.briefClient || "" });
+
+// Makes the client's Google Doc before they have a project. Projects add their tabs to it later.
+async function routeCreateClientBrief(env, id, body) {
+  const { clients, briefs, settings } = await loadData(env);
+  const client = findClient(clients, id);
+  let answers;
+  try { answers = cleanAnswers(body.answers); } catch (e) { throw new HttpError(400, e.message); }
+  // A doc made from a project, or for a client of the same name that was removed, is linked to the
+  // client first. The script then hands it back if it still exists, and makes a new one if not.
+  const known = client.briefDocId ? null
+    : briefs.find((x) => x.clientId === id) || briefs.find((x) => clientKey(x.briefClient) === clientKey(client.folderName));
+  if (known) await driveCall(env, "updateProject", { id, fields: briefFields(known) });
+  try {
+    const r = await driveCall(env, "createBrief", { ...clientBriefRequest(client, answers), parentId: driveFolderId(settings.driveParent) });
+    return json({ client: normalizeClient(r.project), found: Boolean(known) && known.briefDocId === r.project.briefDocId }, 201);
+  } catch (e) {
+    if (known) await driveCall(env, "updateProject", { id, fields: briefFields({}) }).catch(() => null);
+    throw e;
+  }
 }
 
 // Copies one dated note to the brief's Notes tab.
 async function routeAddBriefNote(env, id, body) {
-  const { project } = await getProject(env, id);
+  const { project, clients } = await getProject(env, id);
   const note = project.scanNotes.find((n) => n.date === body.date && n.text === body.text);
   if (!note) throw new HttpError(404, "That note wasn't found. Refresh the page and try again.");
   if (!project.briefDocId) throw new HttpError(409, "Create the brief from the dashboard first.");
   const r = await driveCall(env, "addBriefNote", { id, date: note.date, text: note.text, row: [shownDate(note.date) || note.date, note.text, "Dashboard"] });
-  return json(await viewOne(env, r.project));
+  return json(await viewOne(env, r.project, clients));
 }
 
 // Saves a list (name + steps) to the Settings library so new projects can use it.
@@ -579,7 +761,7 @@ async function routeSaveToLibrary(env, body) {
 }
 
 async function routeAddTasks(env, id, body) {
-  const { project, settings } = await getProject(env, id);
+  const { project, clients, settings } = await getProject(env, id);
   const category = cleanCategory(body.category);
   if (!category) throw new HttpError(400, "Pick a category.");
   const tasks = makeTasks(category, body.names ?? body.name);
@@ -593,15 +775,15 @@ async function routeAddTasks(env, id, body) {
   }
   const r = await driveCall(env, "addTasks", { id, tasks });
   if (body.trello) {
-    await sendTasks(env, normalizeProject(r.project), tasks);
+    await sendTasks(env, normalizeProject(r.project, clients), tasks);
     const fresh = await getProject(env, id);
-    return json(await viewOne(env, fresh.project), 201);
+    return json(await viewOne(env, fresh.project, clients), 201);
   }
-  return json(await viewOne(env, r.project), 201);
+  return json(await viewOne(env, r.project, clients), 201);
 }
 
 async function routeUpdateTask(env, id, taskId, body) {
-  const { project } = await getProject(env, id);
+  const { project, clients } = await getProject(env, id);
   const task = project.tasks.find((t) => t.id === taskId);
   if (!task) throw new HttpError(404, "Task not found.");
   const fields = {};
@@ -618,11 +800,11 @@ async function routeUpdateTask(env, id, taskId, body) {
     }
   }
   const r = await driveCall(env, "updateTasks", { id, updates: [{ taskId, fields }] });
-  return json(await viewOne(env, r.project));
+  return json(await viewOne(env, r.project, clients));
 }
 
 async function routeDeleteTask(env, id, taskId) {
-  const { project } = await getProject(env, id);
+  const { project, clients } = await getProject(env, id);
   const task = project.tasks.find((t) => t.id === taskId);
   // Deleting a task also deletes its Trello card for good. A card that is already
   // gone from Trello is fine; any other Trello error stops here so the task is kept
@@ -635,14 +817,14 @@ async function routeDeleteTask(env, id, taskId) {
     }
   }
   const r = await driveCall(env, "deleteTask", { id, taskId });
-  return json(await viewOne(env, r.project));
+  return json(await viewOne(env, r.project, clients));
 }
 
 // Removes a whole list from a project, with its tasks and their Trello cards. A task whose
 // card can't be deleted is kept, and so is the list, so the removal can be tried again.
 // The service of the same name goes too, so picking it again brings the list back.
 async function routeRemoveList(env, id, body) {
-  const { project } = await getProject(env, id);
+  const { project, clients } = await getProject(env, id);
   const name = cleanCategory(body.name);
   if (name === GENERAL) throw new HttpError(400, "General is on every project, so it can't be removed.");
   const tasks = project.tasks.filter((t) => t.category === name);
@@ -670,21 +852,21 @@ async function routeRemoveList(env, id, body) {
   }
   const fresh = await getProject(env, id);
   return json({
-    project: await viewOne(env, fresh.project),
+    project: await viewOne(env, fresh.project, clients),
     error: kept ? `Couldn't delete ${kept} Trello card${kept > 1 ? "s" : ""}, so ${kept > 1 ? "those tasks were" : "that task was"} kept. Try removing the list again. ${error}` : "",
   });
 }
 
 async function routeSendToTrello(env, id, body) {
-  const { project } = await getProject(env, id);
+  const { project, clients } = await getProject(env, id);
   const wanted = new Set(Array.isArray(body.taskIds) ? body.taskIds : []);
   const tasks = project.tasks.filter((t) => wanted.has(t.id) && !t.trelloCardId);
   if (tasks.length > MAX_TRELLO_PER_CALL) throw new HttpError(400, `Send at most ${MAX_TRELLO_PER_CALL} tasks at a time.`);
-  if (!tasks.length) return json(await viewOne(env, project));
+  if (!tasks.length) return json(await viewOne(env, project, clients));
 
   await sendTasks(env, project, tasks);
   const fresh = await getProject(env, id);
-  return json(await viewOne(env, fresh.project));
+  return json(await viewOne(env, fresh.project, clients));
 }
 
 // Creates one Backlog card per task and remembers the card on the task.
@@ -720,7 +902,7 @@ async function routeScanFile(env, id, request, params) {
   const bytes = Buffer.from(await request.arrayBuffer());
   if (!bytes.length) throw new HttpError(400, "The file is empty.");
   if (bytes.length > MAX_FILE_BYTES) throw new HttpError(413, `${name} is too large to save to Drive.`);
-  const { project } = await getProject(env, id);
+  const { project, clients } = await getProject(env, id);
   if (!project.driveFolderId && !project.driveFolderUrl) throw new HttpError(409, `${project.name} has no Drive folder yet.`);
   let folderId = project.driveFolderId;
   try {
@@ -735,13 +917,13 @@ async function routeScanFile(env, id, request, params) {
 const qaView = (view) => ({ project: projectSummary(view), tasks: view.tasks.filter((t) => t.source) });
 
 async function routeQaTasks(env, id) {
-  const { project } = await getProject(env, id);
-  return json(qaView(await viewOne(env, project)));
+  const { project, clients } = await getProject(env, id);
+  return json(qaView(await viewOne(env, project, clients)));
 }
 
 // Adds the picked problems from a Seekr report as tasks in the QA list.
 async function routeAddQaTasks(env, id, body) {
-  const { project } = await getProject(env, id);
+  const { project, clients } = await getProject(env, id);
   const site = cleanText(body.site);
   const link = cleanUrl(body.link);
   const tasks = [];
@@ -752,7 +934,7 @@ async function routeAddQaTasks(env, id, body) {
     tasks.push({ ...makeTasks(QA_LIST, [name])[0], link, source });
   }
   if (body.trello && tasks.length > MAX_TRELLO_PER_CALL) throw new HttpError(400, `Add at most ${MAX_TRELLO_PER_CALL} tasks to Trello at a time.`);
-  if (!tasks.length) return json({ ...qaView(await viewOne(env, project)), added: 0 });
+  if (!tasks.length) return json({ ...qaView(await viewOne(env, project, clients)), added: 0 });
   if (!project.categories.some((c) => c.name === QA_LIST)) {
     await driveCall(env, "updateProject", { id, fields: { platform: project.platform, services: project.services, categories: [...project.categories, { name: QA_LIST, owner: "", type: "" }] } });
   }
@@ -761,10 +943,10 @@ async function routeAddQaTasks(env, id, body) {
   let trelloError = "";
   if (body.trello) {
     // The tasks are saved by now, so a Trello problem is reported without hiding that.
-    try { await sendTasks(env, normalizeProject(saved), tasks); } catch (e) { trelloError = e.message; }
+    try { await sendTasks(env, normalizeProject(saved, clients), tasks); } catch (e) { trelloError = e.message; }
     saved = (await getProject(env, id)).project;
   }
-  return json({ ...qaView(await viewOne(env, saved)), added: tasks.length, trelloError }, 201);
+  return json({ ...qaView(await viewOne(env, saved, clients)), added: tasks.length, trelloError }, 201);
 }
 
 export async function handle(request, env) {
@@ -789,10 +971,18 @@ export async function handle(request, env) {
 
     if (path === "/api/checklists/add-to-projects" && method === "POST") return await routeAddToProjects(env, body);
 
-    let m = path.match(/^\/api\/projects\/([^/]+)$/);
+    if (path === "/api/clients" && method === "POST") return await routeCreateClient(env, body);
+
+    let m = path.match(/^\/api\/clients\/([^/]+)$/);
+    if (m && method === "PATCH") return await routeUpdateClient(env, m[1], body);
+    if (m && method === "DELETE") return await routeRemoveClient(env, m[1]);
+    m = path.match(/^\/api\/clients\/([^/]+)\/brief$/);
+    if (m && method === "POST") return await routeCreateClientBrief(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)$/);
     if (m && method === "PATCH") return await routeUpdate(env, m[1], body);
+    if (m && method === "DELETE") return await routeRemoveProject(env, m[1]);
     m = path.match(/^\/api\/projects\/([^/]+)\/drive$/);
-    if (m && method === "POST") return await routeDrive(env, m[1], body);
+    if (m && method === "POST") return await routeDrive(env, m[1]);
     m = path.match(/^\/api\/projects\/([^/]+)\/brief$/);
     if (m && method === "POST") return await routeCreateBrief(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/brief\/notes$/);

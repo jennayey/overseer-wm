@@ -13,7 +13,7 @@ const FILE_TYPES = { pdf: "application/pdf", csv: "text/csv", json: "application
 export function projectSummary(p) {
   return {
     id: p.id, name: p.name, client: p.client, kind: p.kind, status: p.status,
-    website: p.website, services: p.services, platform: p.platform,
+    website: p.website || p.clientWebsite, services: p.services, platform: p.platform,
     driveFolderUrl: p.driveFolderUrl, scanNotes: p.scanNotes,
   };
 }
