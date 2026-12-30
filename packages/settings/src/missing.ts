@@ -34,14 +34,11 @@ const PLACES: Record<Place, (app: SuiteAppId) => { how: string; href: string; ac
   dashboard: () => ({ how: "In Vercel, set it in the Dashboard project, then redeploy.", ...VERCEL }),
 }
 
-export type MissingRow = { place: Place; labels: string[]; how: string; href: string; action: string; newTab: boolean }
+export type MissingRow = { name: string; label: string; how: string; href: string; action: string; newTab: boolean }
 
-/** One row for each place to fix things. A name this version doesn't know is left out. */
+/** One row for each missing key or link. A name this version doesn't know is left out. */
 export function missingRows(names: string[], app: SuiteAppId): MissingRow[] {
-  return (Object.keys(PLACES) as Place[]).flatMap((place) => {
-    const labels = Object.keys(ITEMS).filter((name) => ITEMS[name].place === place && names.includes(name)).map((name) => ITEMS[name].label)
-    if (!labels.length) return []
-    const row = PLACES[place](app)
-    return [{ place, labels, ...row, how: labels.length > 1 ? row.how.replace("set it", "set them").replace("connect it", "connect them").replace("that app's project", "each app's project") : row.how }]
-  })
+  return Object.entries(ITEMS)
+    .filter(([name]) => names.includes(name))
+    .map(([name, { label, place }]) => ({ name, label, ...PLACES[place](app) }))
 }

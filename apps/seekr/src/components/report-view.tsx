@@ -68,7 +68,7 @@ export function ReportView({
 
   const savedIgnore = useIgnoreWords()
   const ignored = useMemo(() => new Set(savedIgnore.map((w) => w.toLowerCase())), [savedIgnore])
-  const ignoreWord = (word: string) => addIgnoreWords([word])
+  const ignoreWord = (word: string) => void addIgnoreWords([word])
 
   // Typos for words on the ignore list are hidden right away, without a rescan.
   const issues = useMemo(

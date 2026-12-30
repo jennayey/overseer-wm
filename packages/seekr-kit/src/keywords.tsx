@@ -11,10 +11,17 @@ import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
+import { toast } from "@overseer/ui/sonner"
 import { Switch } from "@overseer/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { addIgnoreWords, parseIgnoreWords, removeIgnoreWord, saveIgnoreWords, saveSpellLists, useIgnoreWords, useSpellLists, useTeamShared } from "./ignore-words.ts"
 import { SPELL_LIST_LABELS } from "./spell-settings.ts"
+
+/** Says whether a change was saved. The same id replaces the last toast, so quick changes don't pile up. */
+async function confirmSave(saving: Promise<boolean>, done: string) {
+  if (await saving) toast.success(done, { id: "seekr-keywords" })
+  else toast.error("Not saved for the team", { id: "seekr-keywords", description: "The change is only in this browser. Check your connection and try again." })
+}
 
 /** Words the spell check never flags: the team's own, and the built-in lists. */
 export function Keywords() {
@@ -37,7 +44,7 @@ export function Keywords() {
             e.preventDefault()
             const next = parseIgnoreWords(draft)
             if (!next.length) return
-            addIgnoreWords(next)
+            void confirmSave(addIgnoreWords(next), next.length > 1 ? `${next.length} words added` : `"${next[0]}" added`)
             setDraft("")
           }}
         >
@@ -103,7 +110,7 @@ export function Keywords() {
         </div>
         {SPELL_LIST_LABELS.map((l) => (
           <SettingRow key={l.id} label={l.label} description={l.hint} htmlFor={`list-${l.id}`}>
-            <Switch id={`list-${l.id}`} aria-describedby={`list-${l.id}-text`} checked={lists[l.id]} onCheckedChange={(on) => saveSpellLists({ ...lists, [l.id]: on })} />
+            <Switch id={`list-${l.id}`} aria-describedby={`list-${l.id}-text`} checked={lists[l.id]} onCheckedChange={(on) => void confirmSave(saveSpellLists({ ...lists, [l.id]: on }), `${l.label} turned ${on ? "on" : "off"}`)} />
           </SettingRow>
         ))}
       </section>
@@ -114,8 +121,8 @@ export function Keywords() {
         description="The spell check can flag them again in new scans."
         confirmLabel="Remove"
         onConfirm={async () => {
-          if (removing) removeIgnoreWord(removing)
-          else saveIgnoreWords([])
+          const saving = removing ? removeIgnoreWord(removing) : saveIgnoreWords([])
+          void confirmSave(saving, removing ? `"${removing}" removed` : "All words removed")
           setRemoving(null)
         }}
       />

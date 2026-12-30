@@ -8,11 +8,12 @@ import { Button } from "@overseer/ui/button";
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog";
 import { Input } from "@overseer/ui/input";
 import { SettingsTabs } from "@overseer/ui/settings-tabs";
+import { toast } from "@overseer/ui/sonner";
 import { Textarea } from "@overseer/ui/textarea";
 import { api } from "./api.js";
 import { draftChanges, fromDraft, missingItems, newList, newPart, newRow, toDraft } from "./checklists.js";
 import { PROJECT_FOLDERS } from "./drive-folders.js";
-import { Field, Group, Hint, Note, Panel, Problem } from "./parts.js";
+import { Field, Group, Hint, Panel, Problem } from "./parts.js";
 import { plural, toText } from "./text.js";
 
 // One list's items. Each row remembers its saved text, so a renamed item isn't taken for a new one.
@@ -228,7 +229,8 @@ export function DashboardSettings({ settings, projects, initial, onDone, embedde
   };
   const finish = async (added) => {
     const count = added.length ? await addToProjects(added) : 0;
-    onDone(count ? `Settings saved. The new items were added to ${plural(count, "current project")}.` : "Settings saved. New projects will use them.");
+    toast.success("Settings saved", { description: count ? `The new items were added to ${plural(count, "current project")}.` : undefined });
+    onDone();
     window.scrollTo(0, 0);
   };
   const retry = async () => { setBusy(true); await finish(left.added); setBusy(false); };
@@ -250,7 +252,6 @@ export function DashboardSettings({ settings, projects, initial, onDone, embedde
 export function EmbeddedDashboardSettings({ initial }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
-  const [note, setNote] = useState("");
   const load = useCallback(async () => {
     try { setData(await api("/api/dashboard")); setErr(""); } catch (e) { setErr(e.message); }
   }, []);
@@ -264,9 +265,8 @@ export function EmbeddedDashboardSettings({ initial }) {
           <Button variant="outline" size="sm" onClick={load}>Try again</Button>
         </div>
       )}
-      {note && <Note>{note}</Note>}
       {data
-        ? <DashboardSettings embedded settings={data.settings} projects={data.projects} initial={initial} onDone={(text) => { setNote(text); load(); }} />
+        ? <DashboardSettings embedded settings={data.settings} projects={data.projects} initial={initial} onDone={load} />
         : !err && <p className="text-sm text-muted-foreground">Loading the dashboard settings...</p>}
     </div>
   );

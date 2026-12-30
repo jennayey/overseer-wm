@@ -888,9 +888,9 @@ export function NewProjectPage() {
 }
 
 export function SettingsPage() {
-  const { config, data, load, flash } = useDashboard();
+  const { config, data, load } = useDashboard();
   const tab = useSearchParams().get("tab");
-  return <DashboardSettings settings={config.settings} projects={data.projects} initial={tab} onDone={(text) => { flash(text, "/settings"); load(); }} />;
+  return <DashboardSettings settings={config.settings} projects={data.projects} initial={tab} onDone={load} />;
 }
 
 export function WorkloadPage() {

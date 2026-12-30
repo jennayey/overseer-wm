@@ -125,15 +125,16 @@ Use the component from `packages/ui` before writing a new one.
 - **Settings:** each app has its own page with `SettingsTabs`. The last tab, Global, is the same in every app.
   The home app's settings page has API, Team and one tab per app. An app's tab shows that app's own settings as
   nested tabs (gray pill row), from the same component the app uses.
-- **Missing settings:** `MissingSettings` sits under the header of every screen while a key or link is missing, with
-  one row for each place to fix it. It has no close button on purpose.
+- **Missing settings:** `MissingSettings` sits under the header of every screen while a key or link is missing. One
+  item shows right away. Two or more fold into one line with See details, which opens a divider and one compact
+  row per item, its button on the right. It has no close button on purpose.
 - **Buttons:** black for the main action, outline for the rest. Icons come from `lucide-react`.
 - **Icon buttons:** outline, 36px square, always with an `aria-label`.
 - **Inputs:** a visible label above, a gray border, and a 3px focus ring.
 - **Lists of people:** avatar rows with dividers and no column headers.
 - **Delete:** always opens `ConfirmDialog` first. Clicking outside does not close it.
 - **API keys:** save on Enter or when leaving the field, with no Save button.
-- **Results of an action:** a toast (`sonner`).
+- **Results of an action:** a toast (`sonner`). Every save in settings confirms with one, also the ones that save by themselves.
 
 ## Do's and Don'ts
 
