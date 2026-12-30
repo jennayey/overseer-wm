@@ -1,5 +1,5 @@
-import type { Fields, ProposalSite, ProposalType } from "./types.ts"
-import { isRetargeting } from "./defaults.ts"
+import type { Fields, ProposalSite, ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
+import { isRetargeting } from "@overseer/supertool-kit/proposals/defaults.ts"
 
 /** AI writing for proposals: one request per section, so a failed section can be retried alone. */
 

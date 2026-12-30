@@ -1,5 +1,5 @@
 import "server-only"
-import { cleanChecklist } from "../audit/checklist.ts"
+import { cleanChecklist } from "@overseer/supertool-kit/checklist.ts"
 import { optionalId, str } from "./http.ts"
 import { saveCase, saveIndustry, savePartner } from "./store.ts"
 

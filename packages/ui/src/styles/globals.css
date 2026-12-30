@@ -10,6 +10,9 @@
 @source "../../../reports/src";
 @source "../../../settings/src";
 @source "../../../projects/src";
+@source "../../../seekr-kit/src";
+@source "../../../supertool-kit/src";
+@source "../../../dashboard-kit/src";
 
 @theme inline {
   --color-background: var(--background);

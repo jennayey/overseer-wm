@@ -1,4 +1,4 @@
-import type { SpellLists } from "@/lib/spell-settings"
+import type { SpellLists } from "@overseer/seekr-kit/spell-settings.ts"
 
 import type { CheckFinding } from "@overseer/checks"
 import type { OgRow } from "@overseer/checks/og"
@@ -99,7 +99,7 @@ export interface ScanOptions {
   ignoreWords: string[]
   /** Missing on scans saved before spell settings existed. */
   spellLists?: SpellLists
-  /** Checklist groups turned off for this scan (see lib/checklist.ts). */
+  /** Checklist groups turned off for this scan (see checklist.ts in packages/seekr-kit). */
   disabledChecks?: string[]
 }
 

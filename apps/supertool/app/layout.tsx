@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
+import { MissingSettings } from "@overseer/settings/missing-settings"
 import { Toaster } from "@overseer/ui/sonner"
 import { DownloadProvider } from "@/components/download-provider"
 import { SiteHeader } from "@/components/site-header"
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <DownloadProvider>
           <ScanProvider>
             <SiteHeader />
+            <MissingSettings app="supertool" />
             <main className="w-full flex-1 px-4 pt-8 pb-16 sm:px-8">{children}</main>
           </ScanProvider>
         </DownloadProvider>

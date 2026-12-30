@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     "@overseer/auth",
     "@overseer/db",
     "@overseer/settings",
+    "@overseer/seekr-kit",
     "@overseer/browser",
     "@overseer/projects",
     "@overseer/reports",

@@ -18,11 +18,11 @@ import { FixTrackerBar, IssueTracker, STATE_LABEL } from "@/components/fix-track
 import { ProjectPanel, TaskBadge, TaskLine } from "@/components/project-panel"
 import { SiteChecksView } from "@/components/site-checks"
 import { StyleAudit } from "@/components/style-audit"
-import { BASE_PATH } from "@/lib/base-path"
+import { BASE_PATH } from "@overseer/seekr-kit/base-path.ts"
 import { reportPdf } from "@/lib/drive-files"
 import { exportBase, exportCsv, exportJson } from "@/lib/export"
 import { type Tracker, type TrackerState, useFixTracker } from "@/lib/fix-tracker"
-import { addIgnoreWords, useIgnoreWords } from "@/lib/ignore-words"
+import { addIgnoreWords, useIgnoreWords } from "@overseer/seekr-kit/ignore-words.ts"
 import { type Level, levelOf } from "@/lib/levels"
 import { useProjectPanel } from "@/lib/project-panel"
 import { problemKey } from "@/lib/qa"
@@ -68,7 +68,7 @@ export function ReportView({
 
   const savedIgnore = useIgnoreWords()
   const ignored = useMemo(() => new Set(savedIgnore.map((w) => w.toLowerCase())), [savedIgnore])
-  const ignoreWord = (word: string) => addIgnoreWords([word])
+  const ignoreWord = (word: string) => void addIgnoreWords([word])
 
   // Typos for words on the ignore list are hidden right away, without a rescan.
   const issues = useMemo(

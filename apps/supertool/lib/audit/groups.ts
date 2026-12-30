@@ -1,4 +1,4 @@
-import type { CheckResult } from "../proposals/types.ts"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 import type { ChecklistData } from "./types.ts"
 
 export const resultWord = (pass: boolean | null) => (pass === true ? "Pass" : pass === false ? "Fail" : "Unsure")

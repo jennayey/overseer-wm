@@ -2,7 +2,7 @@ import { applyChecks, cleanCustom, customNote } from "@/lib/audit/custom"
 import { buildAudit, buildChecklist } from "@/lib/audit/merge"
 import { computeScores } from "@/lib/audit/scoring"
 import type { PageScan, PageSpeedData, SiteFiles } from "@/lib/audit/types"
-import type { CheckResult } from "@/lib/proposals/types"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 import { answer, checkId, HttpError, readBody, str } from "@/lib/server/http"
 import { checklistFor, failAudit, finishAudit, needAudit } from "@/lib/server/store"
 

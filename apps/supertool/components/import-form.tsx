@@ -6,7 +6,7 @@ import { ScanProgress } from "@overseer/reports/scan-progress"
 import { Button } from "@overseer/ui/button"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
-import { call } from "@/lib/client"
+import { call } from "@overseer/supertool-kit/client.ts"
 import { chunkRows, IMPORT_FORMAT, IMPORT_LABELS, IMPORT_TABLES, type ImportFile, type ImportTable } from "@/lib/import"
 
 type Result = { table: ImportTable; added: number; skipped: number }

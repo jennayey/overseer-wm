@@ -1,5 +1,6 @@
 import { dbConfigured, ping } from "@overseer/db"
 import { ZONES } from "../../../zones.ts"
+import { builtZones } from "../../../zones-built.ts"
 
 /**
  * Open without a login. The keep-awake GitHub Action calls this every few days so the
@@ -20,9 +21,7 @@ export async function GET() {
 
 /** What this deploy was built with (see next.config.ts). */
 function zoneStatus() {
-  const built = JSON.parse(process.env.OVERSEER_ZONES_BUILT || "{}") as { origins?: Record<string, string>; warnings?: string[] }
-  const origins = built.origins ?? {}
-  const warnings = built.warnings ?? []
+  const { origins, warnings } = builtZones()
   const forwards = Object.fromEntries(ZONES.map((z) => [`/${z}`, origins[z] ?? "not connected"]))
   return { forwards, warnings }
 }

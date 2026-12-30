@@ -1,24 +1,22 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { Textarea } from "@overseer/ui/textarea"
-import { attempt, call } from "@/lib/client"
-import { setByPath } from "@/lib/proposals/edit"
-import { blankCampaign, blankCase, CASE_TYPE_LABELS, caseStudyPages } from "@/lib/proposals/render-case"
-import type { CaseStudy, CaseType } from "@/lib/proposals/types"
-import { ImageField } from "./image-field"
-import { ProposalPreview } from "./proposal-preview"
+import { attempt, call } from "./client.ts"
+import { setByPath } from "./proposals/edit.ts"
+import { blankCampaign, blankCase, CASE_TYPE_LABELS, caseStudyPages } from "./proposals/render-case.ts"
+import type { CaseStudy, CaseType } from "./proposals/types.ts"
+import { ImageField } from "./image-field.tsx"
+import { ProposalPreview } from "./proposal-preview.tsx"
 
 const NONE = {}
 
-export function CaseLibrary({ cases }: { cases: CaseStudy[] }) {
-  const router = useRouter()
+export function CaseLibrary({ cases, onSaved }: { cases: CaseStudy[]; onSaved: () => void }) {
   const [draft, setDraft] = useState<CaseStudy | null>(null)
   const [remove, setRemove] = useState<CaseStudy | null>(null)
   const [busy, setBusy] = useState(false)
@@ -34,7 +32,7 @@ export function CaseLibrary({ cases }: { cases: CaseStudy[] }) {
           setBusy(true)
           if (await attempt(() => call(draft.id ? `/api/cases/${draft.id}` : "/api/cases", { method: draft.id ? "PUT" : "POST", body: draft }), "Case study saved.")) {
             setDraft(null)
-            router.refresh()
+            onSaved()
           }
           setBusy(false)
         }}
@@ -80,7 +78,7 @@ export function CaseLibrary({ cases }: { cases: CaseStudy[] }) {
         onConfirm={async () => {
           if (await attempt(() => call(`/api/cases/${remove!.id}`, { method: "DELETE" }), "Deleted.")) {
             setRemove(null)
-            router.refresh()
+            onSaved()
           }
         }}
       />

@@ -3,8 +3,8 @@
 import { useId, useState } from "react"
 import { Button } from "@overseer/ui/button"
 import { Label } from "@overseer/ui/label"
-import { imgUrl } from "@/lib/base-path"
-import { attempt, uploadImage } from "@/lib/client"
+import { imgUrl } from "./base-path.ts"
+import { attempt, uploadImage } from "./client.ts"
 
 export function ImageField({ label, hint, kind, value, onChange }: { label: string; hint?: string; kind: "logo" | "case" | "mockup"; value: string | null | undefined; onChange: (id: string | null) => void }) {
   const id = useId()

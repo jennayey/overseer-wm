@@ -1,4 +1,4 @@
-import type { CaseStudy, CaseType } from "./types.ts"
+import type { CaseStudy, CaseType } from "@overseer/supertool-kit/proposals/types.ts"
 
 const text = (v: unknown, max: number) => String(v ?? "").slice(0, max)
 const list = (v: unknown, max: number): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, max).map((x) => (x && typeof x === "object" ? x : {})) : [])

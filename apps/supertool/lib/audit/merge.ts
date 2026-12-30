@@ -1,8 +1,8 @@
 import type { PsiResult } from "@overseer/checks/psi"
 import { addTrackers, emptyTracking, trackingFindings } from "@overseer/checks/tracking"
-import type { CheckResult } from "../proposals/types.ts"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 import { socialCheck } from "./business.ts"
-import type { ChecklistItem } from "./checklist.ts"
+import type { ChecklistItem } from "@overseer/supertool-kit/checklist.ts"
 import { hiddenByModules } from "./custom.ts"
 import type { AuditData, ChecklistData, GroupedFinding, PageFinding, PageScan, PageSpeedData, PsiSide, SiteFiles } from "./types.ts"
 

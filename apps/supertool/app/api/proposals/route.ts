@@ -1,4 +1,4 @@
-import type { ProposalType } from "@/lib/proposals/types"
+import type { ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
 import { answer, HttpError, optionalId, readBody } from "@/lib/server/http"
 import { createProposal } from "@/lib/server/store"
 

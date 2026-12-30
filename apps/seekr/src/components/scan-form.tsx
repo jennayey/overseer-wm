@@ -9,10 +9,10 @@ import { ScanSettings, SettingRow, type ScanSwitch } from "@overseer/reports/sca
 import { readUrls } from "@overseer/reports/urls"
 import { Input } from "@overseer/ui/input"
 import { Switch } from "@overseer/ui/switch"
-import { type CheckGroup, CHECK_GROUPS, normalizeMaxPages } from "@/lib/checklist"
-import { loadIgnoreWords, loadSpellLists } from "@/lib/ignore-words"
+import { type CheckGroup, CHECK_GROUPS, normalizeMaxPages } from "@overseer/seekr-kit/checklist.ts"
+import { loadIgnoreWords, loadSpellLists } from "@overseer/seekr-kit/ignore-words.ts"
 import type { ScanOptions } from "@/lib/types"
-import { useScanDefaults } from "@/lib/use-scan-defaults"
+import { useScanDefaults } from "@overseer/seekr-kit/use-scan-defaults.ts"
 
 const MAX_BATCH = 25
 

@@ -2,8 +2,8 @@
 // Usage: node test/test-core.mjs
 import assert from "node:assert/strict";
 import { handle } from "../lib/core.js";
-import { draftChanges, fromDraft, newList, newRow, toDraft } from "../lib/checklists.js";
-import { PROJECT_FOLDERS } from "../config/drive-folders.js";
+import { draftChanges, fromDraft, newList, newRow, toDraft } from "@overseer/dashboard-kit/checklists.js";
+import { PROJECT_FOLDERS } from "@overseer/dashboard-kit/drive-folders.js";
 import { SERVICES, servicesLabel } from "../lib/entry.js";
 
 let n = 0;
@@ -625,6 +625,19 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   assert.deepEqual(x.data.settings.lists[1].tasks, ["[SAMPLE] Set up the website project and site plan", "Set up Webflow project and logins"]);
   assert.deepEqual(x.data.settings.lists[2].types[0].tasks, ["Build: Build the website"]);
   assert.match(x.data.projects[0].tasks[0].name, /Webflow/);
+  driveData = keep;
+}
+
+// ---- what the missing settings banner reads ----
+{
+  const keep = driveData;
+  const setup = async (e) => (await handle(new Request("https://x.test/dashboard/api/setup"), e)).json();
+  driveData = { projects: [] };
+  assert.deepEqual(await setup(env), { missing: ["drive_parent"], unknown: false });
+  driveData = { projects: [], settings: { team: [], lists: [{ name: "General", tasks: ["A"] }], driveParent: "https://drive.google.com/drive/folders/abcdefghij123" } };
+  assert.deepEqual(await setup(env), { missing: [], unknown: false });
+  assert.deepEqual(await setup({ ...env, TRELLO_KEY: "", DRIVE_SECRET: "" }), { missing: ["trello_key", "drive_secret"], unknown: false });
+  assert.deepEqual(await setup({ ...env, DRIVE_SECRET: "wrong" }), { missing: [], unknown: true }, "a failed lookup is not a missing link");
   driveData = keep;
 }
 

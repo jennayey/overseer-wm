@@ -15,15 +15,16 @@
 //     shows the task as done here.
 
 import { GENERAL, DEFAULT_TEAM, DEFAULT_LISTS } from "../config/checklists.js";
-import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "../config/drive-folders.js";
+import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "@overseer/dashboard-kit/drive-folders.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
-import { driveCall } from "@overseer/drive";
+import { driveCall, driveConfigured } from "@overseer/drive";
 import { STATUSES, clientKey, isClientName, readStatus } from "./clients.js";
-import { genericSteps, missingItems } from "./checklists.js";
+import { genericSteps, missingItems } from "@overseer/dashboard-kit/checklists.js";
 import { PLATFORMS, listName, servicesFromLists, sortServices, toWebsite } from "./entry.js";
 import { briefRequest, cleanAnswers, clientBriefRequest, shownDate } from "./brief.js";
 import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
+const NEEDED_ENV = ["TRELLO_KEY", "TRELLO_TOKEN", "TRELLO_BOARD_ID", "DRIVE_SCRIPT_URL", "DRIVE_SECRET"];
 const MAX_TRELLO_PER_CALL = 20;
 const MAX_TASK_CHARS = 20000;
 const NEEDED_SCRIPT_VERSION = 3;
@@ -401,6 +402,21 @@ async function routeDashboard(env) {
     board: { name: snapshot.board.name, url: snapshot.board.url, list: trelloListName(env) },
     ...buildView(projects, snapshot, settings.team),
   });
+}
+
+// Which keys and links are missing, for the banner in every app. Names only, never a value.
+// The names are explained in packages/settings/src/missing.ts.
+async function routeSetup(env) {
+  const missing = NEEDED_ENV.filter((k) => !env[k]).map((k) => k.toLowerCase());
+  let unknown = false;
+  if (driveConfigured(env)) {
+    try {
+      if (!(await loadData(env)).settings.driveParent) missing.push("drive_parent");
+    } catch {
+      unknown = true; // Drive didn't answer, which says nothing about the link.
+    }
+  }
+  return json({ missing, unknown });
 }
 
 async function routeSaveSettings(env, body) {
@@ -957,8 +973,9 @@ export async function handle(request, env) {
     if (!path.startsWith("/api")) return json({ error: "Not found" }, 404);
     // Sign in is the shared Overseer login, checked by proxy.js before any request gets here.
 
-    requireEnv(env, ["TRELLO_KEY", "TRELLO_TOKEN", "TRELLO_BOARD_ID", "DRIVE_SCRIPT_URL", "DRIVE_SECRET"]);
     const method = request.method.toUpperCase();
+    if (path === "/api/setup" && method === "GET") return await routeSetup(env);
+    requireEnv(env, NEEDED_ENV);
     const upload = path.match(/^\/api\/projects\/([^/]+)\/scan-files$/);
     if (upload && method === "POST") return await routeScanFile(env, upload[1], request, url.searchParams);
     const body = ["POST", "PUT", "PATCH"].includes(method) ? await request.json().catch(() => ({})) : {};

@@ -1,25 +1,23 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
 import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
-import { imgUrl } from "@/lib/base-path"
-import { attempt, call } from "@/lib/client"
-import { newProposalData } from "@/lib/proposals/defaults"
-import { renderProposal } from "@/lib/proposals/render"
-import { normalizeHex, THEME_TOKENS, type ThemeKey } from "@/lib/proposals/theme"
-import type { Partner } from "@/lib/proposals/types"
-import { ImageField } from "./image-field"
-import { ProposalPreview } from "./proposal-preview"
+import { imgUrl } from "./base-path.ts"
+import { attempt, call } from "./client.ts"
+import { newProposalData } from "./proposals/defaults.ts"
+import { renderProposal } from "./proposals/render.ts"
+import { normalizeHex, THEME_TOKENS, type ThemeKey } from "./proposals/theme.ts"
+import type { Partner } from "./proposals/types.ts"
+import { ImageField } from "./image-field.tsx"
+import { ProposalPreview } from "./proposal-preview.tsx"
 
 const NONE = {}
 const BLANK: Partner = { id: "", name: "", logoImageId: null, theme: {} }
 
-export function PartnerList({ partners }: { partners: Partner[] }) {
-  const router = useRouter()
+export function PartnerList({ partners, onSaved }: { partners: Partner[]; onSaved: () => void }) {
   const [draft, setDraft] = useState<Partner | null>(null)
   const [remove, setRemove] = useState<Partner | null>(null)
 
@@ -31,7 +29,7 @@ export function PartnerList({ partners }: { partners: Partner[] }) {
         onSave={async (p) => {
           if (!(await attempt(() => call(p.id ? `/api/partners/${p.id}` : "/api/partners", { method: p.id ? "PUT" : "POST", body: p }), "Partner saved."))) return
           setDraft(null)
-          router.refresh()
+          onSaved()
         }}
       />
     )
@@ -73,7 +71,7 @@ export function PartnerList({ partners }: { partners: Partner[] }) {
         onConfirm={async () => {
           if (await attempt(() => call(`/api/partners/${remove!.id}`, { method: "DELETE" }), "Deleted.")) {
             setRemove(null)
-            router.refresh()
+            onSaved()
           }
         }}
       />

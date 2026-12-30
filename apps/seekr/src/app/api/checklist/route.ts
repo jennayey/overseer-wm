@@ -1,5 +1,5 @@
 import { db, dbErrorResponse } from "@overseer/db"
-import { normalizeDefaults, type ScanDefaults } from "@/lib/checklist"
+import { normalizeDefaults, type ScanDefaults } from "@overseer/seekr-kit/checklist.ts"
 
 /** The team's scan defaults: which check groups are off, and one page or the whole site. */
 export async function GET() {

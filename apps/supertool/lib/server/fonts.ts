@@ -1,7 +1,7 @@
 import "server-only"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { REPORT_FONTS } from "../fonts.ts"
+import { REPORT_FONTS } from "@overseer/supertool-kit/fonts.ts"
 import { getImage } from "./store.ts"
 
 export async function readFont(name: string): Promise<{ mime: string; data: Buffer } | null> {
