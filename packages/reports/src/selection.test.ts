@@ -13,7 +13,7 @@ test("pdfDocument lets long addresses wrap and keeps short columns on one line",
   const { pdfDocument } = await import("./pdf-html.ts")
   const html = pdfDocument({ title: "x", sections: [{ heading: "Pages", head: ["Page", "Status"], rows: [[`https://a.com/${"long-".repeat(40)}`, "200"]] }] })
   assert.match(html, /<td style="min-width:22ch">https/)
-  assert.match(html, /<td style="white-space:nowrap">200/)
+  assert.match(html, /<td style="white-space:pre">200/)
   assert.doesNotMatch(html, /td:first-child/)
 })
 

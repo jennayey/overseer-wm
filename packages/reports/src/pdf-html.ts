@@ -32,7 +32,7 @@ function columnStyles(head: string[], rows: (string | number)[][]): string[] {
   const count = Math.max(head.length, ...rows.map((r) => r.length))
   return Array.from({ length: count }, (_, i) => {
     const longest = Math.max(...[head[i], ...rows.map((r) => r[i])].flatMap((v) => String(v ?? "").split("\n")).map((line) => line.length))
-    return longest <= 14 ? "white-space:nowrap" : `min-width:${Math.min(longest, 22)}ch`
+    return longest <= 14 ? "white-space:pre" : `min-width:${Math.min(longest, 22)}ch`
   })
 }
 
@@ -61,7 +61,7 @@ h1{font-size:22px;margin:0 0 2px}h2{font-size:14px;margin:22px 0 6px;padding-bot
 .stat:first-child{background:#18181b;color:#fafafa;border-color:#18181b}.label{font-size:9px;opacity:.7}.value{font-size:18px;font-weight:600}
 table{width:100%;border-collapse:collapse;table-layout:auto}th{text-align:left;font-weight:600;color:#52525b;background:#f4f4f5}
 th,td{border:1px solid #e4e4e7;padding:4px 6px;vertical-align:top;overflow-wrap:anywhere;white-space:pre-line}tr{break-inside:avoid}
-footer{margin-top:20px;color:#a1a1aa;font-size:9px}
+footer{margin-top:20px;break-before:avoid;color:#a1a1aa;font-size:9px}
 </style></head><body><h1>${e(input.title)}</h1>${input.subtitle ? `<p class="sub">${e(input.subtitle)}</p>` : ""}${stats}${sections}${
     input.footer ? `<footer>${e(input.footer)}</footer>` : ""
   }</body></html>`

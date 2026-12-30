@@ -1,36 +1,53 @@
+import { PAGES_NOTE, pageRows, plainFinding } from "@overseer/checks/plain"
 import { type PdfSection, pdfDocument } from "@overseer/reports/pdf"
 import type { Audit } from "../server/store.ts"
-import { checkGroups, resultWord } from "./groups.ts"
+import { PLAIN_AREAS, PLAIN_LEVEL, PLAIN_TIER, plainChecks, plainWhere } from "./plain.ts"
 import { SCORE_CATEGORIES, tierOf } from "./scoring.ts"
 
-/** The audit as printable HTML for the shared PDF export. */
+/** The audit as a short report in plain words, for the shared PDF export. */
 export function auditReportHtml(audit: Audit): string {
   const a = audit.audit!
+  const checks = plainChecks(audit.checklist)
+  const findings = a.findings ?? []
+  const main = findings.filter((f) => f.severity !== "info")
+  const small = [...new Set(findings.filter((f) => f.severity === "info").map((f) => plainFinding(f)[0]))]
   const sections: PdfSection[] = []
-  if (audit.scores) sections.push({ heading: "Score", head: ["Category", "Points"], rows: SCORE_CATEGORIES.map((c) => [c.label, `${audit.scores![c.key] ?? 0} / ${c.max}`]) })
-  for (const g of checkGroups(audit)) sections.push({ heading: g.title, head: ["Check", "Result", "Details"], rows: g.checks.map(([, c]) => [c.label ?? "", resultWord(c.pass), c.detail ?? ""]) })
-  if (a.findings?.length)
+
+  if (checks.fix.length) sections.push({ heading: "What to improve", head: ["What", "What we found", "Why it matters"], rows: checks.fix })
+  if (checks.good.length) sections.push({ heading: "What already works well", text: `${checks.good.join(", ")}.` })
+  if (checks.unsure.length) sections.push({ heading: "What to check yourself", text: "We could not tell from the scan.", head: ["What", "What we saw"], rows: checks.unsure })
+  if (main.length)
     sections.push({
-      heading: "Findings",
-      head: ["Level", "Finding", "Details", "Pages"],
-      rows: a.findings.slice(0, 200).map((f) => [f.severity, f.title, [f.message, f.fix ? `Fix: ${f.fix}` : ""].filter(Boolean).join("\n"), f.pages.slice(0, 5).join("\n") + (f.pages.length > 5 ? `\n+${f.pages.length - 5} more` : "")]),
+      heading: "Problems on specific pages",
+      head: ["Priority", "Problem", "How to fix it", "Where"],
+      rows: main.slice(0, 200).map((f) => [PLAIN_LEVEL[f.severity], ...plainFinding(f), plainWhere(f, a)]),
+    })
+  if (small.length) sections.push({ heading: "Small things to improve later", text: `${small.join(". ")}.` })
+  if (audit.scores)
+    sections.push({
+      heading: "How the score adds up",
+      head: ["Area", "Points", "What we look at"],
+      rows: SCORE_CATEGORIES.map((c) => [PLAIN_AREAS[c.key][0], `${audit.scores![c.key] ?? 0} of ${c.max}`, PLAIN_AREAS[c.key][1]]),
     })
   sections.push({
-    heading: "Pages scanned",
-    head: ["Page", "Status", "Title"],
-    rows: a.results.map((p) => [p.url, p.error ? "Failed" : String(p.status ?? "n/a"), p.title ?? ""]),
+    heading: "Pages we checked",
+    text: PAGES_NOTE,
+    head: ["Page", "Address", "Result"],
+    rows: pageRows(a.results),
   })
+
   const total = audit.total ?? 0
+  const speed = (n: number | null | undefined) => (typeof n === "number" ? `${n} / 100` : "Not tested")
   return pdfDocument({
-    title: "Website audit",
+    title: "Website report",
     subtitle: `${audit.url} · ${audit.finishedAt ? new Date(audit.finishedAt).toLocaleDateString("en-US", { dateStyle: "long" }) : ""}`,
     stats: [
-      { label: `Score: ${tierOf(total).label}`, value: `${total} / 20` },
-      { label: "PageSpeed mobile", value: audit.speed?.mobile?.scores.performance ?? "n/a" },
-      { label: "PageSpeed desktop", value: audit.speed?.desktop?.scores.performance ?? "n/a" },
-      { label: "Pages", value: a.pageCount },
+      { label: PLAIN_TIER[tierOf(total).tier], value: `${total} / 20` },
+      { label: "Speed on phones", value: speed(audit.speed?.mobile?.scores.performance) },
+      { label: "Speed on computers", value: speed(audit.speed?.desktop?.scores.performance) },
+      { label: "Pages checked", value: a.pageCount },
     ],
     sections,
-    footer: "Made with Supertool, part of Overseer.",
+    footer: "Speed scores come from Google. 90 or more is fast, and below 50 is slow. Made with Supertool, part of Overseer.",
   })
 }

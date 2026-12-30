@@ -11,6 +11,7 @@
     "./psi": "./src/psi.ts",
     "./a11y": "./src/a11y.ts",
     "./vision": "./src/vision.ts",
+    "./plain": "./src/plain.ts",
     "./collect": "./src/collect.ts"
   },
   "scripts": {
