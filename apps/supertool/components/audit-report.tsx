@@ -3,17 +3,20 @@
 import { type ReactNode, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { ChevronDown, Monitor, Smartphone } from "lucide-react"
 import { downloadBlob, downloadCsv, downloadJson, exportBaseName } from "@overseer/reports/export"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@overseer/ui/dropdown-menu"
 import { Label } from "@overseer/ui/label"
 import { Progress } from "@overseer/ui/progress"
 import { Select } from "@overseer/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { Textarea } from "@overseer/ui/textarea"
+import { Tooltip } from "@overseer/ui/tooltip"
 import { apiUrl } from "@/lib/base-path"
 import { shownStatus, STATUS_LABELS } from "@/lib/audit/list"
 import { checkGroups, resultWord } from "@/lib/audit/groups"
@@ -32,6 +35,8 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
   const scans = useScans()
   const [busy, setBusy] = useState("")
   const [confirm, setConfirm] = useState(false)
+  // Kept here, so the text is still there after a look at another tab.
+  const [notes, setNotes] = useState(audit.notes)
   const a = audit.audit
   const inTab = scans.active.has(audit.id)
   const status = inTab ? "running" : shownStatus(audit)
@@ -62,6 +67,13 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
     })
   const patch = (body: object, done?: string) => attempt(() => call(`/api/audits/${audit.id}`, { method: "PATCH", body }).then(() => router.refresh()), done)
 
+  const notesField = (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <Label htmlFor="notes">Notes</Label>
+      <Textarea id="notes" value={notes} rows={8} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== audit.notes && patch({ notes }, "Notes saved.")} />
+    </div>
+  )
+
   function exportCsv() {
     downloadCsv(file, [
       ["Type", "Result", "Name", "Details", "Pages"],
@@ -73,7 +85,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
   return (
     <>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
+        <div className="min-w-0 max-sm:w-full">
           <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{audit.host.replace(/^www\./, "")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             <a href={audit.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
@@ -83,6 +95,10 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
             {STATUS_LABELS[status]}
             {audit.finishedAt && ` · ${shortDate(audit.finishedAt)}`}
           </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Pick label="Partner" value={audit.partnerId} options={partners} none="No partner" onChange={(partnerId) => patch({ partnerId }, "Saved.")} />
+            <Pick label="Industry" value={audit.industryId} options={industries} none="No industry" onChange={(industryId) => patch({ industryId }, "Saved. Scan again to use this industry's checks.")} />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={openProposal} disabled={!a || !!busy}>
@@ -92,17 +108,19 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
             {audit.status === "queued" ? "Scan now" : "Scan again"}
           </Button>
           {a && (
-            <>
-              <Button variant="outline" onClick={() => download(`/api/audits/${audit.id}/pdf`)} disabled={!!busy}>
-                {busy.endsWith("/pdf") ? "Making PDF" : "PDF"}
-              </Button>
-              <Button variant="outline" onClick={exportCsv}>
-                CSV
-              </Button>
-              <Button variant="outline" onClick={() => downloadJson(file, { url: audit.url, scannedAt: audit.finishedAt, scores: audit.scores, audit: a, checklist: audit.checklist, pagespeed: audit.speed })}>
-                JSON
-              </Button>
-            </>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" disabled={!!busy}>
+                  {busy.endsWith("/pdf") ? "Making PDF" : "Download"}
+                  <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => download(`/api/audits/${audit.id}/pdf`)}>PDF</DropdownMenuItem>
+                <DropdownMenuItem onSelect={exportCsv}>CSV</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => downloadJson(file, { url: audit.url, scannedAt: audit.finishedAt, scores: audit.scores, audit: a, checklist: audit.checklist, pagespeed: audit.speed })}>JSON</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           <Button variant="ghost" onClick={() => setConfirm(true)}>
             Delete
@@ -134,6 +152,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
             <TabsTrigger value="pages">Pages</TabsTrigger>
             <TabsTrigger value="screenshots">Screenshots</TabsTrigger>
             <TabsTrigger value="technical">Technical</TabsTrigger>
+            <TabsTrigger value="notes">Notes</TabsTrigger>
           </TabsList>
           <TabsContent value="overview">
             <Overview audit={audit} />
@@ -150,25 +169,21 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
           <TabsContent value="technical">
             <Technical a={a} />
           </TabsContent>
+          <TabsContent value="notes">{notesField}</TabsContent>
         </Tabs>
       ) : (
-        status !== "failed" && <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{inTab ? "Scanning now. The results appear here when it finishes." : "This website has not been scanned yet."}</p>
-      )}
-
-      <div className="mt-10 grid gap-4 border-t pt-6 sm:grid-cols-2">
-        <Pick label="Partner" value={audit.partnerId} options={partners} none="No partner" onChange={(partnerId) => patch({ partnerId }, "Saved.")} />
-        <Pick label="Industry" value={audit.industryId} options={industries} none="No industry" onChange={(industryId) => patch({ industryId }, "Saved. Scan again to use this industry's checks.")} />
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:col-span-2">
-          <Label htmlFor="notes">Notes</Label>
-          <Textarea id="notes" defaultValue={audit.notes} rows={3} onBlur={(e) => e.target.value !== audit.notes && patch({ notes: e.target.value }, "Notes saved.")} />
+        // Without results there are no tabs, so the notes show on their own.
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+          {status !== "failed" && <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{inTab ? "Scanning now. The results appear here when it finishes." : "This website has not been scanned yet."}</p>}
+          {notesField}
         </div>
-      </div>
+      )}
 
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
         title={`Delete the audit of ${audit.host}?`}
-        description="Its screenshots and proposal are deleted too. This cannot be undone."
+        description={`Its screenshots${audit.proposalId ? " and proposal" : ""} are deleted too. This cannot be undone.`}
         confirmLabel="Delete"
         onConfirm={async () => {
           if (await run("delete", () => call("/api/audits", { method: "DELETE", body: { ids: [audit.id] } }))) router.push("/")
@@ -180,7 +195,7 @@ export function AuditReport({ audit, shots, partners, industries }: { audit: Aud
 
 function Pick({ label, value, options, none, onChange }: { label: string; value: string | null; options: Named[]; none: string; onChange: (v: string | null) => void }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+    <div className="grid w-full grid-cols-[minmax(0,1fr)] gap-2 sm:w-56">
       <Label htmlFor={label}>{label}</Label>
       <Select id={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="w-full">
         <option value="">{none}</option>
@@ -411,6 +426,30 @@ function Pages({ a, busy, onDownload }: { a: AuditData; busy: string; onDownload
   )
 }
 
+function ViewportIcon({ viewport }: { viewport: "desktop" | "mobile" }) {
+  const [Icon, name] = viewport === "mobile" ? [Smartphone, "Mobile"] : [Monitor, "Desktop"]
+  return (
+    <Tooltip text={name}>
+      <span role="img" aria-label={name} tabIndex={0} className="shrink-0 rounded-sm text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <Icon aria-hidden className="size-4" />
+      </span>
+    </Tooltip>
+  )
+}
+
+/** Says so while a picture loads or when it cannot be shown, so the box is never just empty. */
+function ShotImage({ src, alt }: { src: string; alt: string }) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading")
+  if (state === "failed") return <div className="flex h-56 items-center justify-center bg-muted text-sm text-muted-foreground">Could not load. Take it again.</div>
+  return (
+    <a href={src} target="_blank" rel="noreferrer" className="relative block h-56 bg-muted">
+      {state === "loading" && <span className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Loading</span>}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} loading="lazy" onLoad={() => setState("ready")} onError={() => setState("failed")} className="relative size-full object-cover object-top" />
+    </a>
+  )
+}
+
 function Screenshots({ audit, a, shots }: { audit: Audit; a: AuditData; shots: Shot[] }) {
   // A new time makes the browser load the new picture.
   const [taken, setTaken] = useState<Record<string, string>>(Object.fromEntries(shots.map((s) => [`${s.viewport} ${s.pageUrl}`, s.createdAt])))
@@ -436,16 +475,16 @@ function Screenshots({ audit, a, shots }: { audit: Audit; a: AuditData; shots: S
           return (
             <figure key={key} className="overflow-hidden rounded-lg border">
               {taken[key] ? (
-                <a href={src} target="_blank" rel="noreferrer">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt={`${viewport} screenshot of ${url}`} loading="lazy" className="h-56 w-full bg-muted object-cover object-top" />
-                </a>
+                <ShotImage key={src} src={src} alt={`${viewport} screenshot of ${url}`} />
               ) : (
                 <div className="flex h-56 items-center justify-center bg-muted text-sm text-muted-foreground">No screenshot</div>
               )}
               <figcaption className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span className="truncate" title={url}>
-                  {new URL(url).pathname} <span className="text-muted-foreground">{viewport}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate" title={url}>
+                    {new URL(url).pathname}
+                  </span>
+                  <ViewportIcon viewport={viewport} />
                 </span>
                 <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => take(url, viewport)}>
                   {busy === key ? "Taking" : "Take again"}
