@@ -111,7 +111,8 @@ Geist for everything, Geist Mono for code. Both load through `next/font`.
 - A button that acts on one row or one section stays on that row, next to what it acts on.
 - Every page, reports too, uses the full width with 16px side padding. Only settings forms and the new scan form are narrower.
 - Gaps are 12px between blocks and 16px inside cards. Spacing uses Tailwind's 4px steps.
-- Each app opens on its list.
+- Each app opens on its list. The Overseer home opens on an overview of every tool: four numbers, Needs attention
+  with a tab per tool, projects by due date, open tasks by person, and recent scans.
 
 ## Elevation & Depth
 

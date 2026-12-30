@@ -5,7 +5,7 @@ serves them all on one domain by path (Next.js multi-zones):
 
 | Path | App | Folder |
 | --- | --- | --- |
-| `/`, `/login`, `/settings` | Home app (owns the domain) | `apps/web` |
+| `/`, `/login`, `/settings` | Home app (overview of every tool, owns the domain) | `apps/web` |
 | `/seekr` | Seekr (QA) | `apps/seekr` |
 | `/dashboard` | Rover-Dashboard (projects) | `apps/dashboard` |
 | `/supertool` | Supertool (audits and proposals) | `apps/supertool` |

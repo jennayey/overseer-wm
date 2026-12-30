@@ -14,10 +14,10 @@ export function Shell({ children }: { children: ReactNode }) {
       current="home"
       Link={Link}
       nav={[
-        { href: "/", label: "Tools", Icon: LayoutGrid, active: path === "/" },
+        { href: "/", label: "Overview", Icon: LayoutGrid, active: path === "/" },
         { href: "/settings", label: "Settings", Icon: Settings, active: path.startsWith("/settings") },
       ]}
-      switcher={<span className="px-2 text-sm font-medium">{path.startsWith("/settings") ? "Settings" : "All tools"}</span>}
+      switcher={<span className="px-2 text-sm font-medium">{path.startsWith("/settings") ? "Settings" : "Overview"}</span>}
     >
       <MissingSettings app="home" />
       {children}

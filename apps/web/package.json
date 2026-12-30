@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --test zones.test.ts"
+    "test": "node --experimental-strip-types --test zones.test.ts app/overview-data.test.ts"
   },
   "dependencies": {
     "@overseer/auth": "workspace:*",
