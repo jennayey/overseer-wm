@@ -13,6 +13,8 @@
   "dependencies": {
     "@overseer/auth": "workspace:*",
     "@overseer/drive": "workspace:*",
+    "@overseer/reports": "workspace:*",
+    "@overseer/settings": "workspace:*",
     "@overseer/trello": "workspace:*",
     "@overseer/ui": "workspace:*",
     "next": "16.5.1",

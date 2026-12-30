@@ -41,8 +41,11 @@ export async function attempt(work: () => Promise<unknown>, done?: string): Prom
 }
 
 /** Downloads a file from the API; the name comes from the server. */
-export async function fetchFile(path: string): Promise<{ blob: Blob; name: string }> {
-  const res = await fetch(apiUrl(path))
+export async function fetchFile(path: string, signal?: AbortSignal): Promise<{ blob: Blob; name: string }> {
+  const res = await fetch(apiUrl(path), { signal }).catch((err) => {
+    if (signal?.aborted) throw err
+    throw new ApiError("Could not reach Overseer. Check your connection.", 0)
+  })
   if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error ?? `The file could not be made (${res.status}).`, res.status)
   const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1]
   return { blob: await res.blob(), name: name ? decodeURIComponent(name) : "download" }

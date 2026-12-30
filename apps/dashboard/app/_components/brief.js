@@ -9,6 +9,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useDashboard } from "./dashboard.js";
+import { Button } from "@overseer/ui/button";
+import { Card } from "@overseer/ui/card";
+import { Input } from "@overseer/ui/input";
+import { Select } from "@overseer/ui/select";
+import { Textarea } from "@overseer/ui/textarea";
+import { Chips, Field, Group, Heading, Hint, Note, Panel } from "./parts.js";
 import { BRIEF_SECTIONS, BRIEF_SERVICES, BRIEF_TITLE, choicesOf } from "../../config/brief.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -32,7 +38,7 @@ function prefill(p, general) {
     "overview.2": BRIEF_SERVICES.filter(has),
     "overview.3": STATUS[p.status] || "",
     "overview.7": p.driveFolderUrl || "",
-    "overview.8": typeof window !== "undefined" ? `${window.location.origin}/projects/${p.id}` : "",
+    "overview.8": typeof window !== "undefined" ? `${window.location.origin}/dashboard/projects/${p.id}` : "",
     "client.0": p.client || "",
     "links.0.1": p.driveFolderUrl || "",
     "history.0.0": today(),
@@ -138,76 +144,63 @@ async function copyBrief(nodes) {
 
 // ---------- form ----------
 
-function Field({ label, placeholder, multi, value, onChange }) {
+function BriefField({ label, placeholder, multi, value, onChange }) {
   const choices = choicesOf(placeholder);
   if (choices && multi) {
-    const v = Array.isArray(value) ? value : [];
-    return (
-      <div className="brief-field"><span>{label}</span>
-        <div className="chips">
-          {choices.map((c) => (
-            <button type="button" key={c} className={`chip ${v.includes(c) ? "on" : ""}`}
-              onClick={() => onChange(v.includes(c) ? v.filter((x) => x !== c) : choices.filter((x) => x === c || v.includes(x)))}>{c}</button>
-          ))}
-        </div>
-      </div>
-    );
+    // Kept in the order the template lists them.
+    return <Group label={label}><Chips options={choices} value={Array.isArray(value) ? value : []} onChange={(v) => onChange(choices.filter((c) => v.includes(c)))} /></Group>;
   }
   if (choices) {
     return (
-      <label className="brief-field"><span>{label}</span>
-        <select value={value || ""} onChange={(e) => onChange(e.target.value)}>
+      <Field label={label}><Select className="w-full" value={value || ""} onChange={(e) => onChange(e.target.value)}>
           <option value="">Not set</option>
           {choices.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </label>
+        </Select>
+      </Field>
     );
   }
   return (
-    <label className="brief-field"><span>{label}</span>
-      <input type="text" value={value || ""} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
-    </label>
+    <Field label={label}><Input type="text" value={value || ""} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </Field>
   );
 }
 
 function BlockForm({ b, a, set }) {
   if (b.kind === "fields") {
-    return <div className="brief-grid">{b.rows.map(([label, ph, multi], i) => (
-      <Field key={i} label={label} placeholder={ph} multi={multi === "multi"} value={a[`${b.id}.${i}`]} onChange={(v) => set(`${b.id}.${i}`, v)} />
+    return <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] items-start gap-4">{b.rows.map(([label, ph, multi], i) => (
+      <BriefField key={i} label={label} placeholder={ph} multi={multi === "multi"} value={a[`${b.id}.${i}`]} onChange={(v) => set(`${b.id}.${i}`, v)} />
     ))}</div>;
   }
   if (b.kind === "para") {
-    return <label className="field"><span>{b.label.replace(/:$/, "")}</span>
-      <textarea style={{ minHeight: 70 }} value={a[b.id] || ""} placeholder={b.hint} onChange={(e) => set(b.id, e.target.value)} /></label>;
+    return <Field label={<>{b.label.replace(/:$/, "")}</>}><Textarea className="min-h-20" value={a[b.id] || ""} placeholder={b.hint} onChange={(e) => set(b.id, e.target.value)} /></Field>;
   }
   if (b.kind === "bullets") {
-    return <div className="brief-grid">{b.rows.map((r, i) => (
-      <Field key={i} label={r.replace(/:$/, "")} placeholder="" value={a[`${b.id}.${i}`]} onChange={(v) => set(`${b.id}.${i}`, v)} />
+    return <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] items-start gap-4">{b.rows.map((r, i) => (
+      <BriefField key={i} label={r.replace(/:$/, "")} placeholder="" value={a[`${b.id}.${i}`]} onChange={(v) => set(`${b.id}.${i}`, v)} />
     ))}</div>;
   }
   if (b.kind === "list") {
-    return <label className="field"><span>{b.label}</span>
-      <textarea style={{ minHeight: 70 }} value={a[b.id] || ""} onChange={(e) => set(b.id, e.target.value)} /></label>;
+    return <Field label={<>{b.label}</>}><Textarea className="min-h-20" value={a[b.id] || ""} onChange={(e) => set(b.id, e.target.value)} /></Field>;
   }
   if (b.kind === "table") {
     const first = b.free ? 0 : 1;
     return (
-      <div className="brief-table-wrap">
-        <table className="brief-table">
-          <thead><tr>{b.cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr>{b.cols.map((c) => <th key={c} className="px-1.5 pb-1.5 text-left font-medium whitespace-nowrap">{c}</th>)}</tr></thead>
           <tbody>{b.rows.map((label, r) => (
             <tr key={r}>
-              {!b.free && <td className="muted small">{label}</td>}
+              {!b.free && <td className="px-1.5 py-1 whitespace-nowrap text-muted-foreground">{label}</td>}
               {b.cols.slice(first).map((col, ci) => {
                 const c = ci + first;
                 const k = `${b.id}.${r}.${c}`;
                 const choices = choicesOf(b.fill?.[c]);
-                return <td key={c}>{choices ? (
-                  <select value={a[k] || ""} onChange={(e) => set(k, e.target.value)} aria-label={`${label || b.id} ${col}`}>
+                return <td key={c} className="min-w-40 px-1.5 py-1">{choices ? (
+                  <Select className="w-full" value={a[k] || ""} onChange={(e) => set(k, e.target.value)} aria-label={`${label || b.id} ${col}`}>
                     <option value="">Not set</option>{choices.map((x) => <option key={x} value={x}>{x}</option>)}
-                  </select>
+                  </Select>
                 ) : (
-                  <input type="text" value={a[k] || ""} placeholder={b.fill?.[c] || ""} onChange={(e) => set(k, e.target.value)} aria-label={`${label || b.id} ${col}`} />
+                  <Input type="text" value={a[k] || ""} placeholder={b.fill?.[c] || ""} onChange={(e) => set(k, e.target.value)} aria-label={`${label || b.id} ${col}`} />
                 )}</td>;
               })}
             </tr>
@@ -216,7 +209,7 @@ function BlockForm({ b, a, set }) {
       </div>
     );
   }
-  if (b.kind === "sub") return <h4 className="brief-sub">{b.text}</h4>;
+  if (b.kind === "sub") return <h3 className="text-sm font-semibold">{b.text}</h3>;
   return null; // notes are template text only, shown in the brief
 }
 
@@ -236,68 +229,61 @@ export function BriefPage() {
   const nodes = useMemo(() => (state && p ? buildBrief(state, p.name) : []), [state, p]);
   const html = useMemo(() => toHtml(nodes), [nodes]);
 
-  if (!p) return <div className="panel"><p>That project wasn't found. It may have been removed.</p><Link href="/">Back to projects</Link></div>;
-  if (!state) return <p className="muted">Loading...</p>;
+  if (!p) return <Panel><p>That project wasn't found. It may have been removed.</p><Link href="/" className="underline underline-offset-4">Back to projects</Link></Panel>;
+  if (!state) return <p className="text-sm text-muted-foreground">Loading...</p>;
 
   const set = (k, v) => setState((s) => ({ ...s, answers: { ...s.answers, [k]: v } }));
   const copy = async () => setNote(await copyBrief(nodes));
   const startOver = () => { setState(prefill(p, config.general)); setNote("Started over from the project's details."); };
-  const toggleService = (svc) => setState((s) => ({
-    ...s, services: s.services.includes(svc) ? s.services.filter((x) => x !== svc) : BRIEF_SERVICES.filter((x) => x === svc || s.services.includes(x)),
-  }));
-
   return (
-    <div className="brief-page">
-      <div className="toolbar">
-        <Link href={`/projects/${p.id}`} className="btn">Back to {p.name}</Link>
-        <span style={{ flex: 1 }} />
-        <button type="button" className="btn" onClick={startOver}>Start over</button>
-        <button type="button" className="btn primary" onClick={copy}>Copy brief</button>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline" size="sm"><Link href={`/projects/${p.id}`}>Back to {p.name}</Link></Button>
+        <span className="flex-1" />
+        <Button type="button" variant="outline" size="sm" onClick={startOver}>Start over</Button>
+        <Button type="button" size="sm" onClick={copy}>Copy brief</Button>
       </div>
-      {note && <div className="panel ok" style={{ marginBottom: 14 }}>{note}</div>}
+      {note && <Note>{note}</Note>}
 
-      <div className="panel" style={{ marginBottom: 14 }}>
-        <h2 style={{ marginTop: 0, fontSize: 20 }}>Project brief: {p.name}</h2>
-        <p className="muted small" style={{ marginTop: 0 }}>
+      <Panel>
+        <Heading>Project brief: {p.name}</Heading>
+        <p className="text-sm text-muted-foreground">
           Every field is optional. Answers go under the template headings exactly as you type them. Click Copy brief and paste it into a new Google Doc
           in the project's 01 Brief folder. No passwords and nothing financial. Your draft is kept in this browser until you start over.
         </p>
-        <div className="brief-grid">
-          <label className="brief-field"><span>Last updated</span><input type="date" value={state.date} onChange={(e) => setState({ ...state, date: e.target.value })} /></label>
-          <label className="brief-field"><span>Updated by</span>
-            <input type="text" list="brief-team" value={state.by} onChange={(e) => setState({ ...state, by: e.target.value })} />
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] items-start gap-4">
+          <Field label="Last updated"><Input type="date" value={state.date} onChange={(e) => setState({ ...state, date: e.target.value })} /></Field>
+          <Field label="Updated by"><Input type="text" list="brief-team" value={state.by} onChange={(e) => setState({ ...state, by: e.target.value })} />
             <datalist id="brief-team">{config.team.map((t) => <option key={t} value={t} />)}</datalist>
-          </label>
+          </Field>
         </div>
-        <div className="brief-field" style={{ marginTop: 10 }}><span>Service sections to include</span>
-          <div className="chips">{BRIEF_SERVICES.map((svc) => (
-            <button type="button" key={svc} className={`chip ${state.services.includes(svc) ? "on" : ""}`} onClick={() => toggleService(svc)}>{svc}</button>
-          ))}</div>
-        </div>
-      </div>
+        <Group label="Service sections to include">
+          <Chips options={BRIEF_SERVICES} value={state.services} onChange={(v) => setState({ ...state, services: BRIEF_SERVICES.filter((x) => v.includes(x)) })} />
+        </Group>
+      </Panel>
 
       {shown(BRIEF_SECTIONS, state.services).filter((s) => s.blocks.some((b) => !["note"].includes(b.kind))).map((s) => {
         const body = s.blocks.map((b, i) => <BlockForm key={i} b={b} a={state.answers} set={set} />);
         return s.optional ? (
-          <details key={s.title} className="panel" style={{ marginBottom: 14 }}>
-            <summary><strong>{s.title}</strong> <span className="muted small">(optional, click to fill in)</span></summary>
-            <div style={{ marginTop: 12 }}>{body}</div>
-          </details>
+          <Card key={s.title} className="block p-5"><details>
+            <summary className="cursor-pointer"><strong className="font-medium">{s.title}</strong> <Hint>(optional, click to fill in)</Hint></summary>
+            <div className="mt-4 grid gap-4">{body}</div>
+          </details></Card>
         ) : (
-          <section key={s.title} className="panel" style={{ marginBottom: 14 }}>
-            <h3 style={{ marginTop: 0 }}>{s.title}</h3>
+          <Panel key={s.title}>
+            <Heading>{s.title}</Heading>
             {body}
-          </section>
+          </Panel>
         );
       })}
 
-      <div className="panel" style={{ marginBottom: 14 }}>
-        <div className="spread" style={{ marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>Brief preview</h3>
-          <button type="button" className="btn primary" onClick={copy}>Copy brief</button>
+      <Panel>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Heading>Brief preview</Heading>
+          <Button type="button" size="sm" onClick={copy}>Copy brief</Button>
         </div>
-        <div className="brief-preview" dangerouslySetInnerHTML={{ __html: html }} />
-      </div>
+        <div className="brief-preview overflow-x-auto rounded-xl border bg-white p-6 text-sm" dangerouslySetInnerHTML={{ __html: html }} />
+      </Panel>
     </div>
   );
 }

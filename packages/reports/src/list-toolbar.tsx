@@ -15,6 +15,8 @@ export interface ListFilter {
   /** Empty when the filter is off. */
   value: string
   options: [value: string, label: string][]
+  /** What the list shows with the filter off. */
+  any?: string
 }
 
 /** Search, a Filters popover, and one removable chip per filter in use. Sits above a list table. */
@@ -57,7 +59,7 @@ export function ListToolbar({
             <div key={f.id} className="grid gap-1.5">
               <Label htmlFor={`filter-${f.id}`}>{f.label}</Label>
               <Select id={`filter-${f.id}`} value={f.value} onChange={(e) => onFilter(f.id, e.target.value)} className="w-full">
-                <option value="">Any</option>
+                <option value="">{f.any ?? "Any"}</option>
                 {f.options.map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}

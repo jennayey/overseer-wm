@@ -4,7 +4,7 @@
 const nextConfig = {
   reactStrictMode: true,
   basePath: "/dashboard",
-  transpilePackages: ["@overseer/ui", "@overseer/auth", "@overseer/trello", "@overseer/drive"],
+  transpilePackages: ["@overseer/ui", "@overseer/reports", "@overseer/settings", "@overseer/auth", "@overseer/trello", "@overseer/drive"],
   turbopack: {
     rules: {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },

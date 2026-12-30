@@ -7,6 +7,7 @@ import { toast } from "@overseer/ui/sonner"
 import type { CustomScan } from "@/lib/audit/custom"
 import { runAudit } from "@/lib/audit/scan-client"
 import { attempt, call } from "@/lib/client"
+import { useDownloads } from "./download-provider"
 
 /**
  * Scans run in this browser tab, one website after another. The provider sits in the layout, so
@@ -39,6 +40,7 @@ export const useScans = () => useContext(Context)
 
 export function ScanProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
+  const { cards } = useDownloads()
   const queue = useRef<(ScanJob & ScanOptions)[]>([])
   const abort = useRef<AbortController | null>(null)
   const [state, setState] = useState<ScanState | null>(null)
@@ -114,11 +116,13 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={api}>
       {children}
-      {state && (
-        <div className="fixed right-4 bottom-4 z-40 w-[min(26rem,calc(100vw-2rem))]">
+      {/* One corner for scans and downloads, so they stack instead of covering each other. */}
+      <div className="fixed right-4 bottom-4 z-40 grid max-h-[calc(100dvh-2rem)] w-[min(26rem,calc(100vw-2rem))] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto empty:hidden">
+        {cards}
+        {state && (
           <ScanProgress label={`Scanning ${state.current?.host ?? ""}`} done={state.done} total={state.total} current={`${state.step}. Keep this tab open.`} onStop={stop} />
-        </div>
-      )}
+        )}
+      </div>
     </Context.Provider>
   )
 }

@@ -2,9 +2,24 @@
 
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname, useParams, useRouter } from "next/navigation";
+import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
+import { ListToolbar } from "@overseer/reports/list-toolbar";
+import { GlobalSettings } from "@overseer/settings/api-keys";
+import { Badge } from "@overseer/ui/badge";
 import { Button } from "@overseer/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card";
+import { Checkbox } from "@overseer/ui/checkbox";
+import { ConfirmDialog } from "@overseer/ui/confirm-dialog";
+import { Input } from "@overseer/ui/input";
+import { PageTitle } from "@overseer/ui/page-title";
+import { Progress } from "@overseer/ui/progress";
+import { Select } from "@overseer/ui/select";
+import { SettingsTabs } from "@overseer/ui/settings-tabs";
 import { SuiteHeader } from "@overseer/ui/suite-header";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
+import { Textarea } from "@overseer/ui/textarea";
+import { cn } from "@overseer/ui/utils";
+import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 
 const TRELLO_BATCH = 20;
 // Served under /dashboard on the Overseer domain. <Link> adds it; fetch() does not.
@@ -51,11 +66,10 @@ function TypePicker({ config, list, value, onChange }) {
   const types = config.types[list];
   if (!types) return null;
   return (
-    <label className="field"><span>{list} type (loads that type's steps)</span>
-      <select value={value || types[0].name} onChange={(e) => onChange(e.target.value)} aria-label={`${list} type`}>
+    <Field label={<>{list} type (loads that type's steps)</>}><Select className="w-full" value={value || types[0].name} onChange={(e) => onChange(e.target.value)} aria-label={`${list} type`}>
         {types.map((t) => <option key={t.name} value={t.name}>{t.name} ({t.tasks.length} steps)</option>)}
-      </select>
-    </label>
+      </Select>
+    </Field>
   );
 }
 
@@ -64,65 +78,47 @@ const countLines = (t) => String(t || "").split("\n").filter((x) => x.trim()).le
 
 // ---------- small pieces ----------
 
-function Bar({ percent }) {
-  return (
-    <div className={`bar ${percent === 100 ? "complete" : ""}`} role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-      <span style={{ width: `${percent}%` }} />
-    </div>
-  );
-}
-
-function Chips({ options, value, onChange }) {
-  const toggle = (o) => onChange(value.includes(o) ? value.filter((x) => x !== o) : [...value, o]);
-  return (
-    <div className="chips">
-      {options.map((o) => (
-        <span key={o} className={`chip ${value.includes(o) ? "on" : ""}`} onClick={() => toggle(o)} role="checkbox" aria-checked={value.includes(o)} tabIndex={0}
-          onKeyDown={(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), toggle(o))}>
-          {o}
-        </span>
-      ))}
-      {!options.length && <span className="muted small">None set up yet.</span>}
-    </div>
-  );
-}
+const linkClass = "underline underline-offset-4 hover:text-foreground";
 
 function StatusPill({ status }) {
-  const cls = status === "done" ? "done" : status === "on hold" ? "hold" : "";
-  return <span className={`pill ${cls}`}>{status}</span>;
+  return <Badge variant={status === "done" ? "default" : status === "on hold" ? "outline" : "secondary"}>{status}</Badge>;
 }
 
 function LinksEditor({ links, onChange }) {
   const set = (i, k, v) => onChange(links.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   return (
-    <div>
+    <div className="grid justify-items-start gap-2">
       {links.map((l, i) => (
-        <div className="row" key={i} style={{ marginBottom: 6 }}>
-          <input type="text" placeholder="Label (e.g. Figma, Staging site)" value={l.label} onChange={(e) => set(i, "label", e.target.value)} style={{ flex: "1 1 140px" }} />
-          <input type="url" placeholder="https://" value={l.url} onChange={(e) => set(i, "url", e.target.value)} style={{ flex: "2 1 220px" }} />
-          <button type="button" className="btn small" onClick={() => onChange(links.filter((_, j) => j !== i))}>Remove</button>
+        <div className="flex w-full flex-wrap items-center gap-2" key={i}>
+          <Input type="text" className="min-w-36 flex-1" placeholder="Label (e.g. Figma, Staging site)" value={l.label} onChange={(e) => set(i, "label", e.target.value)} />
+          <Input type="url" className="min-w-52 flex-2" placeholder="https://" value={l.url} onChange={(e) => set(i, "url", e.target.value)} />
+          <Button type="button" variant="outline" size="sm" onClick={() => onChange(links.filter((_, j) => j !== i))}>Remove</Button>
         </div>
       ))}
-      <button type="button" className="btn small" onClick={() => onChange([...links, { label: "", url: "" }])}>Add link</button>
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...links, { label: "", url: "" }])}>Add link</Button>
     </div>
   );
 }
 
-// ---------- project card (grid) ----------
+// ---------- project card ----------
 
-function ProjectCard({ p, onOpen, general }) {
+function ProjectCard({ p, general }) {
   const services = p.categories.filter((c) => c.name !== general);
   return (
-    <button type="button" className="panel card clickable" onClick={onOpen} aria-label={`Open ${p.name}`}>
-      <div className="spread">
-        <h3>{p.name}</h3>
-        {p.status !== "active" && <StatusPill status={p.status} />}
-      </div>
-      <div className="muted small">{p.client || "No client set"}</div>
-      <div className="badges">
-        {services.length ? services.map((c) => <span key={c.name} className="pill">{c.name}</span>) : <span className="muted small">General only</span>}
-      </div>
-    </button>
+    <Link href={`/projects/${p.id}`} aria-label={`Open ${p.name}`} className="group rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <Card className="h-full gap-4 py-5 shadow-none transition-colors group-hover:bg-accent/50">
+        <CardHeader className="px-5">
+          <div className="flex items-start justify-between gap-2">
+            <CardTitle className="min-w-0 leading-snug wrap-anywhere">{p.name}</CardTitle>
+            {p.status !== "active" && <StatusPill status={p.status} />}
+          </div>
+          <CardDescription>{p.client || "No client set"}</CardDescription>
+        </CardHeader>
+        <CardContent className="mt-auto flex flex-wrap gap-1.5 px-5">
+          {services.length ? services.map((c) => <Badge key={c.name} variant="secondary">{c.name}</Badge>) : <Hint>General only</Hint>}
+        </CardContent>
+      </Card>
+    </Link>
   );
 }
 
@@ -130,30 +126,32 @@ function ProjectCard({ p, onOpen, general }) {
 
 function TaskRow({ task, busy, onToggle, onTrello, onDelete, onRename }) {
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(task.name);
   const save = () => { setEditing(false); if (name.trim() && name.trim() !== task.name) onRename(name.trim()); else setName(task.name); };
   return (
-    <li className={`task ${task.done ? "is-done" : ""}`}>
-      <input type="checkbox" checked={task.done} disabled={busy} onChange={(e) => onToggle(e.target.checked)} aria-label={`Mark "${task.name}" ${task.done ? "not done" : "done"}`} />
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b py-2 last:border-b-0">
+      <Checkbox checked={task.done} disabled={busy} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Mark "${task.name}" ${task.done ? "not done" : "done"}`} />
       {editing ? (
-        <input type="text" className="task-edit" value={name} autoFocus onChange={(e) => setName(e.target.value)} onBlur={save}
+        <Input type="text" className="h-8 min-w-48 flex-1" value={name} autoFocus aria-label="Task name" onChange={(e) => setName(e.target.value)} onBlur={save}
           onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { setName(task.name); setEditing(false); } }} />
       ) : (
-        <span className="task-name" onDoubleClick={() => setEditing(true)} title="Double-click to rename">{task.name}</span>
+        <span className={cn("min-w-48 flex-1 text-sm wrap-anywhere", task.done && "text-muted-foreground line-through")} onDoubleClick={() => setEditing(true)} title="Double-click to rename">{task.name}</span>
       )}
-      <span className="task-actions">
+      <span className="flex flex-wrap items-center gap-1">
         {task.trello ? (
-          task.trello.state === "open" ? (
-            <a className="small" href={task.trello.url} target="_blank" rel="noreferrer">In Trello{task.trello.list ? `: ${task.trello.list}` : ""}</a>
-          ) : (
-            <a className="small muted" href={task.trello.url || undefined} target="_blank" rel="noreferrer">{task.trello.state === "missing" ? "Archived in Trello" : "In Trello"}</a>
-          )
+          <a className={cn("px-3 text-sm text-muted-foreground", linkClass)} href={task.trello.url || undefined} target="_blank" rel="noreferrer">
+            {task.trello.state === "missing" ? "Archived in Trello" : `In Trello${task.trello.state === "open" && task.trello.list ? `: ${task.trello.list}` : ""}`}
+          </a>
         ) : (
-          <button type="button" className="btn small" disabled={busy} onClick={onTrello}>Add to Trello</button>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onTrello}>Add to Trello</Button>
         )}
-        <button type="button" className="btn small ghost" disabled={busy} onClick={() => setEditing(true)} aria-label={`Rename "${task.name}"`}>Edit</button>
-        <button type="button" className="btn small ghost" disabled={busy} onClick={onDelete} aria-label={`Delete "${task.name}"`}>Delete</button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)} aria-label={`Rename "${task.name}"`}>Edit</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)} aria-label={`Delete "${task.name}"`}>Delete</Button>
       </span>
+      <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`Delete "${task.name}"?`} confirmLabel="Delete"
+        description={task.trello ? "Its Trello card is deleted too. This can't be undone." : "This can't be undone."}
+        onConfirm={async () => { await onDelete(); setConfirming(false); }} />
     </li>
   );
 }
@@ -170,12 +168,10 @@ function AddTask({ onAdd, disabled }) {
   const toggleSync = (on) => { setSync(on); try { localStorage.setItem(SYNC_KEY, on ? "yes" : "no"); } catch {} };
   const submit = (e) => { e.preventDefault(); if (v.trim()) { onAdd(v.trim(), sync); setV(""); } };
   return (
-    <form className="row add-task" onSubmit={submit}>
-      <input type="text" placeholder="Add a task" value={v} onChange={(e) => setV(e.target.value)} style={{ flex: "1 1 200px" }} />
-      <label className="row small" style={{ gap: 4 }}>
-        <input type="checkbox" checked={sync} onChange={(e) => toggleSync(e.target.checked)} /> Also add to Trello
-      </label>
-      <button className="btn small primary" disabled={disabled || !v.trim()}>{disabled ? "Adding..." : "Add task"}</button>
+    <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
+      <Input type="text" className="min-w-48 flex-1" aria-label="Add a task" placeholder="Add a task" value={v} onChange={(e) => setV(e.target.value)} />
+      <Check checked={sync} onChange={(on) => toggleSync(on)}>Also add to Trello</Check>
+      <Button size="sm" disabled={disabled || !v.trim()}>{disabled ? "Adding..." : "Add task"}</Button>
     </form>
   );
 }
@@ -214,89 +210,89 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
   });
 
   return (
-    <div>
-      <div className="toolbar"><button className="btn" onClick={onBack}>Back to projects</button></div>
-      {err && <div className="error">{err}</div>}
-      {info && <div className="panel ok" style={{ marginBottom: 14 }}>{info}</div>}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={onBack}>Back to projects</Button>
+        <Button asChild variant="outline" size="sm" className="ml-auto"><Link href={`/projects/${p.id}/brief`}>Create project brief</Link></Button>
+      </div>
+      {err && <Problem>{err}</Problem>}
+      {info && <Note>{info}</Note>}
 
-      <div className="panel" style={{ marginBottom: 14 }}>
-        <div className="spread">
-          <h2 style={{ margin: 0, fontSize: 20 }}>{p.name}</h2>
-          <div className="row">
-            <Link href={`/projects/${p.id}/brief`} className="btn small">Create project brief</Link>
-            <StatusPill status={p.status} />
-          </div>
+      <Panel>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">{p.name}</h2>
+          <StatusPill status={p.status} />
         </div>
-        <div className="svc">
-          <div className="spread small"><strong>Overall</strong><span>{p.done}/{p.total} tasks, {p.percent}%</span></div>
-          <Bar percent={p.percent} />
+        <div className="grid gap-2">
+          <div className="flex justify-between gap-2 text-sm"><span className="font-medium">Overall</span><Hint>{p.done}/{p.total} tasks, {p.percent}%</Hint></div>
+          <Progress value={p.percent} aria-label="Overall progress" />
         </div>
-        <dl className="details">
-          <dt>Client</dt><dd>{p.client || <span className="muted">Not set</span>}</dd>
-          <dt>Team</dt><dd>{p.team.length ? p.team.join(", ") : <span className="muted">No one assigned</span>}</dd>
+        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_minmax(0,1fr)] [&_dd]:max-sm:mb-2 [&_dt]:text-muted-foreground">
+          <dt>Client</dt><dd>{p.client || <Hint>Not set</Hint>}</dd>
+          <dt>Team</dt><dd>{p.team.length ? p.team.join(", ") : <Hint>No one assigned</Hint>}</dd>
           {p.categories.map((c) => (
             <Fragment key={c.name}>
               <dt>{c.name === config.general ? "Project lead" : `${c.name} owner`}</dt>
-              <dd>{c.owner || <span className="muted">Unassigned</span>}</dd>
+              <dd>{c.owner || <Hint>Unassigned</Hint>}</dd>
             </Fragment>
           ))}
           <dt>Links</dt>
-          <dd className="links" style={{ marginTop: 0 }}>
-            {p.driveFolderUrl ? <a href={p.driveFolderUrl} target="_blank" rel="noreferrer">Drive folder</a> : <span className="muted">No Drive folder yet</span>}
-            {p.briefUrl ? <a href={p.briefUrl} target="_blank" rel="noreferrer">Project brief</a> : <span className="muted">No brief yet</span>}
+          <dd className="flex flex-wrap gap-x-4 gap-y-1 [&_a]:underline [&_a]:underline-offset-4">
+            {p.driveFolderUrl ? <a href={p.driveFolderUrl} target="_blank" rel="noreferrer">Drive folder</a> : <Hint>No Drive folder yet</Hint>}
+            {p.briefUrl ? <a href={p.briefUrl} target="_blank" rel="noreferrer">Project brief</a> : <Hint>No brief yet</Hint>}
             {config.board?.url && <a href={config.board.url} target="_blank" rel="noreferrer">Trello board</a>}
             {p.links.map((l, i) => <a key={i} href={l.url} target="_blank" rel="noreferrer">{l.label}</a>)}
           </dd>
-          {p.notes && (<><dt>Notes</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.notes}</dd></>)}
+          {p.notes && (<><dt>Notes</dt><dd className="whitespace-pre-wrap">{p.notes}</dd></>)}
         </dl>
-        <button className="btn" style={{ marginTop: 12 }} onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</button>
+        <Button variant="outline" className="justify-self-start" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {editing && <EditProject p={p} config={config} onSaved={(x) => { setEditing(false); onChange(x); }} />}
 
         {!p.driveFolderUrl && (
-          <div className="panel inset" style={{ marginTop: 14 }}>
-            <strong>Create the Google Drive folder</strong>
-            <label className="field" style={{ marginTop: 8 }}><span>Subfolders inside "{p.name}" (one per line, use / for a folder inside a folder)</span>
-              <textarea style={{ minHeight: 100 }} value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
-            </label>
-            <button className="btn primary" onClick={makeDrive} disabled={busy.drive}>{busy.drive ? "Creating..." : "Create Drive folder"}</button>
-          </div>
+          <Panel inset>
+            <Heading>Create the Google Drive folder</Heading>
+            <Field label={`Subfolders inside "${p.name}" (one per line, use / for a folder inside a folder)`}>
+              <Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
+            </Field>
+            <Button className="justify-self-start" onClick={makeDrive} disabled={busy.drive}>{busy.drive ? "Creating..." : "Create Drive folder"}</Button>
+          </Panel>
         )}
-      </div>
+      </Panel>
 
       {p.categories.map((c) => {
         const tasks = p.tasks.filter((t) => t.category === c.name);
         const notSent = tasks.filter((t) => !t.trello);
         const key = `trello-${c.name}`;
         return (
-          <section className="panel category" key={c.name}>
-            <div className="spread">
-              <h3 style={{ margin: 0 }}>{c.name}{c.type ? `: ${c.type}` : ""} {c.owner && <span className="muted small">({c.owner})</span>}</h3>
-              <span className="small">{c.done}/{c.total}, {c.percent}%</span>
+          <Panel key={c.name}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Heading>{c.name}{c.type ? `: ${c.type}` : ""} {c.owner && <Hint>({c.owner})</Hint>}</Heading>
+              <Hint>{c.done}/{c.total}, {c.percent}%</Hint>
             </div>
-            <div style={{ margin: "8px 0 10px" }}><Bar percent={c.percent} /></div>
-            <div className="row" style={{ marginBottom: 8 }}>
+            <Progress value={c.percent} aria-label="Tasks done" />
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
               {notSent.length > 1 && (
-                <button className="btn small" disabled={busy[key]} onClick={() => sendToTrello(key, notSent.map((t) => t.id))}>
+                <Button variant="outline" size="sm" disabled={busy[key]} onClick={() => sendToTrello(key, notSent.map((t) => t.id))}>
                   {busy[key] ? "Adding..." : `Add all ${notSent.length} to Trello`}
-                </button>
+                </Button>
               )}
               {c.name !== config.general && tasks.length > 0 && (
-                <button className="btn small ghost" disabled={busy[`lib-${c.name}`]} onClick={() => saveToLibrary(c, tasks)}
+                <Button variant="ghost" size="sm" disabled={busy[`lib-${c.name}`]} onClick={() => saveToLibrary(c, tasks)}
                   title={config.checklists[c.name] ? "Replace the library version of this list with these tasks" : "Make this list available for future projects"}>
                   {busy[`lib-${c.name}`] ? "Saving..." : config.checklists[c.name] ? "Update library list" : "Save to library"}
-                </button>
+                </Button>
               )}
             </div>
-            <ul className="tasks">
+            <ul>
               {tasks.map((t) => (
                 <TaskRow key={t.id} task={t} busy={busy[t.id] || busy[key]}
                   onToggle={(d) => toggle(t, d)} onRename={(n) => rename(t, n)} onDelete={() => remove(t)}
                   onTrello={() => sendToTrello(t.id, [t.id])} />
               ))}
-              {!tasks.length && <li className="muted small">No tasks yet.</li>}
+              {!tasks.length && <li className="text-sm text-muted-foreground">No tasks yet.</li>}
             </ul>
             <AddTask disabled={busy[`add-${c.name}`]} onAdd={(name, trello) => addTask(c.name, name, trello)} />
-          </section>
+          </Panel>
         );
       })}
 
@@ -318,7 +314,7 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
           }
           return r;
         })} />
-      <p className="muted small">Tick a task to mark it done. "Add to Trello" puts it in the {config.board?.list || "Backlog"} list as "{p.name} - Category | Task". Ticking a task that's on Trello also completes the card.</p>
+      <p className="text-sm text-muted-foreground">Tick a task to mark it done. "Add to Trello" puts it in the {config.board?.list || "Backlog"} list as "{p.name} - Category | Task". Ticking a task that's on Trello also completes the card.</p>
     </div>
   );
 }
@@ -347,35 +343,34 @@ function AddList({ config, unused, busy, onAdd }) {
     setPick(""); setName(""); setSteps(""); setType("");
   };
   return (
-    <form className="panel" onSubmit={submit} style={{ marginBottom: 14 }}>
-      <h3 style={{ marginTop: 0 }}>Add a list to this project</h3>
-      <label className="field"><span>List</span>
-        <select value={pick} onChange={(e) => choose(e.target.value)}>
-          <option value="">Pick a list</option>
-          {unused.length > 0 && <optgroup label="From the library">{unused.map((c) => <option key={c} value={c}>{c}</option>)}</optgroup>}
-          <option value={CUSTOM}>New custom list...</option>
-        </select>
-      </label>
-      {pick && (
-        <>
-          {isCustom && (
-            <label className="field"><span>List name</span>
-              <input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="e.g. Launch, Content, Maintenance" />
-            </label>
-          )}
-          {!isCustom && <TypePicker config={config} list={pick} value={type} onChange={chooseType} />}
-          <label className="field"><span>Steps (one task per line{isCustom ? "" : ", edit for this project"})</span>
-            <textarea value={steps} onChange={(e) => setSteps(e.target.value)} />
-          </label>
-          <div className="row" style={{ marginBottom: 12 }}>
+    <form onSubmit={submit}>
+      <Panel>
+        <Heading>Add a list to this project</Heading>
+        <Field label="List"><Select className="w-full" value={pick} onChange={(e) => choose(e.target.value)}>
+            <option value="">Pick a list</option>
+            {unused.length > 0 && <optgroup label="From the library">{unused.map((c) => <option key={c} value={c}>{c}</option>)}</optgroup>}
+            <option value={CUSTOM}>New custom list...</option>
+          </Select>
+        </Field>
+        {pick && (
+          <>
             {isCustom && (
-              <label className="row small"><input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} /> Save to library for future projects</label>
+              <Field label="List name"><Input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="e.g. Launch, Content, Maintenance" />
+              </Field>
             )}
-            <label className="row small"><input type="checkbox" checked={trello} onChange={(e) => setTrello(e.target.checked)} /> Also add these tasks to Trello</label>
-          </div>
-          <button className="btn primary" disabled={busy || !category || !countLines(steps)}>{busy ? "Adding..." : `Add list (${countLines(steps)} tasks)`}</button>
-        </>
-      )}
+            {!isCustom && <TypePicker config={config} list={pick} value={type} onChange={chooseType} />}
+            <Field label={<>Steps (one task per line{isCustom ? "" : ", edit for this project"})</>}><Textarea className="min-h-36" value={steps} onChange={(e) => setSteps(e.target.value)} />
+            </Field>
+            <div className="flex flex-wrap items-center gap-2">
+              {isCustom && (
+                <Check checked={save} onChange={(on) => setSave(on)}>Save to library for future projects</Check>
+              )}
+              <Check checked={trello} onChange={(on) => setTrello(on)}>Also add these tasks to Trello</Check>
+            </div>
+            <Button className="justify-self-start" disabled={busy || !category || !countLines(steps)}>{busy ? "Adding..." : `Add list (${countLines(steps)} tasks)`}</Button>
+          </>
+        )}
+  </Panel>
     </form>
   );
 }
@@ -400,29 +395,27 @@ function EditProject({ p, config, onSaved }) {
   };
 
   return (
-    <div>
-      <hr className="sep" />
-      {err && <div className="error">{err}</div>}
-      <label className="field"><span>Client</span><input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></label>
-      <label className="field"><span>Status</span>
-        <select value={f.status} onChange={(e) => set("status", e.target.value)}>
+    <div className="grid gap-4 border-t pt-5">
+      {err && <Problem>{err}</Problem>}
+      <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+      <Field label="Status"><Select className="w-full" value={f.status} onChange={(e) => set("status", e.target.value)}>
           <option value="active">active</option><option value="on hold">on hold</option><option value="done">done</option>
-        </select>
-      </label>
-      <div className="field" style={{ marginBottom: 12 }}><span className="muted small">Team</span><Chips options={teamOptions} value={f.team} onChange={(v) => set("team", v)} /></div>
+        </Select>
+      </Field>
+      <Group label="Team"><Chips options={teamOptions} value={f.team} onChange={(v) => set("team", v)} /></Group>
       {p.categories.map((c) => (
-        <label className="field" key={c.name}><span>{c.name === config.general ? "Project lead (General)" : `${c.name} owner`}</span>
-          <select value={f.owners[c.name]} onChange={(e) => set("owners", { ...f.owners, [c.name]: e.target.value })}>
+        <Field key={c.name} label={c.name === config.general ? "Project lead (General)" : `${c.name} owner`}>
+          <Select className="w-full" value={f.owners[c.name]} onChange={(e) => set("owners", { ...f.owners, [c.name]: e.target.value })}>
             <option value="">Unassigned</option>
             {teamOptions.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </label>
+          </Select>
+        </Field>
       ))}
-      <label className="field"><span>Project brief (Google Doc link)</span><input type="url" value={f.briefUrl} onChange={(e) => set("briefUrl", e.target.value)} placeholder="https://docs.google.com/..." /></label>
-      <label className="field"><span>Drive folder link</span><input type="url" value={f.driveFolderUrl} onChange={(e) => set("driveFolderUrl", e.target.value)} placeholder="https://drive.google.com/..." /></label>
-      <div className="field" style={{ marginBottom: 12 }}><span className="muted small">Other links (logins doc, Figma, staging, GHL sub-account...)</span><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></div>
-      <label className="field"><span>Notes</span><textarea style={{ minHeight: 70 }} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></label>
-      <button className="btn primary" onClick={save} disabled={busy}>{busy ? "Saving..." : "Save project settings"}</button>
+      <Field label="Project brief (Google Doc link)"><Input type="url" value={f.briefUrl} onChange={(e) => set("briefUrl", e.target.value)} placeholder="https://docs.google.com/..." /></Field>
+      <Field label="Drive folder link"><Input type="url" value={f.driveFolderUrl} onChange={(e) => set("driveFolderUrl", e.target.value)} placeholder="https://drive.google.com/..." /></Field>
+      <Group label="Other links (logins doc, Figma, staging, GHL sub-account...)"><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></Group>
+      <Field label="Notes"><Textarea className="min-h-20" value={f.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
+      <Button className="justify-self-start" onClick={save} disabled={busy}>{busy ? "Saving..." : "Save project settings"}</Button>
     </div>
   );
 }
@@ -475,81 +468,68 @@ function NewProject({ config, onCreated }) {
   };
 
   return (
-    <form className="panel" onSubmit={submit} style={{ maxWidth: 760 }}>
-      <h2 style={{ marginTop: 0, fontSize: 18 }}>New project</h2>
-      {err && <div className="error">{err}</div>}
-      <label className="field"><span>Project name (used for the Drive folder and Trello card titles)</span>
-        <input type="text" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={100} />
-      </label>
-      <label className="field"><span>Client</span><input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></label>
-      <div className="field" style={{ marginBottom: 12 }}><span className="muted small">Task categories (General is always added)</span><Chips options={config.categories} value={f.categories} onChange={setCategories} /></div>
-      <div className="field" style={{ marginBottom: 12 }}><span className="muted small">Team on this project</span><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></div>
+    <form onSubmit={submit} className="max-w-3xl">
+      <Panel>
+                {err && <Problem>{err}</Problem>}
+        <Field label="Project name (used for the Drive folder and Trello card titles)"><Input type="text" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={100} />
+        </Field>
+        <Field label="Client"><Input type="text" value={f.client} onChange={(e) => set("client", e.target.value)} /></Field>
+        <Group label="Task categories (General is always added)"><Chips options={config.categories} value={f.categories} onChange={setCategories} /></Group>
+        <Group label="Team on this project"><Chips options={config.team} value={f.team} onChange={(v) => set("team", v)} /></Group>
 
-      {shown.map((c) => (
-        <div key={c} className="panel inset" style={{ marginBottom: 12 }}>
-          <div className="spread"><strong>{c}</strong><span className="muted small">{countLines(lists[c])} tasks</span></div>
-          <label className="field" style={{ marginTop: 8 }}><span>{c === config.general ? "Project lead" : "Owner"}</span>
-            <select value={f.owners[c] || ""} onChange={(e) => set("owners", { ...f.owners, [c]: e.target.value })}>
-              <option value="">Unassigned</option>
-              {config.team.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </label>
-          <TypePicker config={config} list={c} value={types[c]} onChange={(t) => chooseType(c, t)} />
-          <label className="field" style={{ marginBottom: 0 }}><span>To-do list (one task per line, edit for this project)</span>
-            <textarea value={lists[c] || ""} onChange={(e) => setLists({ ...lists, [c]: e.target.value })} />
-          </label>
+        {shown.map((c) => (
+          <Panel key={c} inset>
+            <div className="flex flex-wrap items-center justify-between gap-2"><strong className="font-medium">{c}</strong><Hint>{countLines(lists[c])} tasks</Hint></div>
+            <Field label={<>{c === config.general ? "Project lead" : "Owner"}</>}><Select className="w-full" value={f.owners[c] || ""} onChange={(e) => set("owners", { ...f.owners, [c]: e.target.value })}>
+                <option value="">Unassigned</option>
+                {config.team.map((t) => <option key={t} value={t}>{t}</option>)}
+              </Select>
+            </Field>
+            <TypePicker config={config} list={c} value={types[c]} onChange={(t) => chooseType(c, t)} />
+            <Field label="To-do list (one task per line, edit for this project)"><Textarea className="min-h-36" value={lists[c] || ""} onChange={(e) => setLists({ ...lists, [c]: e.target.value })} />
+            </Field>
+          </Panel>
+        ))}
+
+        {custom.map((c) => (
+          <Panel key={c.key} inset>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input type="text" className="min-w-48 flex-1" placeholder="List name, e.g. Launch, Content, Maintenance" value={c.name} maxLength={40}
+                onChange={(e) => setCustomField(c.key, "name", e.target.value)} aria-label="Custom list name" />
+              <Hint>{countLines(c.tasks)} tasks</Hint>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCustom((cs) => cs.filter((x) => x.key !== c.key))}>Remove</Button>
+            </div>
+            <Field label="Owner"><Select className="w-full" value={c.owner || ""} onChange={(e) => setCustomField(c.key, "owner", e.target.value)}>
+                <option value="">Unassigned</option>
+                {config.team.map((t) => <option key={t} value={t}>{t}</option>)}
+              </Select>
+            </Field>
+            <Field label="Steps (one task per line)"><Textarea className="min-h-36" value={c.tasks} onChange={(e) => setCustomField(c.key, "tasks", e.target.value)} aria-label="Custom list steps" />
+            </Field>
+            <Check checked={c.save} onChange={(on) => setCustomField(c.key, "save", on)}>Save to library, so it can be picked for future projects</Check>
+          </Panel>
+        ))}
+        <Button type="button" variant="outline" className="justify-self-start"
+          onClick={() => setCustom((cs) => [...cs, { key: `${Date.now()}-${cs.length}`, name: "", tasks: "", owner: "", save: true }])}>
+          Add a custom list
+        </Button>
+
+        <Field label="Project brief (Google Doc link, optional, can add later)"><Input type="url" value={f.briefUrl} onChange={(e) => set("briefUrl", e.target.value)} placeholder="https://docs.google.com/..." />
+        </Field>
+        <Group label="Other links (optional)"><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></Group>
+
+        <Panel inset>
+          <Check checked={f.createDrive} onChange={(on) => set("createDrive", on)}><strong className="font-medium">Create a Google Drive folder named after the project</strong></Check>
+          {f.createDrive && (
+            <Field label="Subfolders inside it (one per line, use / for a folder inside a folder, e.g. 02 Assets/Logos)"><Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
+            </Field>
+          )}
+        </Panel>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={busy || !f.name.trim()}>{busy ? "Creating..." : f.createDrive ? "Create project and Drive folder" : "Create project"}</Button>
+          <Hint>Nothing is added to Trello until you click "Add to Trello" on a task.</Hint>
         </div>
-      ))}
-
-      {custom.map((c) => (
-        <div key={c.key} className="panel inset" style={{ marginBottom: 12 }}>
-          <div className="row" style={{ marginBottom: 8 }}>
-            <input type="text" placeholder="List name, e.g. Launch, Content, Maintenance" value={c.name} maxLength={40}
-              onChange={(e) => setCustomField(c.key, "name", e.target.value)} style={{ flex: "1 1 200px" }} aria-label="Custom list name" />
-            <span className="muted small">{countLines(c.tasks)} tasks</span>
-            <button type="button" className="btn small" onClick={() => setCustom((cs) => cs.filter((x) => x.key !== c.key))}>Remove</button>
-          </div>
-          <label className="field"><span>Owner</span>
-            <select value={c.owner || ""} onChange={(e) => setCustomField(c.key, "owner", e.target.value)}>
-              <option value="">Unassigned</option>
-              {config.team.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </label>
-          <label className="field"><span>Steps (one task per line)</span>
-            <textarea value={c.tasks} onChange={(e) => setCustomField(c.key, "tasks", e.target.value)} aria-label="Custom list steps" />
-          </label>
-          <label className="row small">
-            <input type="checkbox" checked={c.save} onChange={(e) => setCustomField(c.key, "save", e.target.checked)} />
-            Save to library, so it can be picked for future projects
-          </label>
-        </div>
-      ))}
-      <button type="button" className="btn" style={{ marginBottom: 14 }}
-        onClick={() => setCustom((cs) => [...cs, { key: `${Date.now()}-${cs.length}`, name: "", tasks: "", owner: "", save: true }])}>
-        Add a custom list
-      </button>
-
-      <label className="field"><span>Project brief (Google Doc link, optional, can add later)</span>
-        <input type="url" value={f.briefUrl} onChange={(e) => set("briefUrl", e.target.value)} placeholder="https://docs.google.com/..." />
-      </label>
-      <div className="field" style={{ marginBottom: 12 }}><span className="muted small">Other links (optional)</span><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></div>
-
-      <div className="panel inset" style={{ marginBottom: 14 }}>
-        <label className="row">
-          <input type="checkbox" checked={f.createDrive} onChange={(e) => set("createDrive", e.target.checked)} />
-          <strong>Create a Google Drive folder named after the project</strong>
-        </label>
-        {f.createDrive && (
-          <label className="field" style={{ marginTop: 10, marginBottom: 0 }}>
-            <span>Subfolders inside it (one per line, use / for a folder inside a folder, e.g. 02 Assets/Logos)</span>
-            <textarea style={{ minHeight: 100 }} value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
-          </label>
-        )}
-      </div>
-      <div className="row">
-        <button className="btn primary" disabled={busy || !f.name.trim()}>{busy ? "Creating..." : f.createDrive ? "Create project and Drive folder" : "Create project"}</button>
-        <span className="muted small">Nothing is added to Trello until you click "Add to Trello" on a task.</span>
-      </div>
+  </Panel>
     </form>
   );
 }
@@ -557,6 +537,7 @@ function NewProject({ config, onCreated }) {
 // ---------- settings ----------
 
 function Settings({ config, onSaved }) {
+  const tab = useSearchParams().get("tab");
   const [team, setTeam] = useState(toText(config.settings.team));
   const [subfolders, setSubfolders] = useState(toText(config.settings.subfolders));
   const [driveParent, setDriveParent] = useState(config.settings.driveParent || "");
@@ -598,76 +579,81 @@ function Settings({ config, onSaved }) {
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
 
-  return (
-    <div style={{ maxWidth: 820 }}>
-      {err && <div className="error">{err}</div>}
-      <div className="panel" style={{ marginBottom: 14 }}>
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>Team</h2>
-        <label className="field" style={{ marginBottom: 0 }}><span>One name per line. Used for assigning people and the Workload page.</span>
-          <textarea style={{ minHeight: 120 }} value={team} onChange={(e) => setTeam(e.target.value)} />
-        </label>
+  // The first three tabs are one form, so Save settings saves all of them.
+  const page = (content) => (
+    <div className="grid max-w-3xl gap-4">
+      {err && <Problem>{err}</Problem>}
+      {content}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={save} disabled={busy}>{busy ? "Saving..." : "Save settings"}</Button>
+        <Hint>Saves these three tabs to a private file in your Google Drive, not to the Trello board.</Hint>
       </div>
+    </div>
+  );
 
-      <div className="panel" style={{ marginBottom: 14 }}>
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>Task categories and checklists</h2>
-        <p className="muted small" style={{ marginTop: 0 }}>
+  return (
+    <SettingsTabs
+      initial={tab}
+      tabs={[
+        { id: "checklists", label: "Checklists", content: page(
+          <>
+        <p className="max-w-prose text-sm text-muted-foreground">
           Each line is one task. These are the starting to-do lists for new projects, including lists saved to the library from a project.
           General is added to every project. Editing a list here never changes existing projects or their ticks. If you add steps
           to a list, after saving you can pick which existing projects get them as extra tasks, or skip. Design has types (Website, Web app, Mobile app): the type is picked when Design is added to a project.
         </p>
         {lists.map((l, i) => (
-          <div key={i} className="panel inset" style={{ marginBottom: 12 }}>
-            <div className="row" style={{ marginBottom: 8 }}>
+          <Panel key={i} inset>
+            <div className="flex flex-wrap items-center gap-2">
               {i === 0 ? (
-                <strong style={{ flex: 1 }}>{l.name} <span className="muted small">(every project)</span></strong>
+                <strong className="flex-1 font-medium">{l.name} <Hint>(every project)</Hint></strong>
               ) : (
-                <input type="text" value={l.name} onChange={(e) => update(i, "name", e.target.value)} style={{ flex: "1 1 160px" }} aria-label="Category name" maxLength={40} />
+                <Input type="text" className="min-w-40 flex-1" value={l.name} onChange={(e) => update(i, "name", e.target.value)} aria-label="Category name" maxLength={40} />
               )}
-              <span className="muted small">{l.types ? `${l.types.length} types` : `${countLines(l.tasks)} tasks`}</span>
+              <Hint>{l.types ? `${l.types.length} types` : `${countLines(l.tasks)} tasks`}</Hint>
               {i > 0 && (
                 <>
-                  <button type="button" className="btn small" onClick={() => move(i, -1)} disabled={i === 1}>Up</button>
-                  <button type="button" className="btn small" onClick={() => move(i, 1)} disabled={i === lists.length - 1}>Down</button>
-                  <button type="button" className="btn small" onClick={() => remove(i)}>Remove</button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => move(i, -1)} disabled={i === 1}>Up</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => move(i, 1)} disabled={i === lists.length - 1}>Down</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => remove(i)}>Remove</Button>
                 </>
               )}
             </div>
             {l.types ? (
               <>
                 {l.types.map((t, ti) => (
-                  <div key={ti} style={{ marginBottom: 10 }}>
-                    <div className="row" style={{ marginBottom: 6 }}>
-                      <input type="text" value={t.name} maxLength={40} onChange={(e) => updateType(i, ti, "name", e.target.value)} style={{ flex: "1 1 160px" }} aria-label={`${l.name} type name`} />
-                      <span className="muted small">{countLines(t.tasks)} tasks</span>
-                      <button type="button" className="btn small" disabled={l.types.length < 2}
-                        onClick={() => update(i, "types", l.types.filter((_, j) => j !== ti))}>Remove type</button>
+                  <div key={ti} className="grid gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input type="text" className="min-w-40 flex-1" value={t.name} maxLength={40} onChange={(e) => updateType(i, ti, "name", e.target.value)} aria-label={`${l.name} type name`} />
+                      <Hint>{countLines(t.tasks)} tasks</Hint>
+                      <Button type="button" variant="outline" size="sm" disabled={l.types.length < 2}
+                        onClick={() => update(i, "types", l.types.filter((_, j) => j !== ti))}>Remove type</Button>
                     </div>
-                    <textarea value={t.tasks} onChange={(e) => updateType(i, ti, "tasks", e.target.value)} aria-label={`${l.name} ${t.name} tasks`} />
+                    <Textarea className="min-h-36" value={t.tasks} onChange={(e) => updateType(i, ti, "tasks", e.target.value)} aria-label={`${l.name} ${t.name} tasks`} />
                   </div>
                 ))}
-                <button type="button" className="btn small" onClick={() => update(i, "types", [...l.types, { name: "", tasks: "" }])}>Add a type</button>
+                <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => update(i, "types", [...l.types, { name: "", tasks: "" }])}>Add a type</Button>
               </>
             ) : (
-              <textarea value={l.tasks} onChange={(e) => update(i, "tasks", e.target.value)} aria-label={`${l.name} tasks`} />
+              <Textarea className="min-h-36" value={l.tasks} onChange={(e) => update(i, "tasks", e.target.value)} aria-label={`${l.name} tasks`} />
             )}
-          </div>
+          </Panel>
         ))}
-        <button type="button" className="btn" onClick={() => setLists([...lists, { name: "", tasks: "" }])}>Add a category</button>
-      </div>
-
-      <div className="panel" style={{ marginBottom: 14 }}>
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>Google Drive</h2>
-        <label className="field"><span>Where new project folders go: paste a link to a shared drive, or a folder inside one (or in My Drive). Leave empty for the top of My Drive.</span>
-          <input type="url" value={driveParent} onChange={(e) => setDriveParent(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." />
-        </label>
-        <label className="field" style={{ marginBottom: 0 }}><span>Default subfolders (one per line, use / for a folder inside a folder). You can change them per project.</span>
-          <textarea style={{ minHeight: 100 }} value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
-        </label>
-      </div>
-
-      <button className="btn primary" onClick={save} disabled={busy}>{busy ? "Saving..." : "Save settings"}</button>
-      <p className="muted small">Settings are saved in a private file in your Google Drive, not on the Trello board.</p>
-    </div>
+        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setLists([...lists, { name: "", tasks: "" }])}>Add a category</Button></>
+        ) },
+        { id: "team", label: "Team", content: page(
+          <Field label="One name per line. Used for assigning people and the Workload page."><Textarea className="min-h-32" value={team} onChange={(e) => setTeam(e.target.value)} />
+        </Field>
+        ) },
+        { id: "drive", label: "Google Drive", content: page(
+          <><Field label="Where new project folders go: paste a link to a shared drive, or a folder inside one (or in My Drive). Leave empty for the top of My Drive."><Input type="url" value={driveParent} onChange={(e) => setDriveParent(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." />
+        </Field>
+        <Field label="Default subfolders (one per line, use / for a folder inside a folder). You can change them per project."><Textarea className="min-h-28" value={subfolders} onChange={(e) => setSubfolders(e.target.value)} />
+        </Field></>
+        ) },
+        { id: "global", label: "Global", content: <GlobalSettings /> },
+      ]}
+    />
   );
 }
 
@@ -675,26 +661,27 @@ function Settings({ config, onSaved }) {
 
 function Workload({ workload }) {
   return (
-    <div className="panel">
-      <h2 style={{ marginTop: 0, fontSize: 18 }}>Team workload</h2>
-      <p className="muted small" style={{ marginTop: 0 }}>Counts active and on hold projects. Open tasks are counted in the categories the person owns.</p>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Person</th><th>Projects</th><th>Categories owned</th><th>Open tasks</th><th>On</th></tr></thead>
-          <tbody>
+    <>
+      <p className="text-sm text-muted-foreground">Counts active and on hold projects. Open tasks are counted in the categories the person owns.</p>
+      <div className="overflow-hidden rounded-xl border">
+        <Table>
+          <TableHeader>
+            <TableRow>{["Person", "Projects", "Categories owned", "Open tasks", "On"].map((h) => <TableHead key={h} className="px-4">{h}</TableHead>)}</TableRow>
+          </TableHeader>
+          <TableBody>
             {workload.map((w) => (
-              <tr key={w.name}>
-                <td>{w.name}</td>
-                <td><span className="load">{w.activeProjects}</span></td>
-                <td><span className="load">{w.ownedLists}</span></td>
-                <td><span className="load">{w.openTasks}</span></td>
-                <td className="small">{w.projectNames.join(", ") || <span className="muted">Nothing assigned</span>}</td>
-              </tr>
+              <TableRow key={w.name} className="*:px-4 *:py-3">
+                <TableCell className="font-medium">{w.name}</TableCell>
+                <TableCell className="tabular-nums">{w.activeProjects}</TableCell>
+                <TableCell className="tabular-nums">{w.ownedLists}</TableCell>
+                <TableCell className="tabular-nums">{w.openTasks}</TableCell>
+                <TableCell className="min-w-52 whitespace-normal">{w.projectNames.join(", ") || <Hint>Nothing assigned</Hint>}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -703,8 +690,14 @@ function Workload({ workload }) {
 const DashboardContext = createContext(null);
 export const useDashboard = () => useContext(DashboardContext);
 
-// The lists. New project and Settings are buttons in the header.
-const NAV = [["/", "Projects"], ["/workload", "Workload"]];
+// The heading of each screen. The two lists link to each other; a project shows its own name.
+function Title({ pathname }) {
+  if (pathname === "/") return <PageTitle title="Projects"><Link href="/workload">Workload</Link></PageTitle>;
+  if (pathname.startsWith("/workload")) return <PageTitle title="Workload"><Link href="/">Projects</Link></PageTitle>;
+  if (pathname.startsWith("/new")) return <PageTitle title="New project" />;
+  if (pathname.startsWith("/settings")) return <PageTitle title="Settings" />;
+  return null;
+}
 
 export function Shell({ children }) {
   const pathname = usePathname();
@@ -736,8 +729,6 @@ export function Shell({ children }) {
   }), []);
   const flash = useCallback((text, path) => setNote({ text, path }), []);
 
-  const isActive = (href) => (href === "/" ? pathname === "/" || pathname.startsWith("/projects/") : pathname.startsWith(href));
-
   return (
     <DashboardContext.Provider value={{ config, data, load, loading, replaceProject, flash }}>
       <SuiteHeader
@@ -746,19 +737,17 @@ export function Shell({ children }) {
         action={<Button asChild size="sm"><Link href="/new">New Project</Link></Button>}
         settings={(icon, props) => <Link href="/settings" {...props}>{icon}</Link>}
       />
-      <div className="wrap">
-        <div className="top">
-          <nav className="tabs" aria-label="Dashboard">
-            {NAV.map(([href, label]) => (
-              <Link key={href} href={href} className={`tab small ${isActive(href) ? "on" : ""}`} aria-current={isActive(href) ? "page" : undefined}>{label}</Link>
-            ))}
-          </nav>
-          <button className="btn small" onClick={load} disabled={loading}>{loading ? "Loading..." : "Refresh"}</button>
+      <main className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-4 px-4 pt-8 pb-16 sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden">
+          <Title pathname={pathname} />
+          {(pathname === "/" || pathname.startsWith("/workload")) && (
+            <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? "Loading..." : "Refresh"}</Button>
+          )}
         </div>
-        {err && <div className="error">{err}</div>}
-        {note && <div className="panel ok" style={{ marginBottom: 14 }}>{note.text}</div>}
-        {!config && !err ? <p className="muted">Loading...</p> : config ? children : null}
-      </div>
+        {err && <Problem>{err}</Problem>}
+        {note && <Note>{note.text}</Note>}
+        {!config && !err ? <p className="text-sm text-muted-foreground">Loading...</p> : config ? children : null}
+      </main>
     </DashboardContext.Provider>
   );
 }
@@ -767,13 +756,12 @@ export function Shell({ children }) {
 
 export function ProjectsPage() {
   const { config, data } = useDashboard();
-  const router = useRouter();
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("open");
+  const [status, setStatus] = useState("");
   const [person, setPerson] = useState("");
   const shown = useMemo(() => data.projects.filter((p) => {
-    if (status === "open" && p.status === "done") return false;
-    if (status !== "open" && status !== "all" && p.status !== status) return false;
+    if (!status && p.status === "done") return false;
+    if (status && status !== "all" && p.status !== status) return false;
     if (person && !p.team.includes(person) && !p.categories.some((c) => c.owner === person)) return false;
     const hay = `${p.name} ${p.client}`.toLowerCase();
     return !q || hay.includes(q.toLowerCase());
@@ -781,22 +769,22 @@ export function ProjectsPage() {
 
   return (
     <>
-      <div className="toolbar">
-        <input type="text" placeholder="Search projects or clients" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="open">Active and on hold</option><option value="active">Active</option>
-          <option value="on hold">On hold</option><option value="done">Done</option><option value="all">All</option>
-        </select>
-        <select value={person} onChange={(e) => setPerson(e.target.value)}>
-          <option value="">Everyone</option>
-          {data.workload.map((w) => <option key={w.name} value={w.name}>{w.name}</option>)}
-        </select>
-        <span className="muted small">{shown.length} shown</span>
-      </div>
+      <ListToolbar search={q} onSearch={setQ} placeholder="Search projects or clients"
+        filters={[
+          // Without a status filter the list shows active and on hold projects, as before.
+          { id: "status", label: "Status", value: status, any: "Active and on hold", options: [["active", "Active"], ["on hold", "On hold"], ["done", "Done"], ["all", "All"]] },
+          { id: "person", label: "Person", value: person, any: "Everyone", options: data.workload.map((w) => [w.name, w.name]) },
+        ]}
+        onFilter={(id, v) => (id === "status" ? setStatus(v) : setPerson(v))}
+        onReset={() => { setStatus(""); setPerson(""); }}>
+        <Hint>{shown.length} shown</Hint>
+      </ListToolbar>
       {shown.length ? (
-        <div className="cards">{shown.map((p) => <ProjectCard key={p.id} p={p} general={config.general} onOpen={() => router.push(`/projects/${p.id}`)} />)}</div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4">
+          {shown.map((p) => <ProjectCard key={p.id} p={p} general={config.general} />)}
+        </div>
       ) : (
-        <p className="muted">{data.projects.length ? "No projects match." : <>No projects yet. <Link href="/new">Create one</Link>.</>}</p>
+        <p className="text-sm text-muted-foreground">{data.projects.length ? "No projects match." : <>No projects yet. <Link href="/new" className={linkClass}>Create one</Link>.</>}</p>
       )}
     </>
   );
@@ -807,7 +795,7 @@ export function ProjectPage() {
   const { id } = useParams();
   const router = useRouter();
   const project = data.projects.find((p) => p.id === id);
-  if (!project) return <div className="panel"><p>That project wasn't found. It may have been removed.</p><Link href="/">Back to projects</Link></div>;
+  if (!project) return <Panel><p>That project wasn't found. It may have been removed.</p><Link href="/" className={linkClass}>Back to projects</Link></Panel>;
   return <ProjectView key={project.id} project={project} config={config} onBack={() => { load(); router.push("/"); }} onChange={replaceProject} onLibrary={load} />;
 }
 
@@ -869,39 +857,36 @@ function NewStepsOffer({ added, projects, onUpdated, onDone }) {
   };
 
   return (
-    <div className="panel" style={{ maxWidth: 820, marginBottom: 14 }}>
-      <h2 style={{ marginTop: 0, fontSize: 18 }}>Add the new steps to existing projects?</h2>
-      <p className="muted small" style={{ marginTop: 0 }}>
+    <Panel className="max-w-3xl">
+      <Heading>Add the new steps to existing projects?</Heading>
+      <p className="text-sm text-muted-foreground">
         Pick the projects that should get them. Only the missing steps are added at the end of the list. Existing tasks and ticks stay as they are.
       </p>
-      {err && <div className="error">{err}</div>}
+      {err && <Problem>{err}</Problem>}
       {rows.map((a) => (
-        <div key={rk(a)} className="panel inset" style={{ marginBottom: 10 }}>
-          <strong>{a.list}{a.type ? `: ${a.type}` : ""}</strong> <span className="muted small">new: {a.steps.join(", ")}</span>
+        <Panel key={rk(a)} inset>
+          <p><strong className="font-medium">{a.list}{a.type ? `: ${a.type}` : ""}</strong> <Hint>new: {a.steps.join(", ")}</Hint></p>
           {a.projects.map((x) => {
             const k = `${rk(a)}|${x.p.id}`;
             return (
-              <label key={k} className="row small" style={{ gap: 6, marginTop: 6 }}>
-                <input type="checkbox" checked={picked.includes(k)} onChange={() => flip(k)} aria-label={`Add to ${x.p.name}`} />
-                {x.p.name}{x.p.client ? ` (${x.p.client})` : ""} <span className="muted">{x.p.status}, gets {x.missing.length}</span>
-              </label>
+              <Check key={k} checked={picked.includes(k)} onChange={() => flip(k)} aria-label={`Add to ${x.p.name}`}>
+                {x.p.name}{x.p.client ? ` (${x.p.client})` : ""} <Hint>{x.p.status}, gets {x.missing.length}</Hint>
+              </Check>
             );
           })}
-        </div>
+        </Panel>
       ))}
-      <div className="row">
-        <button className="btn small" onClick={() => setPicked(keys)} disabled={busy}>Select all</button>
-        <button className="btn small" onClick={() => setPicked([])} disabled={busy}>Deselect all</button>
-        <label className="row small" style={{ gap: 4 }}>
-          <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} /> Also add to Trello
-        </label>
-        <span style={{ flex: 1 }} />
-        <button className="btn small" onClick={() => onDone(0)} disabled={busy}>Skip</button>
-        <button className="btn small primary" onClick={apply} disabled={busy || !picked.length}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => setPicked(keys)} disabled={busy}>Select all</Button>
+        <Button variant="outline" size="sm" onClick={() => setPicked([])} disabled={busy}>Deselect all</Button>
+        <Check checked={sync} onChange={(on) => setSync(on)}>Also add to Trello</Check>
+        <span className="flex-1" />
+        <Button variant="outline" size="sm" onClick={() => onDone(0)} disabled={busy}>Skip</Button>
+        <Button size="sm" onClick={apply} disabled={busy || !picked.length}>
           {busy ? "Adding..." : `Add to ${picked.length} selected`}
-        </button>
+        </Button>
       </div>
-    </div>
+    </Panel>
   );
 }
 
