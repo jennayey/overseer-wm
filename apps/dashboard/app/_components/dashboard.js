@@ -102,7 +102,7 @@ function PlatformTag({ p }) {
 
 function PlatformField({ value, onChange }) {
   return (
-    <Field label="Website platform">
+    <Field label="Website platform (what you're building on, not their current site)">
       <Select className="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Not set</option>
         {PLATFORMS.map((x) => <option key={x} value={x}>{x}</option>)}

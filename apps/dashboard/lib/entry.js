@@ -3,7 +3,7 @@
 /** The services a client can have. An entry can have any number of them. */
 export const SERVICES = ["SEO", "Website", "GHL"];
 
-/** What a website is built on. */
+/** What the team is building the website on, not what the current site uses. */
 export const PLATFORMS = ["Webflow", "Squarespace", "WordPress", "Other"];
 
 /** The Website task list was called Webflow until December 2026. Saved data can still hold the old name. */
