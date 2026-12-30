@@ -12,7 +12,7 @@ serves them all on one domain by path (Next.js multi-zones):
 
 Shared code lives in `packages/`:
 
-- `ui`: shadcn/ui components and the zinc black and white theme (light mode only).
+- `ui`: shadcn/ui components and the zinc black and white theme (light mode only). `unsaved-changes` asks before anyone loses edits in a form.
 - `auth`: one shared team password, a signed session cookie, and the proxy guard every app uses.
 - `db`: Supabase Postgres client and every schema migration (schemas `shared`, `seekr`, `dashboard`, `supertool`).
 - `settings`: global settings (PageSpeed and Gemini keys), the banner about missing keys and links, and the team list. Values are read only on the server. The team list is a directory only, not logins.

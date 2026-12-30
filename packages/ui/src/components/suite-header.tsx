@@ -7,6 +7,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
+import { UnsavedChanges } from "./unsaved-changes"
 
 export type SuiteApp = "home" | "seekr" | "dashboard" | "supertool"
 
@@ -179,6 +180,7 @@ export function SuiteShell({
         </header>
         {children}
       </div>
+      <UnsavedChanges />
     </div>
   )
 }

@@ -151,6 +151,10 @@ Use the component from `packages/ui` before writing a new one.
 - **Icon buttons:** outline, 32px square (36px on touch screens), always with an `aria-label`.
 - **Inputs:** a visible label above, a gray border, and a 3px focus ring.
 - **Lists of people:** avatar rows with dividers and no column headers.
+- **Unsaved changes:** every form with a save button uses `useUnsavedChanges`. Cancel, Escape, a click outside, a link or the back
+  button then asks "Discard unsaved changes?" first, with Keep editing and Discard changes. It never asks when nothing changed.
+- **Card menu:** a card with its own actions has a ghost three-dot button at the top right, after the badges, with Edit and Delete.
+  The rest of the card opens it.
 - **Delete:** always opens `ConfirmDialog` first. Clicking outside does not close it.
 - **API keys:** save on Enter or when leaving the field, with no Save button.
 - **Results of an action:** a toast (`sonner`). Every save in settings confirms with one, also the ones that save by themselves.

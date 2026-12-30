@@ -8,15 +8,21 @@ import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { Textarea } from "@overseer/ui/textarea"
+import { useUnsavedChanges } from "@overseer/ui/unsaved-changes"
 import { type ChecklistItem, CODE_CHECK_IDS, DEFAULT_CHECKLIST, hasNoCheck, type Industry } from "./checklist.ts"
 import { attempt, call } from "./client.ts"
 
 export function SharedChecklist({ items, onSaved }: { items: ChecklistItem[]; onSaved: () => void }) {
   const [draft, setDraft] = useState(items)
+  const [saved, setSaved] = useState(items)
   const [busy, setBusy] = useState(false)
+  useUnsavedChanges(draft, { saved })
   const save = async () => {
     setBusy(true)
-    if (await attempt(() => call("/api/checklist", { method: "PUT", body: { items: draft } }), "Checklist saved. New scans use it.")) onSaved()
+    if (await attempt(() => call("/api/checklist", { method: "PUT", body: { items: draft } }), "Checklist saved. New scans use it.")) {
+      setSaved(draft)
+      onSaved()
+    }
     setBusy(false)
   }
   return (
@@ -72,6 +78,13 @@ function Items({ items, onChange }: { items: ChecklistItem[]; onChange: (items: 
 
 export function Industries({ industries, onSaved }: { industries: Industry[]; onSaved: () => void }) {
   const [draft, setDraft] = useState<Industry | null>(null)
+  /** The one being edited, as it was when it was opened. */
+  const [start, setStart] = useState<Industry | null>(null)
+  const leave = useUnsavedChanges(draft ?? start, { saved: start })
+  const edit = (industry: Industry) => {
+    setStart(industry)
+    setDraft(industry)
+  }
   const [remove, setRemove] = useState<Industry | null>(null)
   if (draft)
     return (
@@ -95,7 +108,7 @@ export function Industries({ industries, onSaved }: { industries: Industry[]; on
         <Items items={draft.items} onChange={(items) => setDraft({ ...draft, items })} />
         <div className="flex gap-2">
           <Button type="submit">Save</Button>
-          <Button type="button" variant="outline" onClick={() => setDraft(null)}>
+          <Button type="button" variant="outline" onClick={() => leave(() => setDraft(null))}>
             Cancel
           </Button>
         </div>
@@ -104,7 +117,7 @@ export function Industries({ industries, onSaved }: { industries: Industry[]; on
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div>
-        <Button onClick={() => setDraft({ id: "", name: "", context: "", items: [] })}>New industry</Button>
+        <Button onClick={() => edit({ id: "", name: "", context: "", items: [] })}>New industry</Button>
       </div>
       <ul className="divide-y rounded-lg border bg-card">
         {industries.map((i) => (
@@ -113,7 +126,7 @@ export function Industries({ industries, onSaved }: { industries: Industry[]; on
             <span className="text-sm text-muted-foreground">
               {i.items.length} extra check{i.items.length === 1 ? "" : "s"}
             </span>
-            <Button size="sm" variant="outline" onClick={() => setDraft(i)}>
+            <Button size="sm" variant="outline" onClick={() => edit(i)}>
               Edit
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setRemove(i)}>
