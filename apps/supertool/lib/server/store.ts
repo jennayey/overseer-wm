@@ -1,13 +1,14 @@
 import "server-only"
 import { db } from "@overseer/db"
 import { assertPublicUrl, normalizeInputUrl } from "@overseer/browser/url-guard"
-import { cleanChecklist, type ChecklistItem, DEFAULT_CHECKLIST, type Industry, mergeChecklist } from "../audit/checklist.ts"
+import { cleanChecklist, type ChecklistItem, DEFAULT_CHECKLIST, type Industry, mergeChecklist } from "@overseer/supertool-kit/checklist.ts"
 import type { AuditData, AuditStatus, ChecklistData, PageSpeedData, Scores } from "../audit/types.ts"
 import { cleanCase } from "../proposals/cases.ts"
-import { cleanSavedProposal, newProposalData } from "../proposals/defaults.ts"
-import { proposalTitle } from "../proposals/render.ts"
-import { cleanTheme } from "../proposals/theme.ts"
-import type { CaseStudy, Partner, ProposalData, ProposalType } from "../proposals/types.ts"
+import { cleanSavedProposal, newProposalData } from "@overseer/supertool-kit/proposals/defaults.ts"
+import { proposalTitle } from "@overseer/supertool-kit/proposals/render.ts"
+import { cleanTheme } from "@overseer/supertool-kit/proposals/theme.ts"
+import type { SupertoolSettingsData } from "@overseer/supertool-kit/settings.tsx"
+import type { CaseStudy, Partner, ProposalData, ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
 import { HttpError, newId } from "./http.ts"
 
 /** Everything Supertool keeps in the database. */
@@ -320,4 +321,10 @@ export function proposalSite(a: Audit) {
 export async function proposalContext(p: Proposal) {
   const [audit, partners] = await Promise.all([p.auditId ? getAudit(p.auditId) : null, listPartners()])
   return { site: audit ? proposalSite(audit) : null, partner: partners.find((x) => x.id === p.data.partnerId) ?? null, partners, audit }
+}
+
+/** Everything the settings screens show. */
+export async function getSettings(): Promise<SupertoolSettingsData> {
+  const [checklist, industries, partners, cases] = await Promise.all([getChecklist(), listIndustries(), listPartners(), listCases()])
+  return { checklist, industries: [...industries], partners: [...partners], cases: [...cases] }
 }

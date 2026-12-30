@@ -8,7 +8,7 @@ import { toast } from "@overseer/ui/sonner"
 import type { CustomScan } from "@/lib/audit/custom"
 import { driveFiles } from "@/lib/audit/drive-files"
 import { runAudit } from "@/lib/audit/scan-client"
-import { attempt, call } from "@/lib/client"
+import { attempt, call } from "@overseer/supertool-kit/client.ts"
 import type { Audit } from "@/lib/server/store"
 import { useDownloads } from "./download-provider"
 

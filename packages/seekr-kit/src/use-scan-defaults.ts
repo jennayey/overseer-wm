@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { apiUrl } from "@/lib/base-path"
-import { normalizeDefaults, type ScanDefaults } from "@/lib/checklist"
+import { apiUrl } from "./base-path.ts"
+import { normalizeDefaults, type ScanDefaults } from "./checklist.ts"
 
 const LOCAL_KEY = "seekr-scan-defaults"
 

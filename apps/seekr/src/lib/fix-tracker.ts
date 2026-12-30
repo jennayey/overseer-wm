@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { loadIgnoreWords, loadSpellLists } from "@/lib/ignore-words"
+import { loadIgnoreWords, loadSpellLists } from "@overseer/seekr-kit/ignore-words.ts"
 import { fetchStatuses, saveScanToServer, setIssueStatus, siteOf } from "@/lib/saved-scans"
 import type { IssueState, IssueStatus, Report, ReportIssue, VerifyResult } from "@/lib/types"
 import { runScan, type ScanProgress } from "@/lib/use-scan"

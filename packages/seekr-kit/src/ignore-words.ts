@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react"
-import { apiUrl } from "@/lib/base-path"
-import { DEFAULT_SPELL_LISTS, normalizeSpellLists, type SpellLists } from "@/lib/spell-settings"
+import { apiUrl } from "./base-path.ts"
+import { DEFAULT_SPELL_LISTS, normalizeSpellLists, type SpellLists } from "./spell-settings.ts"
 
 /**
  * Team word list and spell check switches.

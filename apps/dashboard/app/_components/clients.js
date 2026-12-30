@@ -16,8 +16,10 @@ import { Select } from "@overseer/ui/select";
 import { Textarea } from "@overseer/ui/textarea";
 import { STAGES, STATUSES, STATUS_LABELS, findClients } from "../../lib/clients.js";
 import { SERVICES, hasAllServices, sortServices } from "../../lib/entry.js";
-import { ProjectCard, ProjectExtras, WebsiteField, api, cardLink, linkClass, plural, useDashboard } from "./dashboard.js";
-import { Chips, Field, Group, Heading, Hint, Panel, Problem } from "./parts.js";
+import { ProjectCard, ProjectExtras, WebsiteField, cardLink, linkClass, useDashboard } from "./dashboard.js";
+import { api } from "@overseer/dashboard-kit/api.js";
+import { plural } from "@overseer/dashboard-kit/text.js";
+import { Chips, Field, Group, Heading, Hint, Panel, Problem } from "@overseer/dashboard-kit/parts.js";
 
 const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4";
 

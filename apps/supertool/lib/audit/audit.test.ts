@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { codeChecks, socialCheck, socialProfiles } from "./business.ts"
-import { CODE_CHECK_IDS, cleanChecklist, DEFAULT_CHECKLIST, mergeChecklist } from "./checklist.ts"
+import { CODE_CHECK_IDS, cleanChecklist, DEFAULT_CHECKLIST, mergeChecklist } from "@overseer/supertool-kit/checklist.ts"
 import { applyChecks, cleanCustom, customNote, hiddenByModules, realChanges } from "./custom.ts"
 import { buildAudit, buildChecklist, groupFindings, teamPhotoVerdict } from "./merge.ts"
 import { pickPages, teamPages } from "./pages.ts"

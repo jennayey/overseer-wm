@@ -13,8 +13,8 @@ import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { Switch } from "@overseer/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
-import { addIgnoreWords, parseIgnoreWords, removeIgnoreWord, saveIgnoreWords, saveSpellLists, useIgnoreWords, useSpellLists, useTeamShared } from "@/lib/ignore-words"
-import { SPELL_LIST_LABELS } from "@/lib/spell-settings"
+import { addIgnoreWords, parseIgnoreWords, removeIgnoreWord, saveIgnoreWords, saveSpellLists, useIgnoreWords, useSpellLists, useTeamShared } from "./ignore-words.ts"
+import { SPELL_LIST_LABELS } from "./spell-settings.ts"
 
 /** Words the spell check never flags: the team's own, and the built-in lists. */
 export function Keywords() {

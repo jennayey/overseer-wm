@@ -1,6 +1,6 @@
 import { runQueue } from "@overseer/crawl/queue"
-import { ApiError, call } from "../client.ts"
-import type { CheckResult } from "../proposals/types.ts"
+import { ApiError, call } from "@overseer/supertool-kit/client.ts"
+import type { CheckResult } from "@overseer/supertool-kit/proposals/types.ts"
 import { type CustomScan, FULL_SCAN } from "./custom.ts"
 import { teamPhotoVerdict } from "./merge.ts"
 import { DEFAULT_PAGES, pickPages, teamPages } from "./pages.ts"

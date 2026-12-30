@@ -9,6 +9,7 @@ import { Label } from "@overseer/ui/label"
 import { toast } from "@overseer/ui/sonner"
 import { cn } from "@overseer/ui/utils"
 import type { SettingSummary } from "./index.ts"
+import { recheckSettings } from "./missing-settings.tsx"
 import { messageOf, send } from "./send.ts"
 
 function status(s: SettingSummary) {
@@ -90,6 +91,7 @@ function KeyField({ initial }: { initial: SettingSummary }) {
       value: next,
     })
     setSetting(saved)
+    recheckSettings()
     toast.success(done, { description: setting.label })
   }
 

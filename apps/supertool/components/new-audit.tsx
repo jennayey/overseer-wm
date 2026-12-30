@@ -12,10 +12,10 @@ import { ScanSettings, SettingRow } from "@overseer/reports/scan-settings"
 import { readUrls } from "@overseer/reports/urls"
 import { Input } from "@overseer/ui/input"
 import { Select } from "@overseer/ui/select"
-import { type ChecklistItem, hasNoCheck, type Industry, mergeChecklist } from "@/lib/audit/checklist"
+import { type ChecklistItem, hasNoCheck, type Industry, mergeChecklist } from "@overseer/supertool-kit/checklist.ts"
 import { applyChecks, type CustomScan, FULL_SCAN, MODULES, realChanges } from "@/lib/audit/custom"
 import { DEFAULT_PAGES, PAGE_LIMITS } from "@/lib/audit/pages"
-import { attempt, call } from "@/lib/client"
+import { attempt, call } from "@overseer/supertool-kit/client.ts"
 import { useScans } from "./scan-provider"
 
 type Named = { id: string; name: string }

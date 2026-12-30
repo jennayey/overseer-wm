@@ -1,6 +1,6 @@
 import { folderName, type ScanFile } from "@overseer/projects/save-files"
 import { toCsv } from "@overseer/reports/export"
-import { fetchFile } from "../client.ts"
+import { fetchFile } from "@overseer/supertool-kit/client.ts"
 import type { Audit } from "../server/store.ts"
 import { auditJson, projectName, reportRows } from "./project-files.ts"
 

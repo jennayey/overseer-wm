@@ -19,6 +19,7 @@
     "@overseer/projects": "workspace:*",
     "@overseer/reports": "workspace:*",
     "@overseer/settings": "workspace:*",
+    "@overseer/supertool-kit": "workspace:*",
     "@overseer/ui": "workspace:*",
     "@sparticuz/chromium": "^158.0.1",
     "axe-core": "^4.14.1",

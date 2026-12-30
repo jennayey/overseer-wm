@@ -2,7 +2,7 @@ import { psiFindings } from "@overseer/checks/psi"
 import { seoSiteChecks } from "@overseer/checks/seo"
 import { addTrackers, emptyTracking, trackingFindings } from "@overseer/checks/tracking"
 import { visionFindings } from "@overseer/checks/vision"
-import { isRuleEnabled } from "@/lib/checklist"
+import { isRuleEnabled } from "@overseer/seekr-kit/checklist.ts"
 import { countLevels } from "@/lib/levels"
 import type {
   SiteChecks,

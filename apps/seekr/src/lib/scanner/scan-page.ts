@@ -6,7 +6,7 @@ import { detectBlockedSite, explainNavigationError } from "@overseer/browser/blo
 import { FACTS_SCRIPT, type PageFacts, runPageChecks } from "@overseer/checks/collect"
 import { isCrawlable, isSameSite, stripHash } from "@overseer/crawl/links"
 import { CLICK_TEST_SCRIPT, COLLECT_SCRIPT } from "./inpage"
-import { DEFAULT_SPELL_LISTS, type SpellLists } from "@/lib/spell-settings"
+import { DEFAULT_SPELL_LISTS, type SpellLists } from "@overseer/seekr-kit/spell-settings.ts"
 import { findTypos } from "./spell"
 
 let axeSource: Promise<string> | null = null

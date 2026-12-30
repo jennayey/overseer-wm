@@ -1,7 +1,7 @@
 import { strToU8, unzipSync, Zip, ZipDeflate, ZipPassThrough } from "fflate"
 import { runQueue } from "@overseer/crawl/queue"
 import { toCsv } from "@overseer/reports/export"
-import { fetchFile } from "../client.ts"
+import { fetchFile } from "@overseer/supertool-kit/client.ts"
 import type { Audit } from "../server/store.ts"
 import { auditJson, pageNames, projectName, reportRows, seoRows, siteStructure, urlRows } from "./project-files.ts"
 import { retry } from "./scan-client.ts"

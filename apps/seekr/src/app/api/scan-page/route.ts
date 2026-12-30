@@ -1,5 +1,5 @@
-import { normalizeDisabled } from "@/lib/checklist"
-import { normalizeSpellLists } from "@/lib/spell-settings"
+import { normalizeDisabled } from "@overseer/seekr-kit/checklist.ts"
+import { normalizeSpellLists } from "@overseer/seekr-kit/spell-settings.ts"
 import { assertPublicUrl, normalizeInputUrl } from "@/lib/url"
 
 // One page per request keeps each call well under Vercel's function time limit.

@@ -1,4 +1,4 @@
-import { normalizeSpellLists, type SpellLists } from "@/lib/spell-settings"
+import { normalizeSpellLists, type SpellLists } from "@overseer/seekr-kit/spell-settings.ts"
 import { db } from "@overseer/db"
 
 export interface TeamSettings {

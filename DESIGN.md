@@ -123,6 +123,10 @@ Use the component from `packages/ui` before writing a new one.
 - **New scan:** `ScanComposer`, with `ScanSettings` behind Custom scan. The notice and the asterisk show only
   when the scan differs from the defaults.
 - **Settings:** each app has its own page with `SettingsTabs`. The last tab, Global, is the same in every app.
+  The home app's settings page has API, Team and one tab per app. An app's tab shows that app's own settings as
+  nested tabs (gray pill row), from the same component the app uses.
+- **Missing settings:** `MissingSettings` sits under the header of every screen while a key or link is missing, with
+  one row for each place to fix it. It has no close button on purpose.
 - **Buttons:** black for the main action, outline for the rest. Icons come from `lucide-react`.
 - **Icon buttons:** outline, 36px square, always with an `aria-label`.
 - **Inputs:** a visible label above, a gray border, and a 3px focus ring.

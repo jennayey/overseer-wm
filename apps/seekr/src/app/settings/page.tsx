@@ -2,11 +2,8 @@
 
 import { Suspense } from "react"
 import { useSearchParams } from "next/navigation"
-import { GlobalSettings } from "@overseer/settings/api-keys"
+import { SeekrSettings } from "@overseer/seekr-kit/settings.tsx"
 import { PageTitle } from "@overseer/ui/page-title"
-import { SettingsTabs } from "@overseer/ui/settings-tabs"
-import { Keywords } from "@/components/keywords"
-import { ScanDefaultsTab } from "@/components/scan-defaults"
 import { SiteHeader } from "@/components/site-header"
 
 export default function SettingsPage() {
@@ -24,15 +21,5 @@ export default function SettingsPage() {
 }
 
 function Content() {
-  const params = useSearchParams()
-  return (
-    <SettingsTabs
-      initial={params.get("tab")}
-      tabs={[
-        { id: "defaults", label: "Scan defaults", content: <ScanDefaultsTab /> },
-        { id: "keywords", label: "Keywords", content: <Keywords /> },
-        { id: "global", label: "Global", content: <GlobalSettings /> },
-      ]}
-    />
-  )
+  return <SeekrSettings initial={useSearchParams().get("tab")} />
 }

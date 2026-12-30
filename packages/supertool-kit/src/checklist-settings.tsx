@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Checkbox } from "@overseer/ui/checkbox"
@@ -9,16 +8,15 @@ import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { Textarea } from "@overseer/ui/textarea"
-import { type ChecklistItem, CODE_CHECK_IDS, DEFAULT_CHECKLIST, hasNoCheck, type Industry } from "@/lib/audit/checklist"
-import { attempt, call } from "@/lib/client"
+import { type ChecklistItem, CODE_CHECK_IDS, DEFAULT_CHECKLIST, hasNoCheck, type Industry } from "./checklist.ts"
+import { attempt, call } from "./client.ts"
 
-export function SharedChecklist({ items }: { items: ChecklistItem[] }) {
-  const router = useRouter()
+export function SharedChecklist({ items, onSaved }: { items: ChecklistItem[]; onSaved: () => void }) {
   const [draft, setDraft] = useState(items)
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    if (await attempt(() => call("/api/checklist", { method: "PUT", body: { items: draft } }), "Checklist saved. New scans use it.")) router.refresh()
+    if (await attempt(() => call("/api/checklist", { method: "PUT", body: { items: draft } }), "Checklist saved. New scans use it.")) onSaved()
     setBusy(false)
   }
   return (
@@ -72,8 +70,7 @@ function Items({ items, onChange }: { items: ChecklistItem[]; onChange: (items: 
   )
 }
 
-export function Industries({ industries }: { industries: Industry[] }) {
-  const router = useRouter()
+export function Industries({ industries, onSaved }: { industries: Industry[]; onSaved: () => void }) {
   const [draft, setDraft] = useState<Industry | null>(null)
   const [remove, setRemove] = useState<Industry | null>(null)
   if (draft)
@@ -84,7 +81,7 @@ export function Industries({ industries }: { industries: Industry[] }) {
           e.preventDefault()
           if (!(await attempt(() => call(draft.id ? `/api/industries/${draft.id}` : "/api/industries", { method: draft.id ? "PUT" : "POST", body: draft }), "Industry saved."))) return
           setDraft(null)
-          router.refresh()
+          onSaved()
         }}
       >
         <div className="grid gap-1.5">
@@ -135,7 +132,7 @@ export function Industries({ industries }: { industries: Industry[] }) {
         onConfirm={async () => {
           if (await attempt(() => call(`/api/industries/${remove!.id}`, { method: "DELETE" }), "Deleted.")) {
             setRemove(null)
-            router.refresh()
+            onSaved()
           }
         }}
       />

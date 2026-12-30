@@ -1,5 +1,5 @@
 import type { IssueState, IssueStatus, Report, VerifyResult } from "@/lib/types"
-import { apiUrl } from "@/lib/base-path"
+import { apiUrl } from "@overseer/seekr-kit/base-path.ts"
 
 /** saving: request in flight. saved: in the team history. local: no database, kept in this browser. */
 export type SaveStatus = "saving" | "saved" | "local" | "error"

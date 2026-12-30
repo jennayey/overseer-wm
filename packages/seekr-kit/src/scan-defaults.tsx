@@ -9,8 +9,8 @@ import { Label } from "@overseer/ui/label"
 import { Select } from "@overseer/ui/select"
 import { Switch } from "@overseer/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
-import { CHECK_GROUPS, normalizeMaxPages } from "@/lib/checklist"
-import { useScanDefaults } from "@/lib/use-scan-defaults"
+import { CHECK_GROUPS, normalizeMaxPages } from "./checklist.ts"
+import { useScanDefaults } from "./use-scan-defaults.ts"
 
 /** What every new Seekr scan does, unless someone changes it for that one scan. */
 export function ScanDefaultsTab() {
