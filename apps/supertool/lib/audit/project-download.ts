@@ -26,7 +26,8 @@ export async function downloadProject(
     zip.add(f)
     f.push(typeof data === "string" ? strToU8(data) : data, true)
   }
-  const get = (path: string) => retry(async () => new Uint8Array(await (await fetchFile(`/api/audits/${audit.id}/${path}`, signal)).blob.arrayBuffer()), signal, [2_000])
+  const load = (path: string) => retry(async () => new Uint8Array(await (await fetchFile(path, signal)).blob.arrayBuffer()), signal, [2_000])
+  const get = (path: string) => load(`/api/audits/${audit.id}/${path}`)
   const reason = (err: unknown) => {
     if (signal.aborted) throw err
     return err instanceof Error ? err.message : "Failed"
@@ -36,7 +37,7 @@ export async function downloadProject(
   const savedShot = (url: string, viewport: string) => fetchFile(`/api/audits/${audit.id}/screenshot?viewport=${viewport}&page=${encodeURIComponent(url)}`, signal).then(async (f) => new Uint8Array(await f.blob.arrayBuffer()))
 
   const names = pageNames([audit.url, ...a.results.map((r) => r.url)].filter((u, i, all) => all.findIndex((v) => v.replace(/\/+$/, "") === u.replace(/\/+$/, "")) === i))
-  const jobs = [...names.keys(), "mobile", "pdf"]
+  const jobs = [...names.keys(), "mobile", "pdf", ...(audit.proposalId ? ["proposal"] : [])]
   let done = 0
   const step = (text: string) => onStep({ done, total: jobs.length, step: text })
   step("Opening the pages")
@@ -58,6 +59,9 @@ export async function downloadProject(
       if (job === "pdf") {
         const file = `reports/${exportBaseName("supertool", audit.url, audit.finishedAt ?? audit.createdAt)}.pdf`
         await get("pdf").then((d) => add(file, d), (err) => missing.push(`${file}: ${reason(err)}`))
+      } else if (job === "proposal") {
+        const file = `reports/${audit.host}-proposal.pdf`
+        await load(`/api/proposals/${audit.proposalId}/pdf`).then((d) => add(file, d), (err) => missing.push(`${file}: ${reason(err)}`))
       } else if (job === "mobile") {
         const file = "screenshots/homepage-mobile.jpg"
         await get(`page-file?format=mobile&page=${encodeURIComponent(audit.url)}`).then((d) => add(file, d), (err) => shot(audit.url, "mobile", file, reason(err)))
@@ -77,7 +81,7 @@ export async function downloadProject(
         }
       }
       done++
-      step(job === "pdf" ? "Saved the report" : `Saved ${job === "mobile" ? "the mobile screenshot" : new URL(job).pathname}`)
+      step(job === "pdf" ? "Saved the report" : job === "proposal" ? "Saved the proposal" : `Saved ${job === "mobile" ? "the mobile screenshot" : new URL(job).pathname}`)
     },
     { concurrency: 2, signal },
   )
