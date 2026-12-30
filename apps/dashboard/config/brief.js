@@ -17,7 +17,8 @@ export const TEAM_ROLES = [
 
 /**
  * The short form. A field is [key, label, options]:
- *   type    text (default), team (a pick list of the team), long, lines (one item per line), date, url, select or chips
+ *   type    text (default), team (a pick list of the team), long, lines (one item per line),
+ *           list (one box per item, kept as one item per line), date, url, select or chips
  *   service only asked when that service is picked
  *   retainer only asked for retainers
  */
@@ -53,10 +54,10 @@ export const FORM = [
   {
     id: "goals", title: "Goals",
     fields: [
-      ["goal", "Primary goal"],
-      ["goals2", "Secondary goals"],
-      ["success", "How we measure success"],
-      ["avoid", "What the client does not want"],
+      ["goal", "Primary goal", { type: "list" }],
+      ["goals2", "Secondary goals", { type: "list" }],
+      ["success", "How we measure success", { type: "list" }],
+      ["avoid", "What the client does not want", { type: "list" }],
     ],
   },
   {
@@ -137,9 +138,10 @@ export function clientTabs(a) {
           ["Other contacts", "", "Name, role, email"],
           ["About the business", "", "2 to 3 sentences"],
           ["Target audience", ""],
-          ["Main competitors", "", "With links"],
           ["Brand voice and tone", ""],
         ], a),
+        { label: "Main competitors" },
+        grid(["Competitor", "Website link", "Notes"], ["", "", ""]),
       ],
     },
     {
@@ -274,7 +276,8 @@ export function projectTab(a) {
         title: "Goals",
         blocks: [
           { heading: "Goals" },
-          bullets([["Primary goal", "goal"], ["Secondary goals", "goals2"], ["How we measure success", "success"], ["What the client does not want", "avoid"]], text),
+          ...[["Primary goal", "goal"], ["Secondary goals", "goals2"], ["How we measure success", "success"], ["What the client does not want", "avoid"]]
+            .flatMap(([label, key]) => [{ label }, items(a[key])]),
         ],
       },
       {

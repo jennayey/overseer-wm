@@ -117,7 +117,7 @@ export function cleanAnswers(raw) {
       const url = /^https?:\/\/\S+$/i.test(text) ? text.slice(0, 2000) : toWebsite(text);
       if (!url) throw new Error(`${f.label} doesn't look like a web address (got "${text.slice(0, 100)}").`);
       out[key] = url;
-    } else if (f.type === "long" || f.type === "lines") out[key] = text.replace(/\r/g, "").slice(0, 4000);
+    } else if (["long", "lines", "list"].includes(f.type)) out[key] = text.replace(/\r/g, "").slice(0, 4000);
     else out[key] = text.replace(/\s+/g, " ").slice(0, 500);
   }
   if (!out.services?.includes("Website")) delete out.platform;
