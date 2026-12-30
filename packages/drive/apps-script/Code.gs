@@ -6,7 +6,7 @@
  *      file in your Drive: "Rover Dashboard Data (do not delete).json".
  *   3. Saves scan reports from Seekr and Supertool in a project's folder.
  *   4. Makes each client's brief as a Google Doc with tabs, and adds project
- *      tabs and notes to it. It only adds, it never changes your team's text.
+ *      tabs, month tabs and notes to it. It only adds, it never changes your team's text.
  *
  * Setup (once):
  * 1. Paste this whole file into your Apps Script project (replace everything).
@@ -32,7 +32,7 @@ const PARENT_FOLDER_ID = ''; // optional fallback, see step 3
 
 const DATA_FILE_NAME = 'Rover Dashboard Data (do not delete).json';
 const PROSPECTS_FOLDER = '_prospects'; // clients who haven't signed yet
-const API_VERSION = 6;
+const API_VERSION = 7;
 
 function doPost(e) {
   try {
@@ -54,6 +54,8 @@ function doPost(e) {
         return reply(createBrief(body));
       case 'addBriefNote':
         return reply(addBriefNote(body));
+      case 'addBriefMonth':
+        return reply(addBriefMonth(body));
       case 'getData':
         return reply({ ok: true, version: API_VERSION, data: readData() });
       case 'saveSettings':
@@ -340,6 +342,44 @@ function addBriefNote(body) {
     addNoteRow(doc.getTab(p.briefNotesTabId).asDocumentTab().getBody(), body.row);
     doc.saveAndClose();
     note.inBrief = true;
+    return p;
+  });
+}
+
+// Adds a month's tab under the project's own tab. body: { id, month: "2027-01", tab: { title, blocks } }
+// A tab with that name is used as it is, so a month never gets two.
+function addBriefMonth(body) {
+  needDocsService();
+  return change(function (data) {
+    const p = findProject(data, body.id);
+    const month = (p.months || []).find(function (m) { return m.month === body.month; });
+    if (!month) throw new Error('Month not found');
+    if (!isLiveFile(p.briefDocId)) throw new Error('The brief is missing or in the trash');
+    const tabs = readTabs(p.briefDocId);
+    const parent = findTab(tabs, p.briefTabId);
+    if (!parent) throw new Error("The project's tab is missing from the brief");
+    const children = parent.childTabs || [];
+    const same = children.find(function (t) { return clientKey(t.tabProperties.title) === clientKey(body.tab.title); });
+    if (same) {
+      month.tabId = same.tabProperties.tabId;
+      month.tabDocId = p.briefDocId;
+      return p;
+    }
+    if (countTabs(tabs) + 1 > MAX_TABS) {
+      throw new Error("This client's brief is at Google's limit of " + MAX_TABS + ' tabs. Move old tabs to another doc first');
+    }
+    const tabId = addTabs(p.briefDocId, [body.tab], p.briefTabId, children.length)[0];
+    try {
+      const doc = DocumentApp.openById(p.briefDocId);
+      fillTab(doc.getTab(tabId).asDocumentTab().getBody(), body.tab.blocks);
+      doc.saveAndClose();
+    } catch (err) {
+      // Take back the empty tab, so trying again starts clean.
+      try { Docs.Documents.batchUpdate({ requests: [{ deleteTab: { tabId: tabId } }] }, p.briefDocId); } catch (e) { /* the first error is the one to show */ }
+      throw err;
+    }
+    month.tabId = tabId;
+    month.tabDocId = p.briefDocId;
     return p;
   });
 }

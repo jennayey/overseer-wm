@@ -2,6 +2,7 @@
 //
 //   * A new item is also added to current projects that use the list.
 //   * A deleted or renamed item only affects new projects.
+//   * A retainer that repeats the list gets every change from the next month it adds.
 
 const low = (x) => String(x ?? "").trim().toLowerCase();
 
@@ -91,10 +92,16 @@ export function missingItems(projects, lists, added) {
       const category = list && project.categories.find((c) => low(c.name) === low(list.name));
       if (!category) continue;
       if (list.types?.length && low(category.type || list.types[0].name) !== low(a.type)) continue;
-      const have = new Set(project.tasks.filter((t) => t.category === category.name).map((t) => low(t.name)));
+      const have = new Set(project.tasks.filter((t) => !t.month && t.category === category.name).map((t) => low(t.name)));
       const names = a.steps.filter((s) => !have.has(low(s)) && have.add(low(s)));
       if (names.length) items.push({ category: category.name, names });
     }
     return { project, items };
   }).filter((x) => x.items.length);
+}
+
+/** Retainers that repeat a list whose name (or type) the save removes or renames: they have to pick it again. */
+export function retainersLosing(projects, { removed, renamed }) {
+  const names = new Set([...removed, ...renamed.map((x) => x.from)].map(low));
+  return projects.filter((p) => p.retainer && p.status !== "done" && p.monthly.some((m) => names.has(low(m.name)) || (m.type && names.has(low(label(m.name, m.type))))));
 }

@@ -134,6 +134,9 @@ Use the component from `packages/ui` before writing a new one.
 - **Status:** `StatusDot` plus a word, never a dot alone.
 - **Counts on tabs:** `CountBadge`, a small 16px high pill, with 16px between tabs.
 - **Task lists of a project:** line tabs, one per list, each with a count badge of the tasks not done yet. No badge at 0.
+- **Months of a retainer:** the same line tabs in their own card above the project's lists, newest first, each with a count
+  badge. A month's lists sit under each other inside it, each with its owner and count.
+- **Retainer bar:** same shape as the missing settings banner and under it, with a black calendar icon. Only in the dashboard.
 - **Adding to a grid of cards:** a dashed card of the same size at the end, as well as the button in the top bar.
 - **New scan:** `ScanComposer`, with `ScanSettings` behind Custom scan. The notice and the asterisk show only
   when the scan differs from the defaults.
