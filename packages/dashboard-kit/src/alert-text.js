@@ -70,8 +70,17 @@ export function whenLabel(kind, a) {
 
 const PLACEHOLDER = /\{([^{}\n]*)\}/g;
 
-/** Puts the values in. All of it happens in one pass, so a client named "{link}" stays a name. */
-export const fill = (text, values) => text.replace(PLACEHOLDER, (whole, name) => (Object.hasOwn(values, name) ? values[name] : whole));
+// "@all" on its own, not the start of a longer word and not part of an email address.
+const TAG_ALL = "(?<![\\w.@-])@all(?![\\w-])";
+/** Whether a message tags everyone in the space. */
+export const tagsAll = (text) => new RegExp(TAG_ALL, "i").test(text);
+
+/**
+ * Puts the values in, and turns @all into Chat's tag for everyone. All of it happens in one pass, so a
+ * client named "{link}" or "@all" stays a name.
+ */
+export const fill = (text, values) =>
+  text.replace(new RegExp(`${PLACEHOLDER.source}|${TAG_ALL}`, "gi"), (whole, name) => (name === undefined ? "<users/all>" : Object.hasOwn(values, name) ? values[name] : whole));
 
 /** Why a message can't be saved, or "". */
 export function textProblem(kind, text) {
@@ -81,9 +90,10 @@ export function textProblem(kind, text) {
   return wrong ? `${wrong[0]} isn't a placeholder for this message. Use ${known.map((x) => `{${x}}`).join(", ")}.` : "";
 }
 
-/** A message the way Chat shows it: [{ text, bold, italic, link }]. */
+/** A message the way Chat shows it: [{ text, bold, italic, link, tag }]. */
 export function chatParts(message) {
-  return message.split(/(<https?:[^<>|]+\|[^<>]+>|\*[^*\n]+\*|_[^_\n]+_)/).filter(Boolean).map((x) => {
+  return message.split(/(<users\/all>|<https?:[^<>|]+\|[^<>]+>|\*[^*\n]+\*|_[^_\n]+_)/).filter(Boolean).map((x) => {
+    if (x === "<users/all>") return { text: "@all", tag: true };
     const link = x.match(/^<https?:[^|]+\|(.+)>$/);
     if (link) return { text: link[1], link: true };
     if (/^\*[^*\n]+\*$/.test(x)) return { text: x.slice(1, -1), bold: true };

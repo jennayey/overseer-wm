@@ -1,6 +1,6 @@
 // Google Chat alerts against a fake Chat, Trello and Apps Script. Usage: node test/test-alerts.mjs
 import assert from "node:assert/strict";
-import { ALERTS, DEFAULT_FINISHED, DEFAULT_MONTH, WEEK, chatParts, fill, whenLabel } from "@overseer/dashboard-kit/alert-text.js";
+import { ALERTS, DEFAULT_FINISHED, DEFAULT_MONTH, WEEK, chatParts, fill, tagsAll, whenLabel } from "@overseer/dashboard-kit/alert-text.js";
 import { alertFinished, alertMessage, alertMonth, cleanWebhook, isDay, monthMessage, readAlerts, teamClock } from "../lib/alerts.js";
 import { handle } from "../lib/core.js";
 
@@ -168,4 +168,15 @@ await call("PUT", "/api/alerts", { webhook: "" });
 assert.equal((await call("POST", "/api/alerts/test", { kind: "month" })).status, 409);
 
 assert.deepEqual(chatParts(fill("*Hi* {link}", ALERTS.finished.placeholders)), [{ text: "Hi", bold: true }, { text: " " }, { text: "Example Client - New website", link: true }]);
+
+// @all tags everyone, but only when it was typed in the message
+assert.equal(fill("@all: {project}, @ALL! {client}", { project: "@all", client: "{link}" }), "<users/all>: @all, <users/all>! {link}");
+for (const not of ["me@all.com", "@allison", "@all-hands", "@@all", "all"]) assert.deepEqual([tagsAll(not), fill(not, {})], [false, not]);
+assert.deepEqual(chatParts(fill("Hi @all", {})), [{ text: "Hi " }, { text: "@all", tag: true }]);
+data.projects.push({ id: "shout", name: "@all <users/all>", client: "Bo", status: "active", tasks: [task("v1", true)] });
+await call("PUT", "/api/alerts", { webhook: HOOK, finished: { ...allDay, text: "@all {project}" } });
+await call("PUT", "/api/alerts", { finished: { ...allDay, text: "@all {project}" } });
+data.projects.find((x) => x.id === "shout").tasks.push(task("v2", true));
+await cron();
+assert.deepEqual(take(), ["<users/all> @all users/all"]);
 console.log("alerts: all checks passed");
