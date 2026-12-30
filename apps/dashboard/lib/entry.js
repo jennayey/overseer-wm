@@ -1,7 +1,17 @@
 // Rules for a dashboard entry that both the server and the screens use.
 
-/** The services a client can have. An entry can have any number of them. */
-export const SERVICES = ["SEO", "Website", "GHL"];
+/**
+ * The usual services, in the order a tag shows them. Each one has a task list of the same name.
+ * A task list added in Settings can be picked as a service too, and comes after these.
+ */
+export const SERVICES = ["SEO", "Website", "Design", "GHL"];
+
+/** With these three an entry reads "All services". Design is part of a website, so it isn't needed for that. */
+const FULL = ["SEO", "Website", "GHL"];
+export const hasAllServices = (services) => FULL.every((s) => services.includes(s));
+
+/** The usual services first, then the others as they were picked. */
+export const sortServices = (services) => [...SERVICES.filter((s) => services.includes(s)), ...new Set(services.filter((s) => !SERVICES.includes(s)))];
 
 /** What the team is building the website on, not what the current site uses. */
 export const PLATFORMS = ["Webflow", "Squarespace", "WordPress", "Other"];
@@ -9,7 +19,10 @@ export const PLATFORMS = ["Webflow", "Squarespace", "WordPress", "Other"];
 /** The Website task list was called Webflow until December 2026. Saved data can still hold the old name. */
 export const listName = (name) => (String(name).trim().toLowerCase() === "webflow" ? "Website" : name);
 
-/** The services that task lists point to. A Design list counts as Website unless it is for a web or mobile app. */
+/**
+ * The services of an entry saved before services were picked, read from its task lists.
+ * A Design list counts as Website there, unless it is for a web or mobile app.
+ */
 export function servicesFromLists(lists) {
   const found = new Set(lists.map(({ name, type }) => {
     const list = String(listName(name)).toLowerCase();
@@ -19,10 +32,10 @@ export function servicesFromLists(lists) {
   return SERVICES.filter((s) => found.has(s));
 }
 
-/** "SEO only", "SEO + GHL", "All services", or "" when none is picked. */
+/** "SEO only", "SEO + Design", "All services", or "" when none is picked. */
 export function servicesLabel(services) {
   if (!services.length) return "";
-  if (services.length === SERVICES.length) return "All services";
+  if (hasAllServices(services)) return ["All services", ...services.filter((s) => !SERVICES.includes(s))].join(" + ");
   return services.length === 1 ? `${services[0]} only` : services.join(" + ");
 }
 

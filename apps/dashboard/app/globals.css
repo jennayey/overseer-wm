@@ -1,10 +1,1 @@
 @import "@overseer/ui/globals.css";
-
-/* The brief preview is plain HTML made for Google Docs, so its headings and lists are styled here. */
-@layer components {
-  .brief-preview h1 { @apply text-2xl font-semibold; }
-  .brief-preview h2 { @apply mt-5 text-lg font-semibold; }
-  .brief-preview h3 { @apply mt-4 text-base font-semibold; }
-  .brief-preview p, .brief-preview ul, .brief-preview table { @apply my-2; }
-  .brief-preview ul { @apply list-disc pl-6; }
-}

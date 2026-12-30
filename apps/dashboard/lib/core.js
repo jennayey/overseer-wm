@@ -14,15 +14,18 @@
 //     also marks the Trello card complete, and completing the card in Trello
 //     shows the task as done here.
 
-import { GENERAL, DEFAULT_TEAM, DEFAULT_SUBFOLDERS, DEFAULT_LISTS } from "../config/checklists.js";
+import { GENERAL, DEFAULT_TEAM, DEFAULT_LISTS } from "../config/checklists.js";
+import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "../config/drive-folders.js";
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
-import { PLATFORMS, SERVICES, listName, servicesFromLists, toWebsite } from "./entry.js";
-import { MAX_FILE_BYTES, QA_LIST, SCAN_FOLDERS, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
+import { PLATFORMS, listName, servicesFromLists, sortServices, toWebsite } from "./entry.js";
+import { briefRequest, cleanAnswers, shownDate } from "./brief.js";
+import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
 const MAX_TRELLO_PER_CALL = 20;
 const MAX_TASK_CHARS = 20000;
 const NEEDED_SCRIPT_VERSION = 3;
+const CLIENT_FOLDER_VERSION = 5; // the first script that knows client folders
 
 // ---------- helpers ----------
 
@@ -64,17 +67,12 @@ function cleanWebsite(v) {
 
 // The picked services in their usual order. Without a pick, they come from the entry's task lists.
 function cleanServices(v, lists) {
-  return Array.isArray(v) ? SERVICES.filter((x) => v.includes(x)) : servicesFromLists(lists);
+  if (!Array.isArray(v)) return servicesFromLists(lists);
+  return sortServices(v.map(cleanCategory).filter((x) => x && x !== GENERAL && x !== QA_LIST)).slice(0, 20);
 }
 
 function cleanText(s, max = 200) {
   return String(s ?? "").trim().slice(0, max);
-}
-
-function cleanSubfolders(v) {
-  return asLines(v, 200)
-    .map((t) => t.split("/").map((part) => part.replace(/\\/g, "-").trim().slice(0, 80)).filter(Boolean).join("/"))
-    .filter(Boolean);
 }
 
 // Accepts a Drive folder link (My Drive or shared drive) or a bare folder id.
@@ -130,7 +128,6 @@ function upgradeDesignDraft(settings) {
 function defaultSettings() {
   return {
     team: [...DEFAULT_TEAM],
-    subfolders: [...DEFAULT_SUBFOLDERS],
     driveParent: "",
     lists: DEFAULT_LISTS.map(copyList),
   };
@@ -146,7 +143,7 @@ async function loadData(env) {
   const projects = (Array.isArray(stored.projects) ? stored.projects : [])
     .map(normalizeProject)
     .filter((p) => p.id && p.name);
-  return { settings, projects };
+  return { settings, projects, version: d.version };
 }
 
 // ---------- settings ----------
@@ -169,7 +166,6 @@ function renameWebflow(lists) {
 
 function validateSettings(body) {
   const team = [...new Set(asLines(body.team, 80))];
-  const subfolders = cleanSubfolders(body.subfolders);
   const driveParent = String(body.driveParent || "").trim().slice(0, 300);
   driveFolderId(driveParent); // validates
   const seen = new Set();
@@ -195,7 +191,7 @@ function validateSettings(body) {
   }
   const general = lists.find((l) => l.name.toLowerCase() === GENERAL.toLowerCase()) || { name: GENERAL, tasks: [] };
   general.name = GENERAL;
-  return { team, subfolders, driveParent, lists: [general, ...lists.filter((l) => l !== general)] };
+  return { team, driveParent, lists: [general, ...lists.filter((l) => l !== general)] };
 }
 
 // ---------- projects and tasks ----------
@@ -251,7 +247,14 @@ function normalizeProject(m = {}) {
       : [],
     driveFolderUrl: m.driveFolderUrl || "",
     driveFolderId: m.driveFolderId || "",
+    // The client's own folder, which holds this project's folder. Empty on entries from before that layout.
+    clientFolderId: m.clientFolderId || "",
+    clientFolderUrl: m.clientFolderUrl || "",
     briefUrl: m.briefUrl || "",
+    // Set when the dashboard made the brief: the client's Google Doc and this project's tab in it.
+    briefDocId: m.briefDocId || "",
+    briefTabId: m.briefTabId || "",
+    briefClient: cleanText(m.briefClient),
     notes: cleanText(m.notes, 2000),
     scanNotes: cleanScanNotes(m.scanNotes),
     status: ["active", "on hold", "done"].includes(m.status) ? m.status : "active",
@@ -360,6 +363,17 @@ async function routeSaveSettings(env, body) {
   return json({ settings });
 }
 
+// Makes the project's folder, with everything in it, inside the client's folder.
+// Returns the fields to save on the project.
+async function makeProjectFolder(env, settings, { name, client, kind, createdAt }) {
+  if (!client) throw new HttpError(400, `Add a client name to ${name} first. Its Drive folder goes inside the client's folder.`);
+  const r = await driveCall(env, "createProjectFolder", {
+    parentId: driveFolderId(settings.driveParent), client, prospect: kind === "prospect", name, date: createdAt,
+    topFolders: TOP_FOLDERS, clientFolders: CLIENT_FOLDERS, folders: PROJECT_FOLDERS,
+  });
+  return { driveFolderUrl: r.url, driveFolderId: r.id, clientFolderUrl: r.clientUrl, clientFolderId: r.clientId };
+}
+
 async function routeCreate(env, body) {
   const name = cleanText(body.name, 100).replace(/[|]/g, "-");
   if (!name) throw new HttpError(400, "Project name is required.");
@@ -390,12 +404,6 @@ async function routeCreate(env, body) {
     makeTasks(c, custom[c] !== undefined ? custom[c] : typeOf[c]?.tasks || settings.lists.find((l) => l.name === c)?.tasks || [])
   );
 
-  let drive = { id: "", url: "" };
-  if (body.createDrive) {
-    const subfolders = body.subfolders !== undefined ? cleanSubfolders(body.subfolders) : settings.subfolders;
-    drive = await driveCall(env, "createFolder", { name, subfolders, parentId: driveFolderId(settings.driveParent) });
-  }
-
   const project = normalizeProject({
     id: newId(),
     name,
@@ -408,11 +416,10 @@ async function routeCreate(env, body) {
     tasks,
     team: body.team,
     links,
-    driveFolderUrl: drive.url,
-    driveFolderId: drive.id,
     briefUrl,
     notes: body.notes,
   });
+  if (body.createDrive) Object.assign(project, await makeProjectFolder(env, settings, project));
   await driveCall(env, "createProject", { project });
   return json(await viewOne(env, project), 201);
 }
@@ -433,8 +440,25 @@ async function getProject(env, id) {
   return { ...data, project };
 }
 
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+// The task lists that newly picked services bring with them. A list the project already has stays as it is.
+function listsForServices(project, settings, services, types) {
+  const lists = [], tasks = [];
+  for (const name of services) {
+    const list = settings.lists.find((l) => sameName(l.name, name));
+    if (!list || project.services.includes(name) || project.categories.some((c) => sameName(c.name, name))) continue;
+    const type = pickType(settings, list.name, types?.[list.name]);
+    lists.push({ name: list.name, owner: "", type: type?.name || "" });
+    // Tasks that are there already come from a save that stopped half way.
+    const have = project.tasks.filter((t) => t.category === list.name).map((t) => t.name);
+    tasks.push(...makeTasks(list.name, (type?.tasks || list.tasks).filter((t) => !have.includes(t))));
+  }
+  return { lists, tasks };
+}
+
 async function routeUpdate(env, id, body) {
-  const { project } = await getProject(env, id);
+  const { project, settings, version } = await getProject(env, id);
   const fields = {};
   if ("kind" in body) {
     if (!["project", "prospect"].includes(body.kind)) throw new HttpError(400, "Pick Project or Prospect.");
@@ -450,7 +474,11 @@ async function routeUpdate(env, id, body) {
   if (body.addScanNote) fields.scanNotes = cleanScanNotes([...project.scanNotes, { date: new Date().toISOString().slice(0, 10), text: body.addScanNote }]);
   if ("status" in body) fields.status = normalizeProject({ status: body.status }).status;
   if ("briefUrl" in body) fields.briefUrl = cleanUrl(body.briefUrl);
-  if ("driveFolderUrl" in body) fields.driveFolderUrl = cleanUrl(body.driveFolderUrl);
+  if ("driveFolderUrl" in body) {
+    fields.driveFolderUrl = cleanUrl(body.driveFolderUrl);
+    // A new link points to another folder, so the saved id no longer fits. Scans read the id from the link.
+    if (fields.driveFolderUrl !== project.driveFolderUrl) fields.driveFolderId = "";
+  }
   if ("links" in body) {
     fields.links = (Array.isArray(body.links) ? body.links : [])
       .filter((l) => l && String(l.url || "").trim())
@@ -461,6 +489,17 @@ async function routeUpdate(env, id, body) {
     // The lists are saved under their new names, so keep the platform the old name gave.
     fields.platform ??= project.platform;
   }
+  // A signed client's folder leaves _prospects. This comes first, so if it fails the tag stays and it can be tried again.
+  if (fields.kind === "project" && project.kind === "prospect" && version >= CLIENT_FOLDER_VERSION && (project.clientFolderId || project.client || project.briefClient)) {
+    await driveCall(env, "signClient", { parentId: driveFolderId(settings.driveParent), clientFolderId: project.clientFolderId, client: project.client || project.briefClient });
+  }
+  // A new service brings its task list. A service that is taken off leaves its list and tasks on the project.
+  const added = listsForServices(project, settings, fields.services || [], body.types);
+  if (added.lists.length) {
+    if (added.tasks.length) await driveCall(env, "addTasks", { id, tasks: added.tasks });
+    fields.categories = [...(fields.categories || project.categories), ...added.lists];
+    fields.platform ??= project.platform;
+  }
   const r = await driveCall(env, "updateProject", { id, fields });
   return json(await viewOne(env, r.project));
 }
@@ -468,9 +507,31 @@ async function routeUpdate(env, id, body) {
 async function routeDrive(env, id, body) {
   const { project, settings } = await getProject(env, id);
   if (project.driveFolderUrl) return json(await viewOne(env, project));
-  const subfolders = body.subfolders !== undefined ? cleanSubfolders(body.subfolders) : settings.subfolders;
-  const drive = await driveCall(env, "createFolder", { name: project.name, subfolders, parentId: driveFolderId(settings.driveParent) });
-  const r = await driveCall(env, "updateProject", { id, fields: { driveFolderUrl: drive.url, driveFolderId: drive.id } });
+  const client = cleanText(body.client) || project.client;
+  const drive = await makeProjectFolder(env, settings, { ...project, client });
+  const r = await driveCall(env, "updateProject", { id, fields: { client, ...drive } });
+  return json(await viewOne(env, r.project));
+}
+
+// Makes the client's Google Doc, or adds this project's tab to the one they already have.
+async function routeCreateBrief(env, id, body) {
+  const { project, settings } = await getProject(env, id);
+  if (project.briefUrl) throw new HttpError(409, `${project.name} already has a brief link. To make a new brief, clear that link in the project settings first.`);
+  const client = cleanText(body.client).replace(/\s+/g, " ");
+  if (!client) throw new HttpError(400, "Pick a client, or add a new one.");
+  let answers;
+  try { answers = cleanAnswers(body.answers); } catch (e) { throw new HttpError(400, e.message); }
+  const r = await driveCall(env, "createBrief", { ...briefRequest(project, client, answers), parentId: driveFolderId(settings.driveParent) });
+  return json(await viewOne(env, r.project), 201);
+}
+
+// Copies one dated note to the brief's Notes tab.
+async function routeAddBriefNote(env, id, body) {
+  const { project } = await getProject(env, id);
+  const note = project.scanNotes.find((n) => n.date === body.date && n.text === body.text);
+  if (!note) throw new HttpError(404, "That note wasn't found. Refresh the page and try again.");
+  if (!project.briefDocId) throw new HttpError(409, "Create the brief from the dashboard first.");
+  const r = await driveCall(env, "addBriefNote", { id, date: note.date, text: note.text, row: [shownDate(note.date) || note.date, note.text, "Dashboard"] });
   return json(await viewOne(env, r.project));
 }
 
@@ -505,7 +566,10 @@ async function routeAddTasks(env, id, body) {
   if (!tasks.length) throw new HttpError(400, "Type a task first.");
   if (!project.categories.some((c) => c.name === category)) {
     const type = body.type ? pickType(settings, category, body.type)?.name || "" : "";
-    await driveCall(env, "updateProject", { id, fields: { platform: project.platform, categories: [...project.categories, { name: category, owner: "", type }] } });
+    // A list from Settings is also a service. The team's own one-off lists aren't.
+    const isService = settings.lists.some((l) => sameName(l.name, category));
+    const services = isService ? cleanServices([...project.services, category]) : project.services;
+    await driveCall(env, "updateProject", { id, fields: { platform: project.platform, services, categories: [...project.categories, { name: category, owner: "", type }] } });
   }
   const r = await driveCall(env, "addTasks", { id, tasks });
   if (body.trello) {
@@ -670,6 +734,10 @@ export async function handle(request, env) {
     if (m && method === "PATCH") return await routeUpdate(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/drive$/);
     if (m && method === "POST") return await routeDrive(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/brief$/);
+    if (m && method === "POST") return await routeCreateBrief(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/brief\/notes$/);
+    if (m && method === "POST") return await routeAddBriefNote(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/tasks$/);
     if (m && method === "POST") return await routeAddTasks(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/qa$/);

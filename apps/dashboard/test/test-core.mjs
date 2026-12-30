@@ -2,6 +2,7 @@
 // Usage: node test/test-core.mjs
 import assert from "node:assert/strict";
 import { handle } from "../lib/core.js";
+import { PROJECT_FOLDERS } from "../config/drive-folders.js";
 import { SERVICES, servicesLabel } from "../lib/entry.js";
 
 let n = 0;
@@ -16,6 +17,7 @@ const driveCalls = [];
 let driveData = {};
 let scriptVersion = 3;
 let trelloDown = false;
+let signFails = false;
 
 // ---- fake Apps Script, same behavior as apps-script/Code.gs ----
 function appsScript(b) {
@@ -26,6 +28,8 @@ function appsScript(b) {
   const change = (fn) => { try { const r = fn(); return { ok: true, project: r ? JSON.parse(JSON.stringify(r)) : null }; } catch (e) { return { ok: false, error: e.message }; } };
   switch (b.action) {
     case "createFolder": return { ok: true, id: "drive1", url: "https://drive.google.com/drive/folders/drive1" };
+    case "createProjectFolder": return scriptVersion < 5 ? { ok: false, error: "Unknown action" } : { ok: true, id: "drive1", url: "https://drive.google.com/drive/folders/drive1", clientId: "client1", clientUrl: "https://drive.google.com/drive/folders/client1" };
+    case "signClient": return scriptVersion < 5 ? { ok: false, error: "Unknown action" } : signFails ? { ok: false, error: "There are two folders" } : { ok: true, moved: true };
     case "saveFile": return scriptVersion < 4 ? { ok: false, error: "Unknown action" } : { ok: true, fileUrl: "https://drive.google.com/file/d/f1", folderUrl: "https://drive.google.com/drive/folders/scan1" };
     case "getData": return { ok: true, version: scriptVersion, data: JSON.parse(JSON.stringify(data)) };
     case "saveSettings": return change(() => { data.settings = b.settings; });
@@ -119,15 +123,13 @@ r = await call("GET", "/api/dashboard");
 // settings
 r = await call("PUT", "/api/settings", {
   team: "Jenna\nAna\nBen\nCy\nDee",
-  subfolders: "01 Brief\n02 Assets\n02 Assets/Logos",
   lists: [{ name: "Website", tasks: "Build\nLaunch" }, { name: "general", tasks: "Kickoff\nHandover" }, { name: "SEO", tasks: "Audit\nKeywords" }, { name: "GHL", tasks: "Pipeline" }],
 });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.deepEqual(r.data.settings.lists.map((l) => l.name), ["General", "Website", "SEO", "GHL"]);
-assert.deepEqual(r.data.settings.subfolders, ["01 Brief", "02 Assets", "02 Assets/Logos"]);
 assert.equal((await call("PUT", "/api/settings", { driveParent: "not a link!" })).status, 400);
 r = await call("PUT", "/api/settings", {
-  team: "Jenna\nAna\nBen\nCy\nDee", subfolders: "01 Brief", driveParent: "https://drive.google.com/drive/u/0/folders/0AbCdEfGhIjKlUk9PVA",
+  team: "Jenna\nAna\nBen\nCy\nDee", driveParent: "https://drive.google.com/drive/u/0/folders/0AbCdEfGhIjKlUk9PVA",
   lists: [{ name: "Website", tasks: "Build\nLaunch" }, { name: "general", tasks: "Kickoff\nHandover" }, { name: "SEO", tasks: "Audit\nKeywords" }, { name: "GHL", tasks: "Pipeline" }],
 });
 assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -136,19 +138,28 @@ assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal((await call("POST", "/api/projects", { name: "" })).status, 400);
 assert.equal((await call("POST", "/api/projects", { name: "X", briefUrl: "javascript:alert(1)" })).status, 400);
 
-// create: tasks stored in Drive, NOTHING created in Trello, custom subfolders used
+// create: tasks stored in Drive, NOTHING created in Trello, the fixed folders are made
 const cardsBefore = board.cards.length;
+r = await call("POST", "/api/projects", { name: "Acme Bakery", client: "Acme", createDrive: true });
+assert.match(r.data.error, /Paste the latest/, "an old Apps Script says what to do");
+scriptVersion = 5;
+r = await call("POST", "/api/projects", { name: "Acme Bakery", createDrive: true });
+assert.equal(r.status, 400);
+assert.match(r.data.error, /client name/);
 r = await call("POST", "/api/projects", {
   name: "Acme Bakery", client: "Acme", categories: ["Website", "SEO", "Nonsense"], team: ["Ana", "Ben"],
-  owners: { General: "Ana", Website: "Ana", SEO: "Ben" }, createDrive: true, subfolders: "Brief\nPhotos/Raw",
+  owners: { General: "Ana", Website: "Ana", SEO: "Ben" }, createDrive: true,
   checklists: { SEO: ["Audit", "Keywords", "Report"] },
 });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 const proj = r.data;
 assert.equal(board.cards.length, cardsBefore);
 assert.equal(proj.driveFolderUrl, "https://drive.google.com/drive/folders/drive1");
-assert.deepEqual(driveCalls.findLast((c) => c.action === "createFolder").subfolders, ["Brief", "Photos/Raw"]);
-assert.equal(driveCalls.findLast((c) => c.action === "createFolder").parentId, "0AbCdEfGhIjKlUk9PVA");
+assert.deepEqual([proj.driveFolderId, proj.clientFolderId], ["drive1", "client1"]);
+{
+  const c = driveCalls.findLast((x) => x.action === "createProjectFolder");
+  assert.deepEqual([c.parentId, c.client, c.prospect, c.name, c.folders], ["0AbCdEfGhIjKlUk9PVA", "Acme", false, "Acme Bakery", PROJECT_FOLDERS]);
+}
 // "Nonsense" is not in the library, so it becomes a custom (empty) list
 assert.deepEqual(proj.categories.map((c) => [c.name, c.owner, c.total]), [["General", "Ana", 2], ["Website", "Ana", 2], ["SEO", "Ben", 3], ["Nonsense", "", 0]]);
 assert.deepEqual(proj.tasks.filter((t) => t.category === "SEO").map((t) => t.name), ["Audit", "Keywords", "Report"]);
@@ -266,13 +277,17 @@ const cy = r.data.workload.find((w) => w.name === "Cy");
 assert.deepEqual([cy.activeProjects, cy.ownedLists, cy.openTasks], [1, 1, 4]);
 assert.equal(r.data.workload.find((w) => w.name === "Ben").activeProjects, 0);
 
-// Drive folder later with its own subfolders
+// Drive folder later needs a client
 r = await call("POST", "/api/projects", { name: "No Drive Co", categories: ["GHL"], createDrive: false });
 assert.deepEqual(r.data.categories.map((c) => c.name), ["General", "GHL"]);
 assert.equal(r.data.driveFolderUrl, "");
-r = await call("POST", `/api/projects/${r.data.id}/drive`, { subfolders: "Only This" });
+{
+  const id = r.data.id;
+  assert.equal((await call("POST", `/api/projects/${id}/drive`, {})).status, 400);
+  r = await call("POST", `/api/projects/${id}/drive`, { client: "No Drive" });
+  assert.equal(r.data.client, "No Drive");
+}
 assert.equal(r.data.driveFolderUrl, "https://drive.google.com/drive/folders/drive1");
-assert.deepEqual(driveCalls.findLast((c) => c.action === "createFolder").subfolders, ["Only This"]);
 
 // custom lists on create, then save one to the library
 r = await call("POST", "/api/projects", {
@@ -341,12 +356,28 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   driveData.projects.push({ id: "old-entry-1", name: "Old entry", tasks: [] });
   let x = await call("GET", "/api/dashboard");
   assert.equal(x.data.projects.find((p) => p.id === "old-entry-1").kind, "project", "old entries are projects");
-  x = await call("POST", "/api/projects", { name: "Acme pitch", kind: "prospect", website: "www.acme.com/", createDrive: true });
+  x = await call("POST", "/api/projects", { name: "Acme pitch", kind: "prospect", client: "Acme", website: "www.acme.com/", createDrive: true });
   assert.equal(x.status, 201, JSON.stringify(x.data));
   assert.equal(x.data.kind, "prospect");
   assert.equal(x.data.website, "https://www.acme.com");
   const before = x.data;
+  assert.equal(driveCalls.findLast((c) => c.action === "createProjectFolder").prospect, true);
+  signFails = true;
+  assert.equal((await call("PATCH", `/api/projects/${before.id}`, { kind: "project" })).status, 502);
+  x = await call("GET", "/api/dashboard");
+  assert.equal(x.data.projects.find((p) => p.id === before.id).kind, "prospect", "the tag stays when the move fails");
+  signFails = false;
   x = await call("PATCH", `/api/projects/${before.id}`, { kind: "project" });
+  assert.equal(driveCalls.findLast((c) => c.action === "signClient").clientFolderId, "client1");
+  const signs = () => driveCalls.filter((c) => c.action === "signClient").length;
+  const count = signs();
+  await call("PATCH", `/api/projects/${before.id}`, { kind: "project" });
+  assert.equal(signs(), count, "saving a project again moves nothing");
+  // a new folder link replaces the saved folder id
+  const y = await call("PATCH", `/api/projects/${before.id}`, { driveFolderUrl: "https://drive.google.com/drive/folders/other123456" });
+  assert.equal(y.data.driveFolderId, "");
+  driveData.projects.find((p) => p.id === before.id).driveFolderId = before.driveFolderId;
+  driveData.projects.find((p) => p.id === before.id).driveFolderUrl = before.driveFolderUrl;
   assert.deepEqual(x.data, { ...before, kind: "project" }, "converting changes only the tag");
   x = await call("PATCH", `/api/projects/${before.id}`, { client: "Acme" });
   assert.equal(x.data.kind, "project");
@@ -360,13 +391,45 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   driveData.projects.push({ id: "old-entry-2", name: "Old SEO entry", categories: [{ name: "General" }, { name: "Webflow" }, { name: "Design" }, { name: "SEO" }], tasks: [] });
   let x = await call("GET", "/api/dashboard");
   assert.deepEqual(x.data.projects.find((p) => p.id === "old-entry-2").services, ["SEO", "Website"], "old entries follow their lists");
-  x = await call("PATCH", "/api/projects/old-entry-2", { services: ["GHL", "SEO", "Nope"] });
-  assert.deepEqual(x.data.services, ["SEO", "GHL"]);
+  x = await call("PATCH", "/api/projects/old-entry-2", { services: ["GHL", "Care", "SEO", "QA", "General"] });
+  assert.deepEqual(x.data.services, ["SEO", "GHL", "Care"], "the usual order, then others; QA and General aren't services");
   x = await call("PATCH", "/api/projects/old-entry-2", { services: [] });
   assert.deepEqual(x.data.services, [], "no services stays empty");
   x = await call("POST", "/api/projects", { name: "SEO pitch", kind: "prospect", categories: ["SEO"] });
   assert.deepEqual(x.data.services, ["SEO"]);
-  assert.deepEqual([[], ["SEO"], ["SEO", "GHL"], SERVICES].map(servicesLabel), ["", "SEO only", "SEO + GHL", "All services"]);
+  assert.deepEqual([[], ["SEO"], ["SEO", "GHL"], SERVICES, ["SEO", "Website", "GHL"], ["Website", "Design"], [...SERVICES, "Care"]].map(servicesLabel),
+    ["", "SEO only", "SEO + GHL", "All services", "All services", "Website + Design", "All services + Care"]);
+
+  // a new service brings its list, once; taking it off keeps the list and its tasks
+  x = await call("GET", "/api/dashboard");
+  const seoSteps = x.data.settings.lists.find((l) => l.name === "SEO").tasks;
+  x = await call("POST", "/api/projects", { name: "Service entry", categories: ["GHL"], services: ["GHL"] });
+  const id = x.data.id, cards = board.cards.length;
+  x = await call("PATCH", `/api/projects/${id}`, { services: ["GHL", "SEO", "Design"], types: { Design: "Mobile app" }, owners: { GHL: "Ana" } });
+  assert.equal(x.status, 200, JSON.stringify(x.data));
+  assert.deepEqual(x.data.services, ["SEO", "Design", "GHL"]);
+  assert.deepEqual(x.data.categories.map((c) => [c.name, c.owner, c.type]), [["General", "", ""], ["GHL", "Ana", ""], ["SEO", "", ""], ["Design", "", "Mobile app"]]);
+  assert.deepEqual(x.data.tasks.filter((t) => t.category === "SEO").map((t) => t.name), seoSteps);
+  assert.equal(board.cards.length, cards, "nothing goes to Trello");
+  const total = x.data.tasks.length;
+  x = await call("PATCH", `/api/projects/${id}`, { services: ["GHL"] });
+  assert.deepEqual([x.data.services, x.data.tasks.length, x.data.categories.length], [["GHL"], total, 4]);
+  x = await call("PATCH", `/api/projects/${id}`, { services: ["GHL", "SEO"] });
+  assert.equal(x.data.tasks.length, total, "the list is still there, so nothing is added");
+  // a save that stopped after adding tasks doesn't add them twice
+  x = await call("POST", "/api/projects", { name: "Half saved", categories: [], services: [] });
+  driveData.projects.find((p) => p.id === x.data.id).tasks.push({ id: "half1", category: "SEO", name: seoSteps[0], done: false });
+  x = await call("PATCH", `/api/projects/${x.data.id}`, { services: ["SEO"] });
+  assert.equal(x.data.tasks.filter((t) => t.category === "SEO").length, seoSteps.length);
+  // saving something else changes no tag and no list
+  const plain = (await call("GET", "/api/dashboard")).data.projects.find((p) => p.id === "old-webflow-1" || p.id === "old-entry-1");
+  x = await call("PATCH", `/api/projects/${plain.id}`, { services: plain.services, notes: "hi" });
+  assert.deepEqual([x.data.services, x.data.categories, x.data.tasks], [plain.services, plain.categories, plain.tasks]);
+  // adding a list from Settings adds the service, a one-off list doesn't
+  x = await call("POST", `/api/projects/${plain.id}/tasks`, { category: "SEO", names: "Audit" });
+  assert.ok(x.data.services.includes("SEO"));
+  x = await call("POST", `/api/projects/${plain.id}/tasks`, { category: "One-off", names: "Do it" });
+  assert.ok(!x.data.services.includes("One-off"));
 }
 
 // entries, settings and tasks saved when Website was called Webflow
@@ -422,18 +485,19 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
     return { status: res.status, data: await res.json() };
   };
   const q = { tool: "seekr", folder: "2026-12-30 1405 birch.example full", name: "Birch/report.pdf" };
+  scriptVersion = 3;
   x = await send(q, "PDFDATA");
   assert.equal(x.status, 502, "an old Apps Script says what to do");
   assert.match(x.data.error, /Paste the latest/);
-  scriptVersion = 4;
+  scriptVersion = 5;
   x = await send(q, "PDFDATA");
   assert.equal(x.status, 201, JSON.stringify(x.data));
   let sent = driveCalls.findLast((c) => c.action === "saveFile");
-  assert.deepEqual([sent.folderId, sent.path, sent.name, sent.mimeType], ["folder12345", "06-qa/scans/2026-12-30 1405 birch.example full", "Birch-report.pdf", "application/pdf"]);
+  assert.deepEqual([sent.folderId, sent.path, sent.name, sent.mimeType], ["folder12345", "05 QA/2026-12-30 1405 birch.example full", "Birch-report.pdf", "application/pdf"]);
   assert.equal(Buffer.from(sent.data, "base64").toString(), "PDFDATA");
   await send({ ...q, tool: "supertool", folder: "../a/b", name: "r.csv" }, "a,b");
   sent = driveCalls.findLast((c) => c.action === "saveFile");
-  assert.equal(sent.path, "02-research/audits/..-a-b");
+  assert.equal(sent.path, "02 Research and audits/..-a-b");
   assert.equal((await send({ ...q, tool: "other" }, "x")).status, 400);
   assert.equal((await send({ ...q, name: "x.exe" }, "x")).status, 400);
   assert.equal((await send(q, "")).status, 400);
