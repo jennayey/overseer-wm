@@ -1,212 +1,313 @@
-// The Project Brief template, as data. The "Create project brief" page builds its form
-// and the copyable brief from this file, so a change to the template is made here only.
-// Source: the "Project Brief Template" Claude Doc (https://claude.ai/artifact/CqzUfEpcEAA61CJVksQ4i9).
+// The client brief, as data. The form asks for FORM's fields, and the tabs below are what goes
+// into the Google Doc. A change to the brief is made here only; the Apps Script stays the same.
+// Source: the "Client brief outline" doc (https://claude.ai/artifact/35nTV7AhEnk8bzmEmwR5nb).
 //
-// Block kinds:
-//   fields  Field / Details table. Each row: [label, placeholder, "multi"?]. A placeholder like
-//           "Yes / No" becomes a dropdown, or tick boxes when "multi" (answers joined with ", ").
-//           Left empty, the brief shows the placeholder text, as in the template.
-//   para    Bold label followed by the answer.
-//   bullets Bullet list of "Label: answer".
-//   list    Free list, one bullet per line typed.
-//   table   Table with fixed first column. cols = column headers; rows = first-column labels;
-//           fill = default text per column (index 1+) shown when left empty.
-//   note    Plain line of template text (not asked in the form).
-//   sub     Sub-heading.
-// `service` on a section means it is only included when that service is ticked.
+// Each client has one Google Doc: CLIENT_TABS once, then projectTab() for every project.
 
-export const BRIEF_TITLE = "Project Brief: ";
+export const BRIEF_SERVICES = ["Website", "Design", "SEO", "GHL"];
 
-export const BRIEF_SECTIONS = [
+/** Who fills which role: the owner of that task list. "" is the General list, the project lead. */
+export const TEAM_ROLES = [
+  ["leadName", "Project lead", ""],
+  ["webName", "Website developer", "Website"],
+  ["designName", "Designer", "Design"],
+  ["seoName", "SEO specialist", "SEO"],
+  ["ghlName", "GHL specialist", "GHL"],
+];
+
+/**
+ * The short form. A field is [key, label, options]:
+ *   type    text (default), team (a pick list of the team), long, lines (one item per line), date, url, select or chips
+ *   service only asked when that service is picked
+ *   retainer only asked for retainers
+ */
+export const FORM = [
   {
-    title: "1. Project overview",
-    blocks: [
-      {
-        kind: "fields", id: "overview", rows: [
-          ["Project name", ""],
-          ["Project type", "One-time / Retainer (monthly) / Mixed"],
-          ["Services in scope", "Website / Design / SEO / GHL", "multi"],
-          ["Status", "Not started / Active / On hold / Done"],
-          ["Start date", ""],
-          ["Target launch or due date", ""],
-          ["Retainer cycle (if retainer)", "e.g. monthly, starts on the 1st"],
-          ["Drive folder", ""],
-          ["Dashboard project link", ""],
-        ],
-      },
-      { kind: "para", id: "summary", label: "Project summary (2 to 3 sentences):", hint: "what we are building or doing, and why." },
+    id: "client", title: "Client details", newClientOnly: true,
+    fields: [
+      ["industry", "Industry"],
+      ["locations", "Locations served"],
+      ["contact", "Main contact name and role"],
+      ["email", "Email"],
+      ["phone", "Phone"],
+      ["whatsapp", "WhatsApp"],
+      ["channel", "Preferred channel", { type: "select", options: ["Email", "WhatsApp"] }],
+      ["timezone", "Time zone", { hint: "e.g. EST (UTC-5)" }],
+      ["hours", "Working hours", { hint: "e.g. 9 AM to 5 PM, client's time" }],
+      ["approver", "Who approves work"],
     ],
   },
   {
-    title: "2. Client",
-    blocks: [
-      {
-        kind: "fields", id: "client", rows: [
-          ["Business name", ""],
-          ["Industry", ""],
-          ["Current website", ""],
-          ["Location(s) served", ""],
-          ["Main contact name and role", ""],
-          ["Contact email", ""],
-          ["Contact phone", ""],
-          ["Preferred channel", "Email / WhatsApp"],
-          ["Client time zone and working hours", "e.g. EST (UTC-5), 9 AM to 5 PM"],
-          ["Who approves work", ""],
-          ["Other stakeholders", ""],
-        ],
-      },
-      { kind: "para", id: "about", label: "About the business (2 to 3 sentences):" },
-      { kind: "para", id: "audience", label: "Target audience:" },
-      { kind: "para", id: "competitors", label: "Main competitors (with links):" },
-      { kind: "para", id: "voice", label: "Brand voice and tone:" },
+    id: "project", title: "Project",
+    fields: [
+      ["projectName", "Project name"],
+      ["projectType", "Project type", { type: "select", options: ["One-time", "Monthly retainer", "Mixed"] }],
+      ["startDate", "Start date", { type: "date" }],
+      ["dueDate", "Target launch or due date", { type: "date" }],
+      ["retainerCycle", "Retainer cycle", { hint: "e.g. starts on the 1st", retainer: true }],
+      ["platform", "Platform we are building on", { type: "select", options: ["Webflow", "Squarespace", "WordPress", "Other"], service: "Website" }],
+      ["services", "Services in scope", { type: "chips", options: BRIEF_SERVICES, wide: true }],
+      ["summary", "Project summary", { type: "long", hint: "2 to 3 sentences: what we are doing and why", wide: true }],
     ],
   },
   {
-    title: "3. Goals",
-    blocks: [
-      { kind: "bullets", id: "goals", rows: ["Primary goal:", "Secondary goals:", "How we measure success (KPIs):", "Anything the client explicitly does not want:"] },
+    id: "goals", title: "Goals",
+    fields: [
+      ["goal", "Primary goal"],
+      ["goals2", "Secondary goals"],
+      ["success", "How we measure success"],
+      ["avoid", "What the client does not want"],
     ],
   },
   {
-    title: "4. Team and scope",
-    blocks: [
-      { kind: "sub", text: "Team" },
-      { kind: "table", id: "team", cols: ["Role", "Name"], rows: ["Project lead", "Webflow developer", "Designer", "SEO specialist", "GHL specialist"] },
-      { kind: "sub", text: "In scope (summary)" },
-      { kind: "note", text: "List the agreed deliverables in one line each. Details go in the service sections below." },
-      { kind: "list", id: "inScope", label: "In scope (one per line)" },
-      { kind: "sub", text: "Out of scope" },
-      { kind: "list", id: "outScope", label: "Out of scope (one per line)" },
-      { kind: "sub", text: "Key dates and milestones" },
-      { kind: "table", id: "milestones", cols: ["Milestone", "Date", "Owner"], rows: ["Kickoff", "Assets received from client", "Design approved", "Launch or handover"] },
-      { kind: "sub", text: "Tasks" },
-      { kind: "note", text: "The detailed task list lives in the dashboard and Trello. Note only what the task list cannot show." },
-      { kind: "bullets", id: "tasks", rows: ["Special requirements:", "Dependencies (waiting on client or third parties):", "Risks or open questions:"] },
+    id: "scope", title: "Team and scope",
+    fields: [
+      ...TEAM_ROLES.map(([key, label]) => [key, label, { type: "team" }]),
+      ["inScope", "In scope (one per line)", { type: "lines", wide: true }],
+      ["outScope", "Out of scope (one per line)", { type: "lines", wide: true }],
     ],
   },
   {
-    title: "5. Logins and access",
-    optional: true,
-    blocks: [
-      { kind: "note", text: "Do not paste passwords. Record where the login is stored (password manager entry or shared vault) and whether we have confirmed access." },
-      {
-        kind: "table", id: "logins",
-        cols: ["System", "Login URL", "Account or email used", "Where credentials are stored", "Access confirmed?"],
-        fill: { 4: "Yes / No" },
-        rows: [
-          "Domain registrar", "DNS (if separate)", "Webflow workspace and site", "Figma file or team", "Google Analytics (GA4)",
-          "Google Search Console", "Google Tag Manager", "Google Business Profile", "GoHighLevel sub-account",
-          "Email sending (Mailgun or LC Email)", "Social accounts", "Other",
-        ],
-      },
+    id: "links", title: "Links", folded: true,
+    fields: [
+      ["driveFolder", "Drive folder", { type: "url", newClientOnly: true }],
+      ["website", "Live website", { type: "url", newClientOnly: true }],
+      ["staging", "Staging site", { type: "url", newClientOnly: true }],
+      ["dashboardLink", "Dashboard project", { type: "url" }],
+      ["figma", "Figma file", { type: "url" }],
+      ["sitemap", "Sitemap", { type: "url" }],
+      ["copyDoc", "Website copy document", { type: "url" }],
+      ["ghlLink", "GHL sub-account", { type: "url" }],
+      ["seoFile", "SEO file", { type: "url" }],
+      ["auditLink", "Supertool audit", { type: "url" }],
+      ["seekrLink", "Seekr report", { type: "url" }],
+      ["proposal", "Proposal file (if applicable)", { type: "url" }],
     ],
-  },
-  {
-    title: "6. Links and assets",
-    blocks: [
-      { kind: "sub", text: "Links" },
-      {
-        kind: "table", id: "links", cols: ["Item", "Link"],
-        rows: ["Drive folder", "Live website", "Website staging link (if applicable)", "Figma design file (if applicable)", "Sitemap or wireframes", "GHL sub-account", "SEO reports or dashboard", "Meeting notes or recordings"],
-      },
-      { kind: "sub", text: "Assets from client" },
-      {
-        kind: "table", id: "assets", cols: ["Asset", "Status", "Location"], fill: { 1: "Received / Pending" },
-        rows: ["Logo (vector and PNG)", "Brand guide (colors, fonts)", "Photos and videos", "Website copy", "Testimonials and reviews", "Service or product list", "Other"],
-      },
-    ],
-  },
-  {
-    title: "7. Service details",
-    blocks: [{ kind: "note", text: "Only the services in scope are included." }],
-  },
-  {
-    title: "7A. Website", service: "Website",
-    blocks: [{
-      kind: "fields", id: "webflow", rows: [
-        ["Build type", "New site / Redesign / Migration / Updates only"],
-        ["Migrating from", "WordPress / Wix / Squarespace / None"],
-        ["Pages (list)", ""],
-        ["CMS collections (blog, services, team, etc.)", ""],
-        ["Forms and where submissions go", ""],
-        ["Integrations (GHL, booking, chat, analytics)", ""],
-        ["Ecommerce", "Yes / No"],
-        ["Localization or languages", ""],
-        ["Domain and DNS owner", "Client / Us"],
-        ["Webflow plan and who owns the workspace", "Client / Us"],
-        ["Redirects needed (old URLs)", "Yes / No, link to sheet"],
-        ["Launch checklist link", ""],
-      ],
-    }],
-  },
-  {
-    title: "7B. Design", service: "Design",
-    blocks: [{
-      kind: "fields", id: "design", rows: [
-        ["Deliverables", "Website UI / Logo / Brand kit / Social / Ads / Other", "multi"],
-        ["Existing brand guide", "Yes / No"],
-        ["Style references the client likes (links)", ""],
-        ["Styles the client dislikes", ""],
-        ["Breakpoints to design", "Desktop / Tablet / Mobile", "multi"],
-        ["Revision rounds agreed", ""],
-        ["Figma file link", ""],
-        ["Approval status", "Wireframe / Design / Final approved"],
-      ],
-    }],
-  },
-  {
-    title: "7C. SEO", service: "SEO",
-    blocks: [{
-      kind: "fields", id: "seo", rows: [
-        ["SEO file link", ""],
-        ["SEO type", "Local / National / Ecommerce"],
-        ["Target locations", ""],
-        ["Focus keywords or topics", ""],
-        ["Deliverables", "Audit / On-page / Content / Technical / GBP / Link building / Reporting", "multi"],
-        ["Baseline captured (traffic, rankings)", "Yes / No, date"],
-        ["Reporting frequency and format", ""],
-        ["Content calendar link", ""],
-        ["Monthly deliverables (if retainer)", ""],
-      ],
-    }],
-  },
-  {
-    title: "7D. GHL", service: "GHL",
-    blocks: [{
-      kind: "fields", id: "ghl", rows: [
-        ["GHL file link", ""],
-        ["Sub-account name and ID", ""],
-        ["Snapshot used", ""],
-        ["Pipelines and stages", ""],
-        ["Funnels or websites", ""],
-        ["Forms and surveys", ""],
-        ["Calendars", ""],
-        ["Automations and workflows", ""],
-        ["Phone number and A2P registration", "Done / Pending / Not needed"],
-        ["Email domain and sending setup", "Done / Pending"],
-        ["Integrations (Webflow forms, Zapier, Stripe)", ""],
-        ["Users who need access", ""],
-      ],
-    }],
-  },
-  {
-    title: "8. Notes and decisions",
-    blocks: [
-      { kind: "note", text: "Log anything agreed with the client or within the team, newest first." },
-      { kind: "table", id: "notes", cols: ["Date", "Note or decision", "By"], rows: [""], free: true },
-    ],
-  },
-  {
-    title: "9. Change history",
-    blocks: [{ kind: "table", id: "history", cols: ["Date", "What changed in this brief", "By"], rows: [""], free: true, fill: { 1: "Brief created" } }],
   },
 ];
 
-// Services that have their own section, in template order.
-export const BRIEF_SERVICES = BRIEF_SECTIONS.filter((s) => s.service).map((s) => s.service);
+/** Every form field by key. */
+export const FIELDS = Object.fromEntries(FORM.flatMap((g) => g.fields.map(([key, label, o = {}]) => [key, { type: "text", ...o, label, newClientOnly: Boolean(g.newClientOnly || o.newClientOnly) }])));
 
-// Dropdown choices from a placeholder like "Yes / No". Not for "Yes / No, date" style hints.
-export function choicesOf(placeholder) {
-  if (!placeholder || !placeholder.includes(" / ") || placeholder.includes(",") || placeholder.startsWith("e.g.")) return null;
-  return placeholder.split(" / ");
+/** Project links on the dashboard fill in these fields when their label matches. */
+export const LINK_LABELS = [
+  ["staging", /staging/i],
+  ["figma", /figma/i],
+  ["sitemap", /sitemap/i],
+  ["copyDoc", /copy/i],
+  ["ghlLink", /\bghl\b|gohighlevel|go high level/i],
+  ["seekrLink", /seekr/i],
+  ["auditLink", /supertool|audit/i],
+  ["seoFile", /\bseo\b/i],
+  ["proposal", /proposal/i],
+];
+
+// ---------- what goes in the Google Doc ----------
+//
+// Blocks: { heading }, { label }, { text }, { list }, { table } (first row is the header).
+// A row is [label, answer key, text shown while there is no answer].
+
+const fields = (rows, a, head = ["Field", "Details"]) => ({ table: [head, ...rows.map(([label, key, empty = ""]) => [label, a[key] || empty])] });
+const links = (rows, a) => fields(rows, a, ["Link", "Address"]);
+const grid = (head, rows, fill = {}) => ({ table: [head, ...rows.map((label) => head.map((_, i) => (i ? fill[i] || "" : label)))] });
+const bullets = (rows, a) => ({ list: rows.map(([label, key]) => ({ label: `${label}:`, text: a[key] || "" })) });
+const items = (text) => {
+  const found = String(text || "").split("\n").map((t) => t.trim()).filter(Boolean);
+  return { list: found.length ? found : [""] };
+};
+
+export function clientTabs(a) {
+  return [
+    {
+      title: "Client",
+      blocks: [
+        { heading: "Client" },
+        fields([
+          ["Business name", "client"],
+          ["Industry", "industry"],
+          ["Locations served", "locations"],
+          ["Main contact name and role", "contact"],
+          ["Email", "email"],
+          ["Phone", "phone"],
+          ["WhatsApp", "whatsapp"],
+          ["Preferred channel", "channel", "Email / WhatsApp"],
+          ["Time zone", "timezone"],
+          ["Working hours", "hours"],
+          ["Who approves work", "approver"],
+          ["Other contacts", "", "Name, role, email"],
+          ["About the business", "", "2 to 3 sentences"],
+          ["Target audience", ""],
+          ["Main competitors", "", "With links"],
+          ["Brand voice and tone", ""],
+        ], a),
+      ],
+    },
+    {
+      title: "Logins and access",
+      blocks: [
+        { heading: "Logins and access" },
+        { text: "Record where each login is stored, never the password." },
+        grid(["System", "Login URL", "Account or email used", "Where it is stored", "Access confirmed"], [
+          "Domain registrar", "DNS (if separate)", "Website platform (Webflow, Squarespace, WordPress or other)", "Figma", "Google Analytics",
+          "Google Search Console", "Google Tag Manager", "Google Business Profile", "GHL sub-account", "Email sending (Mailgun or LC Email)",
+          "Social accounts", "Other",
+        ], { 4: "Yes / No" }),
+      ],
+    },
+    {
+      title: "Links and assets",
+      blocks: [
+        { heading: "Links and assets" },
+        { label: "Client links" },
+        links([
+          ["Drive folder", "driveFolder"],
+          ["Live website", "website"],
+          ["Staging site", "staging"],
+          ["Brand guide", ""],
+          ["Google Business Profile", ""],
+          ["Social pages", "", "One line each"],
+          ["Google Analytics", ""],
+          ["Google Search Console", ""],
+        ], a),
+        { label: "Files from the client" },
+        grid(["File", "Received or pending", "Location"], [
+          "Logo (vector and PNG)", "Brand guide (colors, fonts)", "Photos and videos", "Testimonials and reviews", "Service or product list", "Other",
+        ], { 1: "Received / Pending" }),
+      ],
+    },
+  ];
+}
+
+const SERVICE_DETAILS = {
+  Website: [
+    ["Platform we are building on", "platform", "Webflow / Squarespace / WordPress / Other"],
+    ["Previous platform", "", "WordPress / Wix / Squarespace / Other / None"],
+    ["Build type", "", "New site / Redesign / Migration / Updates only"],
+    ["Pages", "", "List"],
+    ["CMS collections", "", "Blog, services, team and so on"],
+    ["Forms and where submissions go", ""],
+    ["Integrations", "", "GHL, booking, chat, analytics"],
+    ["Ecommerce", "", "Yes / No"],
+    ["Languages", ""],
+    ["Domain and DNS owner", "", "Client / Us"],
+    ["Platform plan and account owner", "", "Client / Us"],
+    ["Redirects needed", "", "Yes / No, link to sheet"],
+    ["Launch checklist", "", "Link"],
+  ],
+  Design: [
+    ["Deliverables", "", "Website UI / Logo / Brand kit / Social / Ads / Other"],
+    ["Existing brand guide", "", "Yes / No"],
+    ["Styles the client likes", "", "Links"],
+    ["Styles the client dislikes", ""],
+    ["Screen sizes to design", "", "Desktop / Tablet / Mobile"],
+    ["Revision rounds agreed", ""],
+    ["Approved so far", "", "Wireframe / Design / Final"],
+  ],
+  SEO: [
+    ["SEO file", "seoFile", "Link"],
+    ["SEO type", "", "Local / National / Ecommerce"],
+    ["Target locations", ""],
+    ["Focus keywords or topics", ""],
+    ["Deliverables", "", "Audit / On-page / Content / Technical / GBP / Link building / Reporting"],
+    ["Starting traffic and rankings saved", "", "Yes / No, date"],
+    ["Reporting frequency and format", ""],
+    ["Content calendar", "", "Link"],
+  ],
+  GHL: [
+    ["GHL file", "", "Link"],
+    ["Sub-account name and ID", ""],
+    ["Snapshot used", ""],
+    ["Pipelines and stages", ""],
+    ["Funnels or websites", ""],
+    ["Forms and surveys", ""],
+    ["Calendars", ""],
+    ["Automations and workflows", ""],
+    ["Phone number and A2P registration", "", "Done / Pending / Not needed"],
+    ["Email domain and sending setup", "", "Done / Pending"],
+    ["Integrations", "", "Website forms, Zapier, Stripe"],
+    ["Users who need access", ""],
+  ],
+};
+
+/** The project's own tab, with its sections as tabs underneath. `a.services` is a list. */
+export function projectTab(a) {
+  const services = BRIEF_SERVICES.filter((s) => (a.services || []).includes(s));
+  const text = { ...a, services: services.join(", ") };
+  return {
+    title: a.projectName,
+    blocks: [
+      { heading: a.projectName },
+      { text: "The details are in the tabs under this one. Tasks stay in the dashboard and Trello." },
+    ],
+    children: [
+      {
+        title: "Overview",
+        blocks: [
+          { heading: "Overview" },
+          fields([
+            ["Project name", "projectName"],
+            ["Project type", "projectType", "One-time / Monthly retainer / Mixed"],
+            ["Services in scope", "services", BRIEF_SERVICES.join(" / ")],
+            ["Start date", "startDate"],
+            ["Target launch or due date", "dueDate"],
+            ...(a.projectType === "One-time" ? [] : [["Retainer cycle", "retainerCycle"]]),
+            ["Project summary", "summary", "2 to 3 sentences: what we are doing and why"],
+          ], text),
+          { label: "Project links" },
+          links([
+            ["Dashboard project", "dashboardLink"],
+            ["Figma file", "figma"],
+            ["Sitemap", "sitemap"],
+            ["Website copy document", "copyDoc"],
+            ["GHL sub-account", "ghlLink"],
+            ["SEO file", "seoFile"],
+            ["Supertool audit", "auditLink"],
+            ["Seekr report", "seekrLink"],
+            ["Proposal file (if applicable)", "proposal"],
+          ], text),
+          { label: "Meeting notes" },
+          { text: "One row per meeting, newest first." },
+          grid(["Date", "Meeting", "Who joined", "Notes link", "Recording link (if any)"], [""]),
+        ],
+      },
+      {
+        title: "Goals",
+        blocks: [
+          { heading: "Goals" },
+          bullets([["Primary goal", "goal"], ["Secondary goals", "goals2"], ["How we measure success", "success"], ["What the client does not want", "avoid"]], text),
+        ],
+      },
+      {
+        title: "Team and scope",
+        blocks: [
+          { heading: "Team and scope" },
+          { label: "Team" },
+          fields(TEAM_ROLES.map(([key, label]) => [label, key]), text, ["Role", "Name"]),
+          { label: "In scope" },
+          items(a.inScope),
+          { label: "Out of scope" },
+          items(a.outScope),
+          { label: "Key dates" },
+          grid(["Milestone", "Date", "Owner"], ["Kickoff", "Assets received", "Design approved", "Launch or handover"]),
+          { label: "Good to know" },
+          bullets([["Special requirements", ""], ["Waiting on", ""], ["Risks and open questions", ""]], text),
+        ],
+      },
+      {
+        title: "Service details",
+        blocks: [
+          { heading: "Service details" },
+          ...(services.length ? services.flatMap((s) => [{ label: s }, fields(SERVICE_DETAILS[s], text)]) : [{ text: "No services were picked when this brief was made." }]),
+        ],
+      },
+      {
+        title: "Notes",
+        blocks: [
+          { heading: "Notes" },
+          { text: "Newest first." },
+          grid(["Date", "Note or decision", "Added by"], [""]),
+        ],
+      },
+    ],
+  };
 }

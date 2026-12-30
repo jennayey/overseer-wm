@@ -1,0 +1,137 @@
+// Rules for the client brief that both the server and the form use.
+
+import { BRIEF_SERVICES, FIELDS, LINK_LABELS, TEAM_ROLES, clientTabs, projectTab } from "../config/brief.js";
+import { GENERAL } from "../config/checklists.js";
+import { PLATFORMS, SERVICES, toWebsite } from "./entry.js";
+
+/**
+ * Where a client's brief is saved, inside the Drive parent folder from Settings.
+ * Not final: the client folder layout is still being decided. Change it here only.
+ */
+export const briefFolder = () => "Client briefs";
+
+/** Names that differ only in capitals or spaces are the same client. The Apps Script does the same. */
+export const clientKey = (name) => String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Every client on the dashboard, A to Z, and whether they already have a brief. */
+export function clientList(projects) {
+  const found = new Map();
+  for (const p of projects) {
+    for (const [name, brief] of [[p.briefClient, Boolean(p.briefDocId)], [p.client, false]]) {
+      const key = clientKey(name);
+      if (!key) continue;
+      const c = found.get(key);
+      if (!c) found.set(key, { name: name.trim(), hasBrief: brief });
+      else if (brief && !c.hasBrief) Object.assign(c, { name: name.trim(), hasBrief: true });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const ownerOf = (p, list) => p.categories.find((c) => c.name.toLowerCase() === (list || GENERAL).toLowerCase());
+
+const linkField = (l) => LINK_LABELS.find(([, words]) => words.test(l.label))?.[0];
+
+/** What the dashboard already knows, as form answers. Only filled fields are included. */
+export function prefill(p, dashboardLink) {
+  const lists = p.categories.map((c) => c.name);
+  const a = {
+    client: p.client,
+    projectName: p.name,
+    services: BRIEF_SERVICES.filter((s) => lists.includes(s) || p.services.includes(s)),
+    platform: p.platform,
+    website: p.website,
+    driveFolder: p.driveFolderUrl,
+    dashboardLink,
+  };
+  for (const [key, , list] of TEAM_ROLES) a[key] = ownerOf(p, list)?.owner;
+  for (const l of p.links) {
+    const key = linkField(l);
+    if (key && !a[key]) a[key] = l.url;
+  }
+  return Object.fromEntries(Object.entries(a).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
+}
+
+const sameLink = (a, b) => (toWebsite(a) || a || "") === (toWebsite(b) || b || "");
+
+/**
+ * Answers that differ from the project on the dashboard, for the "also update the project?" notice.
+ * Each has the text to show and the `body` that updates it. Cleared fields are left out, so a
+ * blank in the brief never empties something on the dashboard. The project's name is left out too:
+ * its Drive folder and Trello cards carry it.
+ */
+export function projectChanges(p, a) {
+  const out = [];
+  const add = (key, label, from, to, body) => out.push({ key, label, from: from || "Not set", to, body });
+  const platform = a.services?.includes("Website") ? a.platform : "";
+  if (a.client && a.client !== p.client) add("client", "Client", p.client, a.client, { client: a.client });
+  if (PLATFORMS.includes(platform) && platform !== p.platform) add("platform", FIELDS.platform.label, p.platform, platform, { platform });
+  if (a.website && !sameLink(a.website, p.website)) add("website", FIELDS.website.label, p.website, a.website, { website: a.website });
+  if (a.driveFolder && a.driveFolder !== p.driveFolderUrl) add("driveFolder", FIELDS.driveFolder.label, p.driveFolderUrl, a.driveFolder, { driveFolderUrl: a.driveFolder });
+  // Design is a task list on the dashboard, not a service, so only the others are compared.
+  const services = SERVICES.filter((s) => a.services?.includes(s));
+  if (services.length && services.join() !== p.services.join()) add("services", FIELDS.services.label, p.services.join(", "), services.join(", "), { services });
+  for (const [key, label, list] of TEAM_ROLES) {
+    const c = ownerOf(p, list);
+    if (c && a[key] && a[key] !== c.owner) add(key, label, c.owner, a[key], { owners: { [c.name]: a[key] } });
+  }
+  for (const [key] of LINK_LABELS) {
+    const link = p.links.find((l) => linkField(l) === key);
+    const label = FIELDS[key].label.replace(" (if applicable)", "");
+    if (a[key] && !sameLink(a[key], link?.url)) add(key, label, link?.url, a[key], { link: { old: link, label, url: a[key] } });
+  }
+  return out;
+}
+
+/** One update for all the picked changes. */
+export function changesToBody(p, changes) {
+  const body = {};
+  for (const { body: { owners, link, ...rest } } of changes) {
+    Object.assign(body, rest);
+    if (owners) body.owners = { ...body.owners, ...owners };
+    if (link) {
+      const links = body.links || p.links;
+      body.links = link.old ? links.map((l) => (l === link.old ? { ...l, url: link.url } : l)) : [...links, { label: link.label, url: link.url }];
+    }
+  }
+  return body;
+}
+
+/** "2026-12-30" as "Dec 30, 2026". */
+export function shownDate(day) {
+  const d = new Date(`${day}T00:00:00Z`);
+  return /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(d.getTime())
+    ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+    : "";
+}
+
+/** Form answers made safe for the doc. Throws an Error with a plain message for a bad link. */
+export function cleanAnswers(raw) {
+  const out = {};
+  for (const [key, f] of Object.entries(FIELDS)) {
+    const v = raw?.[key];
+    if (f.type === "chips") { out[key] = f.options.filter((o) => Array.isArray(v) && v.includes(o)); continue; }
+    const text = String(v ?? "").trim();
+    if (!text) continue;
+    if (f.type === "select") { if (f.options.includes(text)) out[key] = text; }
+    else if (f.type === "date") out[key] = shownDate(text);
+    else if (f.type === "url") {
+      const url = /^https?:\/\/\S+$/i.test(text) ? text.slice(0, 2000) : toWebsite(text);
+      if (!url) throw new Error(`${f.label} doesn't look like a web address (got "${text.slice(0, 100)}").`);
+      out[key] = url;
+    } else if (f.type === "long" || f.type === "lines") out[key] = text.replace(/\r/g, "").slice(0, 4000);
+    else out[key] = text.replace(/\s+/g, " ").slice(0, 500);
+  }
+  if (!out.services?.includes("Website")) delete out.platform;
+  if (out.projectType === "One-time") delete out.retainerCycle;
+  return out;
+}
+
+/** What the Apps Script needs to make the brief. */
+export function briefRequest(project, client, answers) {
+  const a = { ...answers, client, projectName: answers.projectName || project.name };
+  return {
+    id: project.id, client, docTitle: `${client} - Client brief`, folderPath: briefFolder(),
+    clientTabs: clientTabs(a), projectTab: projectTab(a),
+  };
+}

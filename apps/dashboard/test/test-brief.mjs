@@ -1,0 +1,224 @@
+// Runs the real Code.gs against a fake Google (Drive, Docs) through the API. No network needed.
+// Usage: node test/test-brief.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { handle } from "../lib/core.js";
+import { changesToBody, clientList, prefill, projectChanges } from "../lib/brief.js";
+
+// ---- fake Google ----
+const files = new Map(), docs = new Map();
+let n = 0, failOn = "";
+const newId = (kind) => `${kind}${++n}`;
+
+const iter = (list) => { const l = [...list]; return { hasNext: () => l.length > 0, next: () => l.shift() }; };
+function file(id, name, text = "") {
+  const f = { id, name, text, trashed: false, parent: null, getId: () => id, isTrashed: () => f.trashed, setTrashed: (v) => { f.trashed = v; }, moveTo: (x) => { f.parent = x; },
+    getBlob: () => ({ getDataAsString: () => f.text }), setContent: (t) => { f.text = t; } };
+  files.set(id, f); return f;
+}
+function folder(name) {
+  const kids = [];
+  const f = { name, kids, getId: () => name, getUrl: () => `https://drive.google.com/drive/folders/${name}`, getFoldersByName: (x) => iter(kids.filter((k) => k.name === x)),
+    createFolder: (x) => { const k = folder(x); kids.push(k); return k; } };
+  return f;
+}
+const root = folder("root"), team = folder("teamfolder1");
+
+function cell(text) {
+  const c = { text: String(text), getText: () => c.text, setText: (t) => { c.text = t; }, setBackgroundColor() {}, editAsText: () => ({ setBold() {}, setLinkUrl: (u) => { c.link = u; } }) };
+  return c;
+}
+function row(cells) {
+  const r = { cells: cells.map(cell), getNumCells: () => r.cells.length, getCell: (i) => r.cells[i], getText: () => r.cells.map((c) => c.text).join("\n"), appendTableCell: (t) => r.cells.push(cell(t)) };
+  return r;
+}
+function table(rows) {
+  const t = { kind: "table", rows: rows.map(row), getType: () => "TABLE", getNumRows: () => t.rows.length, getRow: (i) => t.rows[i], getCell: (i, j) => t.rows[i].cells[j],
+    insertTableRow: (i) => { const r = row([]); t.rows.splice(i, 0, r); return r; } };
+  return t;
+}
+function para(text, kind = "p") {
+  const p = { kind, text, getType: () => (kind === "li" ? "LIST_ITEM" : "PARAGRAPH"), asParagraph: () => p, getText: () => text, setHeading: (h) => { p.heading = h; return p; }, setGlyphType: () => p,
+    editAsText: () => ({ setBold: (a, b) => assert.ok(b < text.length) }) };
+  return p;
+}
+function body() {
+  const kids = [para("")];
+  const add = (x) => { kids.push(x); return x; };
+  return { kids, appendParagraph: (t) => add(para(t)), appendListItem: (t) => add(para(t, "li")), appendTable: (r) => { r.forEach((x) => x.forEach((c) => assert.equal(typeof c, "string"))); return add(table(r)); },
+    getTables: () => kids.filter((k) => k.kind === "table"), getChild: (i) => kids[i], getNumChildren: () => kids.length, removeChild: (x) => kids.splice(kids.indexOf(x), 1),
+    getText: () => kids.map((k) => (k.kind === "table" ? k.rows.map((r) => r.getText()).join("\n") : k.text)).join("\n") };
+}
+const tab = (title) => ({ tabProperties: { tabId: newId("t."), title }, childTabs: [], body: body() });
+const walk = (tabs) => tabs.flatMap((t) => [t, ...walk(t.childTabs)]);
+const openDoc = (id) => {
+  const tabs = docs.get(id);
+  const wrap = (t) => ({ getId: () => t.tabProperties.tabId, asDocumentTab: () => ({ getBody: () => t.body }) });
+  return { getId: () => id, getTabs: () => tabs.map(wrap), getTab: (x) => wrap(walk(tabs).find((t) => t.tabProperties.tabId === x)), saveAndClose() { if (failOn === "fill" && walk(tabs).length > 1) throw new Error("Google is busy"); } };
+};
+const Docs = { Documents: {
+  get: (id) => ({ tabs: docs.get(id) }),
+  batchUpdate: ({ requests }, id) => ({ replies: requests.map((q) => {
+    const tabs = docs.get(id);
+    if (q.addDocumentTab) {
+      const { title, index, parentTabId } = q.addDocumentTab.tabProperties;
+      assert.ok(title.length <= 50);
+      const list = parentTabId ? walk(tabs).find((t) => t.tabProperties.tabId === parentTabId).childTabs : tabs;
+      assert.ok(index <= list.length, "tab index out of range");
+      const t = tab(title); list.splice(index, 0, t);
+      return { addDocumentTab: { tabProperties: t.tabProperties } };
+    }
+    if (q.updateDocumentTabProperties) { const { tabId, title } = q.updateDocumentTabProperties.tabProperties; walk(tabs).find((t) => t.tabProperties.tabId === tabId).tabProperties.title = title; return {}; }
+    const i = tabs.findIndex((t) => t.tabProperties.tabId === q.deleteTab.tabId); tabs.splice(i, 1); return {};
+  }) }),
+} };
+const props = {};
+const google = {
+  console: { log() {} },
+  DriveApp: {
+    getRootFolder: () => root, getFolderById: (id) => { if (id !== "teamfolder1") throw new Error("no folder"); return team; },
+    getFileById: (id) => { if (!files.has(id)) throw new Error("no file"); return files.get(id); },
+    getFilesByName: () => iter([]), createFile: (name, text) => file(newId("f"), name, text),
+  },
+  DocumentApp: {
+    create: (name) => { const id = newId("doc"); file(id, name); docs.set(id, [tab("Tab 1")]); return openDoc(id); }, openById: openDoc,
+    ParagraphHeading: { HEADING1: "h1", HEADING2: "h2", NORMAL: "p" }, GlyphType: { BULLET: "b" }, ElementType: { PARAGRAPH: "PARAGRAPH" },
+  },
+  Docs,
+  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k], setProperty: (k, v) => { props[k] = v; } }) },
+  ContentService: { MimeType: { JSON: "json" }, createTextOutput: (text) => ({ setMimeType: () => text }) },
+};
+const source = readFileSync(new URL("../../../packages/drive/apps-script/Code.gs", import.meta.url), "utf8").replace("PASTE_A_LONG_RANDOM_SECRET_HERE", "s3cret");
+vm.createContext(google);
+vm.runInContext(source, google);
+
+let oldScript = false;
+globalThis.fetch = async (url, opts = {}) => {
+  const u = new URL(url);
+  if (u.hostname === "script.google.com") {
+    const b = JSON.parse(opts.body);
+    return new Response(oldScript && /brief/i.test(b.action) ? '{"ok":false,"error":"Unknown action"}' : google.doPost({ postData: { contents: opts.body } }));
+  }
+  return new Response(JSON.stringify(u.pathname.endsWith("/cards") || u.pathname.endsWith("/lists") ? [] : { id: "b", name: "Board", url: "https://trello.com/b/x" }));
+};
+const env = { TRELLO_KEY: "k", TRELLO_TOKEN: "t", TRELLO_BOARD_ID: "x", DRIVE_SCRIPT_URL: "https://script.google.com/macros/s/x/exec", DRIVE_SECRET: "s3cret" };
+const call = async (method, path, b) => {
+  const res = await handle(new Request(`http://localhost/api${path}`, { method, headers: { "content-type": "application/json" }, body: b && JSON.stringify(b) }), env);
+  return { status: res.status, data: await res.json() };
+};
+const script = (b) => JSON.parse(google.doPost({ postData: { contents: JSON.stringify({ secret: "s3cret", ...b }) } }));
+const add = (id, extra = {}) => assert.ok(script({ action: "createProject", project: { id, name: `Project ${id}`, status: "active", categories: [{ name: "General", owner: "Ana" }, { name: "Website", owner: "Ben" }, { name: "Design", owner: "" }], tasks: [], links: [], team: [], ...extra } }).ok);
+const titles = (tabs) => tabs.map((t) => t.tabProperties.title);
+const find = (id, title) => walk(docs.get(id)).find((t) => t.tabProperties.title === title);
+const cellOf = (t, label) => t.body.getTables().flatMap((x) => x.rows).find((r) => r.cells[0].text === label)?.cells[1];
+
+// the setup check in the script editor passes and cleans up
+google.checkBriefSetup();
+assert.ok([...files.values()].every((f) => !f.name.startsWith("Brief setup") || f.trashed));
+
+script({ action: "saveSettings", settings: { driveParent: "https://drive.google.com/drive/folders/teamfolder1" } });
+add("project-01", { client: "Acme Co", website: "https://acme.test", links: [{ label: "Figma", url: "https://figma.test/a" }], scanNotes: [{ date: "2026-12-29", text: "First note" }, { date: "2026-12-30", text: "Previously WordPress, now Webflow" }] });
+add("project-02", { client: "Other" });
+add("project-03");
+
+// a brief needs a client and good links
+assert.equal((await call("POST", "/projects/project-01/brief", { client: " " })).status, 400);
+let r = await call("POST", "/projects/project-01/brief", { client: "Acme Co", answers: { figma: "javascript:alert(1)" } });
+assert.equal(r.status, 400); assert.match(r.data.error, /Figma file/);
+assert.equal(docs.size, 1);
+
+// old script: a clear message
+oldScript = true;
+r = await call("POST", "/projects/project-01/brief", { client: "Acme Co" });
+assert.match(r.data.error, /Code\.gs/);
+oldScript = false;
+
+// Docs API not turned on: a clear message, nothing made
+const kept = google.Docs; delete google.Docs;
+r = await call("POST", "/projects/project-01/brief", { client: "Acme Co" });
+assert.match(r.data.error, /Google Docs API is not turned on/); google.Docs = kept;
+
+// a failure half way puts the new doc in the trash
+failOn = "fill";
+r = await call("POST", "/projects/project-01/brief", { client: "Acme Co" });
+assert.match(r.data.error, /busy/); failOn = "";
+assert.ok([...files.values()].filter((f) => f.id.startsWith("doc")).every((f) => f.trashed));
+
+// new client: one doc with every tab
+const answers = { projectName: "New site", services: ["Website", "SEO"], platform: "Webflow", startDate: "2027-01-05", projectType: "One-time", inScope: "Home\n\nAbout", figma: "figma.test/a", email: "hi@acme.test", leadName: "Ana" };
+r = await call("POST", "/projects/project-01/brief", { client: "  Acme   Co ", answers });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+const p1 = r.data, doc = p1.briefDocId;
+assert.equal(p1.briefClient, "Acme Co");
+assert.equal(p1.briefUrl, `https://docs.google.com/document/d/${doc}/edit?tab=${p1.briefTabId}`);
+assert.equal(files.get(doc).name, "Acme Co - Client brief");
+assert.equal(files.get(doc).parent.name, "Client briefs");
+assert.deepEqual(titles(docs.get(doc)), ["Client", "Logins and access", "Links and assets", "New site"]);
+assert.deepEqual(titles(docs.get(doc)[3].childTabs), ["Overview", "Goals", "Team and scope", "Service details", "Notes"]);
+assert.equal(cellOf(find(doc, "Client"), "Email").text, "hi@acme.test");
+assert.equal(cellOf(find(doc, "Overview"), "Start date").text, "Jan 5, 2027");
+assert.equal(cellOf(find(doc, "Overview"), "Figma file").link, "https://figma.test/a");
+assert.equal(cellOf(find(doc, "Overview"), "Retainer cycle"), undefined);
+assert.equal(cellOf(find(doc, "Team and scope"), "Project lead").text, "Ana");
+assert.deepEqual(find(doc, "Team and scope").body.kids.filter((k) => k.kind === "li").slice(0, 2).map((k) => k.text), ["Home", "About"]);
+assert.deepEqual(find(doc, "Service details").body.kids.filter((k) => k.heading === "h2").map((k) => k.text), ["Website", "SEO"]);
+assert.ok(walk(docs.get(doc)).every((t) => t.body.kids[0].heading === "h1"));
+
+// the dashboard refuses a second brief, and the script changes nothing if asked again
+assert.equal((await call("POST", "/projects/project-01/brief", { client: "Acme Co" })).status, 409);
+await call("PATCH", "/projects/project-01", { briefUrl: "" });
+r = await call("POST", "/projects/project-01/brief", { client: "Acme Co" });
+assert.equal(r.data.briefUrl, p1.briefUrl);
+assert.equal(docs.get(doc).length, 4);
+
+// same client in other capitals: a new project tab in the same doc, team text untouched
+cellOf(find(doc, "Client"), "Industry").setText("Typed by the team");
+r = await call("POST", "/projects/project-02/brief", { client: "ACME co", answers: { projectType: "Monthly retainer", retainerCycle: "Starts on the 1st" } });
+assert.equal(r.data.briefDocId, doc); assert.equal(r.data.briefClient, "Acme Co");
+assert.deepEqual(titles(docs.get(doc)), ["Client", "Logins and access", "Links and assets", "New site", "Project project-02"]);
+assert.equal(cellOf(find(doc, "Client"), "Industry").text, "Typed by the team");
+assert.equal(cellOf(docs.get(doc)[4].childTabs[0], "Retainer cycle").text, "Starts on the 1st");
+
+// a failure for an existing client takes back only the new tab
+failOn = "fill";
+assert.notEqual((await call("POST", "/projects/project-03/brief", { client: "Acme Co" })).status, 201);
+failOn = "";
+assert.equal(docs.get(doc).length, 5); assert.equal(files.get(doc).trashed, false);
+
+// Google's 100 tab limit
+const extra = Array.from({ length: 82 }, () => tab("x")); docs.get(doc).push(...extra);
+r = await call("POST", "/projects/project-03/brief", { client: "Acme Co" });
+assert.match(r.data.error, /100 tabs/);
+docs.get(doc).splice(5);
+
+// notes: newest first, only once, and only notes the project has
+const notes = () => Array.from(find(doc, "Notes").body.getTables()[0].rows, (x) => Array.from(x.cells, (c) => c.text));
+r = await call("POST", "/projects/project-01/brief/notes", { date: "2026-12-29", text: "First note" });
+assert.equal(r.status, 200); assert.deepEqual(r.data.scanNotes.map((x) => Boolean(x.inBrief)), [true, false]);
+for (let i = 0; i < 2; i++) await call("POST", "/projects/project-01/brief/notes", { date: "2026-12-30", text: "Previously WordPress, now Webflow" });
+assert.deepEqual([...notes()], [["Date", "Note or decision", "Added by"], ["Dec 30, 2026", "Previously WordPress, now Webflow", "Dashboard"], ["Dec 29, 2026", "First note", "Dashboard"]]);
+assert.equal((await call("POST", "/projects/project-01/brief/notes", { date: "2026-12-30", text: "Made up" })).status, 404);
+assert.equal((await call("POST", "/projects/project-03/brief/notes", { date: "2026-12-30", text: "x" })).status, 404);
+
+// doc in the trash: a note is refused, and a new brief makes a new doc
+files.get(doc).trashed = true;
+await call("PATCH", "/projects/project-02", { briefUrl: "" });
+r = await call("POST", "/projects/project-02/brief", { client: "Acme Co" });
+assert.notEqual(r.data.briefDocId, doc);
+
+// form rules: what is filled in, and what the "update the project too?" notice offers
+const p = (await call("GET", "/dashboard")).data.projects.find((x) => x.id === "project-01");
+const a = prefill(p, "https://overseer.test/dashboard/projects/project-01");
+assert.deepEqual([a.client, a.website, a.figma, a.leadName, a.webName, a.designName], ["Acme Co", "https://acme.test", "https://figma.test/a", "Ana", "Ben", undefined]);
+assert.deepEqual(projectChanges(p, { ...a, services: p.services }), []);
+const changes = projectChanges(p, { ...a, client: "Acme Inc", leadName: "Cy", figma: "https://figma.test/b", proposal: "https://p.test", website: "" });
+assert.deepEqual(changes.map((c) => c.key), ["client", "leadName", "figma", "proposal"]);
+const update = changesToBody(p, changes.filter((c) => c.key !== "client"));
+assert.deepEqual(update, { owners: { General: "Cy" }, links: [{ ...p.links[0], url: "https://figma.test/b" }, { label: "Proposal file", url: "https://p.test" }] });
+r = await call("PATCH", "/projects/project-01", update);
+assert.equal(r.data.client, "Acme Co"); assert.equal(r.data.categories.find((c) => c.name === "General").owner, "Cy");
+assert.deepEqual(clientList([{ client: "acme co" }, { client: "Zed", briefClient: "Acme Co", briefDocId: "d" }]), [{ name: "Acme Co", hasBrief: true }, { name: "Zed", hasBrief: false }]);
+
+console.log("brief: all checks passed");
