@@ -2,6 +2,7 @@
 // Usage: node test/test-core.mjs
 import assert from "node:assert/strict";
 import { handle } from "../lib/core.js";
+import { draftChanges, fromDraft, newList, newRow, toDraft } from "../lib/checklists.js";
 import { PROJECT_FOLDERS } from "../config/drive-folders.js";
 import { SERVICES, servicesLabel } from "../lib/entry.js";
 
@@ -538,6 +539,88 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   const notes = (await get()).project.scanNotes;
   assert.deepEqual(notes.map((y) => y.text), ["Previously WordPress, now Webflow", "Second note"]);
   assert.match(notes[0].date, /^\d{4}-\d\d-\d\d$/);
+}
+
+// ---------- editing checklists in Settings ----------
+{
+  const saved = [{ name: "General", tasks: ["Kickoff"] }, { name: "SEO", tasks: ["Audit", "Keywords", "Report"] },
+    { name: "Design", tasks: ["Brief"], types: [{ name: "Website", tasks: ["Brief"] }, { name: "Web app", tasks: ["Personas"] }] }];
+  const none = { added: [], deleted: [], removed: [], renamed: [] };
+  let d = toDraft(saved);
+  assert.deepEqual(draftChanges(saved, d), none);
+  assert.deepEqual(fromDraft(d)[1], saved[1]);
+  // renaming and moving items is neither an add nor a delete
+  d[1].parts[0].items[0].text = "Full audit";
+  d[1].parts[0].items.reverse();
+  assert.deepEqual(draftChanges(saved, d), none);
+  assert.deepEqual(fromDraft(d)[1].tasks, ["Report", "Keywords", "Full audit"]);
+  // a delete with a new item in its place is still a delete and an add
+  d = toDraft(saved);
+  d[1].parts[0].items.splice(1, 1, newRow("Schema"), newRow("  "));
+  d[2].parts[1].items.push(newRow("Flows"));
+  assert.deepEqual(draftChanges(saved, d), { ...none, added: [{ list: "SEO", type: "", steps: ["Schema"] }, { list: "Design", type: "Web app", steps: ["Flows"] }], deleted: [{ list: "SEO", type: "", steps: ["Keywords"] }] });
+  // deleting an item and typing it again changes nothing
+  d = toDraft(saved);
+  d[1].parts[0].items.splice(0, 1, newRow("audit"));
+  assert.deepEqual(draftChanges(saved, d), none);
+  // lists: rename, remove, new
+  d = toDraft(saved);
+  d[1].name = "Search";
+  d.splice(2, 1);
+  d.push({ ...newList(), name: "Launch" });
+  assert.deepEqual(draftChanges(saved, d), { ...none, removed: ["Design"], renamed: [{ from: "SEO", to: "Search" }] });
+
+  // new items reach current projects that use the list, once, not ticked, not on Trello
+  const keep = driveData;
+  const cat = (...names) => names.map((name) => ({ name }));
+  const seo = (id, more) => ({ id, name: id, categories: cat("General", "SEO"), tasks: [{ id: `${id}-1`, category: "SEO", name: "Audit", done: true }], ...more });
+  driveData = {
+    settings: { team: [], subfolders: [], lists: [saved[0], { name: "SEO", tasks: ["Audit", "Schema"] }, saved[2]] },
+    projects: [seo("active-1"), seo("onhold-1", { status: "on hold" }), seo("finished-1", { status: "done" }), seo("hasit-1", { tasks: [{ id: "h1", category: "SEO", name: "schema", done: true }] }),
+      { id: "design-1", name: "design-1", categories: [{ name: "Design", type: "Web app" }], tasks: [] }, { id: "design-2", name: "design-2", categories: cat("Design"), tasks: [] }],
+  };
+  const cards = board.cards.length;
+  const added = [{ list: "SEO", type: "", steps: ["Schema"] }];
+  let x = await call("POST", "/api/checklists/add-to-projects", { added });
+  assert.deepEqual(x.data, { updated: ["active-1", "onhold-1"], failed: [] });
+  assert.deepEqual(driveData.projects.map((p) => p.tasks.length), [2, 2, 1, 1, 0, 0]);
+  const got = driveData.projects[0].tasks;
+  assert.deepEqual([got[0].done, got[1].category, got[1].name, got[1].done, got[1].trelloCardId], [true, "SEO", "Schema", false, ""]);
+  x = await call("POST", "/api/checklists/add-to-projects", { added });
+  assert.deepEqual(x.data.updated, [], "running it again adds nothing");
+  x = await call("POST", "/api/checklists/add-to-projects", { added: [{ list: "Design", type: "Website", steps: ["Brief"] }] });
+  assert.deepEqual(x.data.updated, ["design-2"], "only the matching type; no type means the first one");
+
+  // removing a list takes its tasks and Trello cards, and adding it back starts fresh
+  await call("POST", "/api/projects/active-1/trello", { taskIds: got.map((t) => t.id) });
+  assert.equal(board.cards.length, cards + 2);
+  trelloDown = true;
+  x = await call("POST", "/api/projects/active-1/lists/remove", { name: "SEO" });
+  trelloDown = false;
+  assert.match(x.data.error, /2 Trello cards/);
+  assert.equal(x.data.project.tasks.length, 2, "tasks are kept when Trello fails");
+  assert.ok(x.data.project.categories.some((c) => c.name === "SEO"));
+  x = await call("POST", "/api/projects/active-1/lists/remove", { name: "SEO" });
+  assert.equal(x.data.error, "");
+  assert.deepEqual([x.data.project.tasks, x.data.project.categories.map((c) => c.name), x.data.project.services], [[], ["General"], []], "the service goes with its list");
+  x = await call("PATCH", "/api/projects/active-1", { services: ["SEO"] });
+  assert.deepEqual(x.data.tasks.map((t) => t.name), ["Audit", "Schema"], "picking the service again brings the latest list");
+  await call("POST", "/api/projects/active-1/lists/remove", { name: "SEO" });
+  assert.equal(board.cards.length, cards);
+  assert.equal((await call("POST", "/api/projects/active-1/lists/remove", { name: "SEO" })).status, 404);
+  assert.equal((await call("POST", "/api/projects/active-1/lists/remove", { name: "General" })).status, 400);
+  x = await call("POST", "/api/projects/active-1/tasks", { category: "SEO", names: ["Audit", "Schema"] });
+  assert.deepEqual(x.data.tasks.map((t) => [t.name, t.done]), [["Audit", false], ["Schema", false]]);
+
+  // saved copies of the old Webflow lines become generic; edited lines and project tasks stay
+  driveData.settings.lists = [saved[0], { name: "Website", tasks: ["[SAMPLE] Set up Webflow project and site plan", "Set up Webflow project and logins"] },
+    { name: "Design", types: [{ name: "Website", tasks: ["Build: Build the website (Webflow by default)"] }] }];
+  driveData.projects[0].tasks = [{ id: "w1", category: "Website", name: "[SAMPLE] Set up Webflow project and site plan" }];
+  x = await call("GET", "/api/dashboard");
+  assert.deepEqual(x.data.settings.lists[1].tasks, ["[SAMPLE] Set up the website project and site plan", "Set up Webflow project and logins"]);
+  assert.deepEqual(x.data.settings.lists[2].types[0].tasks, ["Build: Build the website"]);
+  assert.match(x.data.projects[0].tasks[0].name, /Webflow/);
+  driveData = keep;
 }
 
 console.log(`All API tests passed (${calls.length} fake API calls).`);

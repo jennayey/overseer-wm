@@ -28,7 +28,7 @@ export const DESIGN_TYPES = [
       "UI design: Design states (hover, form errors, success, empty and 404 page)",
       "Prototype: Link a clickable prototype (desktop and mobile)",
       "Client review: Client review and revisions (if any)",
-      "Build: Build the website (Webflow by default)",
+      "Build: Build the website",
       "Assets: Compile and upload all assets to the project folder (images, icons as SVG, favicon, OG image)",
       "QA: Design QA (fonts, colors and spacing match the design; desktop and mobile layouts match the design; images are sharp, compressed and not stretched; hover and active states work)",
       "QA: Functionality check (all links and buttons go to the right place; forms submit and notifications arrive; integrations work (booking, chat, analytics); works in Chrome, Safari, Firefox and Edge; 404 page and redirects work)",
@@ -93,7 +93,7 @@ export const DEFAULT_LISTS = [
     tasks: [
       "[SAMPLE] Confirm sitemap and page list",
       "[SAMPLE] Collect website copy for every page",
-      "[SAMPLE] Set up Webflow project and site plan",
+      "[SAMPLE] Set up the website project and site plan",
       "[SAMPLE] Set up style guide (colors, fonts, spacing, buttons)",
       "[SAMPLE] Build global components (nav, footer, CTA blocks)",
       "[SAMPLE] Build Home page",

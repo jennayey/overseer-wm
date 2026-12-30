@@ -11,6 +11,7 @@ A small Next.js app for the Web Marketing team, now part of the Overseer monorep
 - **Progress:** per category and per project, from the ticked tasks.
 - **Workload:** per person, active projects, categories owned and open tasks.
 - **Settings page:** team, task categories and checklists, and the Drive location.
+- **Editing checklists (Settings, Checklists tab):** add, rename, move or delete the items of any list. A new item is also added, not ticked, to every project that uses the list and isn't done, and nothing goes to Trello. A deleted or renamed item only affects new projects. **Save settings** shows what will change first. To bring one project fully up to date, use **Remove list** on the project (this deletes its tasks and their Trello cards) and add the list again. General can't be removed.
 - **Access:** the shared Overseer password (one sign in for every app). No accounts.
 
 There is no database. The dashboard's data (settings, projects and tasks) lives in one private file in your Google Drive, `Rover Dashboard Data (do not delete).json`, managed by your Apps Script. The Trello board only gets the cards you send.
