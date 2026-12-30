@@ -308,6 +308,7 @@ function createBrief(body) {
       const doc = DocumentApp.openById(docId);
       fills.forEach(function (f) { fillTab(doc.getTab(f.id).asDocumentTab().getBody(), f.blocks); });
       doc.saveAndClose();
+      styleTabs_(docId, fills.map(function (f) { return f.id; }));
 
       const notesAt = body.projectTab.children.findIndex(function (t) { return t.title === 'Notes'; });
       p.briefDocId = docId;
@@ -373,6 +374,7 @@ function addBriefMonth(body) {
       const doc = DocumentApp.openById(p.briefDocId);
       fillTab(doc.getTab(tabId).asDocumentTab().getBody(), body.tab.blocks);
       doc.saveAndClose();
+      styleTabs_(p.briefDocId, [tabId]);
     } catch (err) {
       // Take back the empty tab, so trying again starts clean.
       try { Docs.Documents.batchUpdate({ requests: [{ deleteTab: { tabId: tabId } }] }, p.briefDocId); } catch (e) { /* the first error is the one to show */ }
@@ -435,7 +437,7 @@ function fillTab(body, blocks) {
   if (body.getNumChildren() > 1 && first.getType() === DocumentApp.ElementType.PARAGRAPH && !first.asParagraph().getText()) body.removeChild(first);
 }
 
-// Shades the header row and turns web addresses into links.
+// Shades the header row, marks it and the first column as labels, and turns web addresses into links.
 function fillTable(table) {
   for (let r = 0; r < table.getNumRows(); r++) {
     const row = table.getRow(r);
@@ -445,9 +447,92 @@ function fillTable(table) {
       if (r === 0) {
         cell.setBackgroundColor('#f4f4f5');
         if (text) cell.editAsText().setBold(true);
+      } else if (c === 0) {
+        if (text) cell.editAsText().setBold(true);
       } else if (/^https?:\/\/\S+$/.test(text)) cell.editAsText().setLinkUrl(text);
     }
   }
+}
+
+// ---------- how a brief looks ----------
+//
+// Inter everywhere. Titles and labels are semibold and black, all other text is regular and
+// gray, and every tab's title has a line under it. The look is set on the tab's own text
+// styles, so what the team types later matches too.
+
+const FONT = 'Inter';
+const BLACK = { color: { rgbColor: { red: 0, green: 0, blue: 0 } } };
+// Google drops pure black from single words and shows them in the gray of the text around them,
+// so labels use the next darkest color, #010101.
+const LABEL_BLACK = { color: { rgbColor: { red: 1 / 255, green: 1 / 255, blue: 1 / 255 } } };
+const GRAY = { color: { rgbColor: { red: 0.4, green: 0.4, blue: 0.4 } } }; // #666666
+const LINE = { color: { rgbColor: { red: 0.85, green: 0.85, blue: 0.85 } } };
+const pt = function (n) { return { magnitude: n, unit: 'PT' }; };
+
+// Styles new tabs once they are filled. Tabs the team already works in are never passed here.
+function styleTabs_(docId, tabIds) {
+  const part = 'tabProperties(tabId),documentTab(body(content))';
+  const doc = Docs.Documents.get(docId, {
+    includeTabsContent: true,
+    fields: 'tabs(' + part + ',childTabs(' + part + ',childTabs(' + part + ')))'
+  });
+  let requests = [];
+  tabIds.forEach(function (id) {
+    requests = requests.concat(textStyles_(id), labelStyles_(id, findTab(doc.tabs, id).documentTab.body.content));
+  });
+  Docs.Documents.batchUpdate({ requests: requests }, docId);
+}
+
+function textStyles_(tabId) {
+  const named = function (type, size, weight, color, above, below) {
+    return { updateNamedStyle: {
+      tabId: tabId,
+      namedStyle: {
+        namedStyleType: type,
+        textStyle: { weightedFontFamily: { fontFamily: FONT, weight: weight }, fontSize: pt(size), foregroundColor: color, bold: false },
+        paragraphStyle: { spaceAbove: pt(above), spaceBelow: pt(below) }
+      },
+      fields: 'namedStyleType,textStyle.weightedFontFamily,textStyle.fontSize,textStyle.foregroundColor,textStyle.bold,paragraphStyle.spaceAbove,paragraphStyle.spaceBelow'
+    } };
+  };
+  return [
+    named('NORMAL_TEXT', 11, 400, GRAY, 0, 0),
+    named('HEADING_1', 20, 600, BLACK, 0, 14),
+    named('HEADING_2', 14, 600, BLACK, 18, 6)
+  ];
+}
+
+function labelStyles_(tabId, content) {
+  const out = [];
+  const visit = function (items) {
+    (items || []).forEach(function (item) {
+      if (item.table) {
+        item.table.tableRows.forEach(function (row) { row.tableCells.forEach(function (cell) { visit(cell.content); }); });
+        return;
+      }
+      if (!item.paragraph) return;
+      const type = (item.paragraph.paragraphStyle || {}).namedStyleType;
+      if (type === 'HEADING_1') {
+        out.push({ updateParagraphStyle: {
+          range: { tabId: tabId, startIndex: item.startIndex, endIndex: item.endIndex },
+          paragraphStyle: { borderBottom: { color: LINE, width: pt(1), padding: pt(8), dashStyle: 'SOLID' } },
+          fields: 'borderBottom'
+        } });
+      } else if (type !== 'HEADING_2') {
+        // fillTab and fillTable mark labels as bold. Google only offers semibold through this service.
+        (item.paragraph.elements || []).forEach(function (e) {
+          if (!e.textRun || !(e.textRun.textStyle || {}).bold) return;
+          out.push({ updateTextStyle: {
+            range: { tabId: tabId, startIndex: e.startIndex, endIndex: e.endIndex },
+            textStyle: { weightedFontFamily: { fontFamily: FONT, weight: 600 }, foregroundColor: LABEL_BLACK, bold: false },
+            fields: 'weightedFontFamily,foregroundColor,bold'
+          } });
+        });
+      }
+    });
+  };
+  visit(content);
+  return out;
 }
 
 // The doc's tabs as a tree, without their text.
@@ -500,6 +585,7 @@ function checkBriefSetup() {
     let open = DocumentApp.openById(id);
     fillTab(open.getTab(child).asDocumentTab().getBody(), [{ heading: 'Notes' }, { table: [['Date', 'Note or decision', 'Added by'], ['', '', '']] }]);
     open.saveAndClose();
+    styleTabs_(id, [child]);
     open = DocumentApp.openById(id);
     addNoteRow(open.getTab(child).asDocumentTab().getBody(), ['Today', 'It works', 'Dashboard']);
     open.saveAndClose();

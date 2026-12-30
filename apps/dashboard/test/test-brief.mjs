@@ -28,7 +28,7 @@ const allFolders = (f) => [f, ...f.kids.flatMap(allFolders)];
 const root = folder("root"), team = folder("teamfolder1");
 
 function cell(text) {
-  const c = { text: String(text), getText: () => c.text, setText: (t) => { c.text = t; }, setBackgroundColor() {}, editAsText: () => ({ setBold() {}, setLinkUrl: (u) => { c.link = u; } }) };
+  const c = { text: String(text), getText: () => c.text, setText: (t) => { c.text = t; }, setBackgroundColor() {}, editAsText: () => ({ setBold: (v) => { c.bold = v; }, setLinkUrl: (u) => { c.link = u; } }) };
   return c;
 }
 function row(cells) {
@@ -42,7 +42,7 @@ function table(rows) {
 }
 function para(text, kind = "p") {
   const p = { kind, text, getType: () => (kind === "li" ? "LIST_ITEM" : "PARAGRAPH"), asParagraph: () => p, getText: () => text, setHeading: (h) => { p.heading = h; return p; }, setGlyphType: () => p,
-    editAsText: () => ({ setBold: (a, b) => assert.ok(b < text.length) }) };
+    editAsText: () => ({ setBold: (a, b) => { assert.ok(b < text.length); p.bold = b + 1; } }) };
   return p;
 }
 function body() {
@@ -59,8 +59,19 @@ const openDoc = (id) => {
   const wrap = (t) => ({ getId: () => t.tabProperties.tabId, asDocumentTab: () => ({ getBody: () => t.body }) });
   return { getId: () => id, getTabs: () => tabs.map(wrap), getTab: (x) => wrap(walk(tabs).find((t) => t.tabProperties.tabId === x)), saveAndClose() { if (failOn === "fill" && walk(tabs).length > 1) throw new Error("Google is busy"); } };
 };
+// A tab's text the way the Docs API gives it. `target` lets a style request find what it styles.
+const targets = new Map();
+let at = 1;
+function run(text, bold, target) { const startIndex = at; at += Math.max(text.length, 1); targets.set(startIndex, target); return { startIndex, endIndex: at, textRun: { content: text, textStyle: bold ? { bold } : {} } }; }
+function content(b) {
+  return b.kids.map((k) => {
+    if (k.kind === "table") return { table: { tableRows: k.rows.map((r) => ({ tableCells: r.cells.map((c) => ({ content: [{ paragraph: { paragraphStyle: { namedStyleType: "NORMAL_TEXT" }, elements: [run(c.text, c.bold, c)] } }] })) })) } };
+    const elements = k.bold ? [run(k.text.slice(0, k.bold), true, k), run(k.text.slice(k.bold), false, k)] : [run(k.text, false, k)];
+    return { startIndex: elements[0].startIndex, endIndex: at, paragraph: { paragraphStyle: { namedStyleType: { h1: "HEADING_1", h2: "HEADING_2" }[k.heading] || "NORMAL_TEXT" }, elements } };
+  });
+}
 const Docs = { Documents: {
-  get: (id) => ({ tabs: docs.get(id) }),
+  get: (id) => { const read = (t) => ({ ...t, documentTab: { body: { content: content(t.body) } }, childTabs: t.childTabs.map(read) }); return { tabs: docs.get(id).map(read) }; },
   batchUpdate: ({ requests }, id) => ({ replies: requests.map((q) => {
     const tabs = docs.get(id);
     if (q.addDocumentTab) {
@@ -71,6 +82,9 @@ const Docs = { Documents: {
       const t = tab(title); list.splice(index, 0, t);
       return { addDocumentTab: { tabProperties: t.tabProperties } };
     }
+    if (q.updateNamedStyle) { const { tabId, namedStyle: s } = q.updateNamedStyle; const t = walk(tabs).find((x) => x.tabProperties.tabId === tabId); (t.styles ||= {})[s.namedStyleType] = s.textStyle; return {}; }
+    if (q.updateParagraphStyle) { targets.get(q.updateParagraphStyle.range.startIndex).line = true; return {}; }
+    if (q.updateTextStyle) { const { range, textStyle } = q.updateTextStyle; const { red } = textStyle.foregroundColor.color.rgbColor; assert.ok(red > 0 && red < 0.01, "Google drops pure black from single words"); targets.get(range.startIndex).weight = textStyle.weightedFontFamily.weight; return {}; }
     if (q.updateDocumentTabProperties) { const { tabId, title } = q.updateDocumentTabProperties.tabProperties; walk(tabs).find((t) => t.tabProperties.tabId === tabId).tabProperties.title = title; return {}; }
     for (const list of [tabs, ...walk(tabs).map((t) => t.childTabs)]) {
       const i = list.findIndex((t) => t.tabProperties.tabId === q.deleteTab.tabId);
@@ -156,7 +170,7 @@ assert.match(r.data.error, /busy/); failOn = "";
 assert.ok([...files.values()].filter((f) => f.id.startsWith("doc")).every((f) => f.trashed));
 
 // new client: one doc with every tab
-const answers = { projectName: "New site", services: ["Website", "SEO"], platform: "Webflow", startDate: "2027-01-05", projectType: "One-time", inScope: "Home\n\nAbout", figma: "figma.test/a", email: "hi@acme.test", leadName: "Ana" };
+const answers = { projectName: "New site", services: ["Website", "SEO"], platform: "Webflow", startDate: "2027-01-05", projectType: "One-time", inScope: "Home\n\nAbout", goal: "Get more calls\n \nLook modern", goals2: "One line from an old draft", figma: "figma.test/a", email: "hi@acme.test", leadName: "Ana" };
 r = await call("POST", "/projects/project-01/brief", { client: "  Acme   Co ", answers });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 const p1 = r.data, doc = p1.briefDocId;
@@ -176,6 +190,19 @@ assert.equal(cellOf(find(doc, "Team and scope"), "Project lead").text, "Ana");
 assert.deepEqual(find(doc, "Team and scope").body.kids.filter((k) => k.kind === "li").slice(0, 2).map((k) => k.text), ["Home", "About"]);
 assert.deepEqual(find(doc, "Service details").body.kids.filter((k) => k.heading === "h2").map((k) => k.text), ["Website", "SEO"]);
 assert.ok(walk(docs.get(doc)).every((t) => t.body.kids[0].heading === "h1"));
+
+// the look: Inter, semibold black titles with a line under them, regular #666666 text
+for (const t of walk(docs.get(doc))) {
+  const { NORMAL_TEXT: text, HEADING_1: title, HEADING_2: label } = t.styles;
+  assert.deepEqual([text, title, label].map((s) => [s.weightedFontFamily.fontFamily, s.weightedFontFamily.weight, Math.round(s.foregroundColor.color.rgbColor.red * 255)]), [["Inter", 400, 102], ["Inter", 600, 0], ["Inter", 600, 0]]);
+  assert.deepEqual(t.body.kids.filter((k) => k.line).map((k) => k.heading), ["h1"]);
+  for (const x of t.body.getTables()) x.rows.forEach((w, i) => w.cells.forEach((c, j) => assert.equal(c.weight, c.text && (i === 0 || j === 0) ? 600 : undefined, c.text)));
+}
+
+// goals: a title for each, and one bullet per answer
+assert.deepEqual(find(doc, "Goals").body.kids.map((k) => [k.heading || k.kind, k.text]), [
+  ["h1", "Goals"], ["h2", "Primary goal"], ["li", "Get more calls"], ["li", "Look modern"], ["h2", "Secondary goals"], ["li", "One line from an old draft"],
+  ["h2", "How we measure success"], ["li", ""], ["h2", "What the client does not want"], ["li", ""]]);
 
 // the dashboard refuses a second brief, and the script changes nothing if asked again
 assert.equal((await call("POST", "/projects/project-01/brief", { client: "Acme Co" })).status, 409);

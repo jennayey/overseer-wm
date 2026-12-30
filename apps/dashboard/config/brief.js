@@ -53,10 +53,10 @@ export const FORM = [
   {
     id: "goals", title: "Goals",
     fields: [
-      ["goal", "Primary goal"],
-      ["goals2", "Secondary goals"],
-      ["success", "How we measure success"],
-      ["avoid", "What the client does not want"],
+      ["goal", "Primary goal (one per line)", { type: "lines", wide: true }],
+      ["goals2", "Secondary goals (one per line)", { type: "lines", wide: true }],
+      ["success", "How we measure success (one per line)", { type: "lines", wide: true }],
+      ["avoid", "What the client does not want (one per line)", { type: "lines", wide: true }],
     ],
   },
   {
@@ -111,8 +111,9 @@ const fields = (rows, a, head = ["Field", "Details"]) => ({ table: [head, ...row
 const links = (rows, a) => fields(rows, a, ["Link", "Address"]);
 const grid = (head, rows, fill = {}) => ({ table: [head, ...rows.map((label) => head.map((_, i) => (i ? fill[i] || "" : label)))] });
 const bullets = (rows, a) => ({ list: rows.map(([label, key]) => ({ label: `${label}:`, text: a[key] || "" })) });
+// Dashes or bullets typed at the start of a line are dropped, as the doc adds its own.
 const items = (text) => {
-  const found = String(text || "").split("\n").map((t) => t.trim()).filter(Boolean);
+  const found = String(text || "").split("\n").map((t) => t.trim().replace(/^[-*•]\s+/, "")).filter(Boolean);
   return { list: found.length ? found : [""] };
 };
 
@@ -137,9 +138,10 @@ export function clientTabs(a) {
           ["Other contacts", "", "Name, role, email"],
           ["About the business", "", "2 to 3 sentences"],
           ["Target audience", ""],
-          ["Main competitors", "", "With links"],
           ["Brand voice and tone", ""],
         ], a),
+        { label: "Main competitors" },
+        grid(["Competitor", "Website link", "Notes"], ["", "", ""]),
       ],
     },
     {
@@ -274,7 +276,8 @@ export function projectTab(a) {
         title: "Goals",
         blocks: [
           { heading: "Goals" },
-          bullets([["Primary goal", "goal"], ["Secondary goals", "goals2"], ["How we measure success", "success"], ["What the client does not want", "avoid"]], text),
+          ...[["Primary goal", "goal"], ["Secondary goals", "goals2"], ["How we measure success", "success"], ["What the client does not want", "avoid"]]
+            .flatMap(([label, key]) => [{ label }, items(a[key])]),
         ],
       },
       {
