@@ -17,8 +17,7 @@ export const TEAM_ROLES = [
 
 /**
  * The short form. A field is [key, label, options]:
- *   type    text (default), team (a pick list of the team), long, lines (one item per line),
- *           list (one box per item, kept as one item per line), date, url, select or chips
+ *   type    text (default), team (a pick list of the team), long, lines (one item per line), date, url, select or chips
  *   service only asked when that service is picked
  *   retainer only asked for retainers
  */
@@ -54,10 +53,10 @@ export const FORM = [
   {
     id: "goals", title: "Goals",
     fields: [
-      ["goal", "Primary goal", { type: "list" }],
-      ["goals2", "Secondary goals", { type: "list" }],
-      ["success", "How we measure success", { type: "list" }],
-      ["avoid", "What the client does not want", { type: "list" }],
+      ["goal", "Primary goal (one per line)", { type: "lines", wide: true }],
+      ["goals2", "Secondary goals (one per line)", { type: "lines", wide: true }],
+      ["success", "How we measure success (one per line)", { type: "lines", wide: true }],
+      ["avoid", "What the client does not want (one per line)", { type: "lines", wide: true }],
     ],
   },
   {
@@ -112,8 +111,9 @@ const fields = (rows, a, head = ["Field", "Details"]) => ({ table: [head, ...row
 const links = (rows, a) => fields(rows, a, ["Link", "Address"]);
 const grid = (head, rows, fill = {}) => ({ table: [head, ...rows.map((label) => head.map((_, i) => (i ? fill[i] || "" : label)))] });
 const bullets = (rows, a) => ({ list: rows.map(([label, key]) => ({ label: `${label}:`, text: a[key] || "" })) });
+// Dashes or bullets typed at the start of a line are dropped, as the doc adds its own.
 const items = (text) => {
-  const found = String(text || "").split("\n").map((t) => t.trim()).filter(Boolean);
+  const found = String(text || "").split("\n").map((t) => t.trim().replace(/^[-*•]\s+/, "")).filter(Boolean);
   return { list: found.length ? found : [""] };
 };
 

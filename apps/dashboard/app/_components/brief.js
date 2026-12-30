@@ -4,10 +4,10 @@
 // or adds this project's tab to the doc the client already has. After that the team edits the doc.
 // A draft of the form is kept in this browser only.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ExternalLink, Plus, Sparkles, X } from "lucide-react";
+import { ExternalLink, Sparkles } from "lucide-react";
 import { Button } from "@overseer/ui/button";
 import { Card } from "@overseer/ui/card";
 import { Input } from "@overseer/ui/input";
@@ -53,40 +53,6 @@ function Prefilled() {
   );
 }
 
-// One box per item. The items are kept as one text with a line for each, so older drafts still load.
-function ListField({ label, name, value, onChange }) {
-  const box = useRef(null);
-  const items = (value || "").split("\n");
-  const save = (next) => onChange(next.join("\n"));
-  const focus = (i) => requestAnimationFrame(() => box.current?.querySelectorAll("input")[i]?.focus());
-  const add = (i) => { save(items.toSpliced(i, 0, "")); focus(i); };
-  return (
-    <div ref={box} role="group" aria-label={name} className="col-span-full grid justify-items-start gap-1.5">
-      <span className="text-sm font-medium">{label}</span>
-      {items.map((item, i) => (
-        <div key={i} className="flex w-full items-center gap-2">
-          <Input type="text" aria-label={`${name}, item ${i + 1}`} value={item} onChange={(e) => save(items.with(i, e.target.value))}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); add(i + 1); } }}
-            onPaste={(e) => {
-              // A pasted list becomes one item per line.
-              const lines = e.clipboardData.getData("text").split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
-              if (lines.length < 2) return;
-              e.preventDefault();
-              const { selectionStart: from, selectionEnd: to } = e.target;
-              lines[0] = item.slice(0, from) + lines[0];
-              lines[lines.length - 1] += item.slice(to);
-              save(items.toSpliced(i, 1, ...lines)); focus(i + lines.length - 1);
-            }} />
-          {items.length > 1 && (
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1} from ${name}`} onClick={() => { save(items.toSpliced(i, 1)); focus(Math.max(0, i - 1)); }}><X aria-hidden /></Button>
-          )}
-        </div>
-      ))}
-      <Button type="button" variant="outline" size="sm" aria-label={`Add another to ${name}`} onClick={() => add(items.length)}><Plus aria-hidden /> Add another</Button>
-    </div>
-  );
-}
-
 function BriefField({ id, value, filled, team, onChange }) {
   const f = FIELDS[id];
   const label = <>{f.label}{filled && <> <Prefilled /></>}</>;
@@ -101,7 +67,6 @@ function BriefField({ id, value, filled, team, onChange }) {
       </div>
     );
   }
-  if (f.type === "list") return <ListField label={label} name={f.label} value={value} onChange={onChange} />;
   return (
     <Field label={label} className={wide}>
       {options ? (
