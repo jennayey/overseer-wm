@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { contentText, pageNames, projectName, siteStructure } from "./project-files.ts"
+import { contentText, pageNames, projectName, siteStructure, siteTitle } from "./project-files.ts"
 import type { AuditData } from "./types.ts"
 
 test("page file names match the original and never clash", () => {
@@ -20,4 +20,12 @@ test("the zip is named after the site, its address and the time", () => {
   assert.equal(name("Oak Hill Dental | Austin, TX: 24/7"), "Oak Hill Dental - Austin, TX- 24-7 (oak.com) 2026-12-30 09-05")
   assert.equal(name(null), "oak.com 2026-12-30 09-05")
   assert.equal(name("x".repeat(200)), `${"x".repeat(80)} (oak.com) 2026-12-30 09-05`)
+})
+
+test("the site name comes from the home page, never from another page", () => {
+  const page = (url: string, title: string) => ({ url, title })
+  const posts = ["News", "Team", "Awards"].map((t) => page(`https://oak.com/${t}`, `${t} - Oak Dental`))
+  assert.equal(siteTitle("http://www.oak.com/", [...posts, page("https://oak.com", "Oak Dental | Austin")]), "Oak Dental | Austin")
+  assert.equal(siteTitle("https://oak.com/", posts), "Oak Dental")
+  assert.equal(siteTitle("https://oak.com/", [page("https://oak.com/a", "A long article"), page("https://oak.com/b", "Another")]), "")
 })

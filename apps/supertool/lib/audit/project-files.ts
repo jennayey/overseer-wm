@@ -27,18 +27,34 @@ export function pageNames(urls: string[]): Map<string, string> {
   return names
 }
 
+/**
+ * The site's name: the title of its home page. Scans from the original Supertool can lack the home page.
+ * Then it is the part that most page titles share, like "Oak Dental" in "Our team - Oak Dental".
+ */
+export function siteTitle(url: string, results: { url: string; title: string | null; error?: string }[]): string {
+  const key = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, "").replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase()
+  const titled = results.filter((r) => !r.error && r.title?.trim())
+  const home = titled.find((r) => key(r.url) === key(url)) ?? titled.find((r) => key(r.url) === key(new URL(url).origin))
+  if (home) return home.title!
+  const seen = new Map<string, number>()
+  for (const r of titled) {
+    const parts = r.title!.split(/\s+[-|\u2013\u2014\u00b7\u00bb]\s+|\s*\|\s*/).map((p) => p.trim()).filter(Boolean)
+    if (parts.length > 1) for (const p of new Set([parts[0], parts.at(-1)!])) seen.set(p, (seen.get(p) ?? 0) + 1)
+  }
+  const [name, count] = [...seen].sort((a, b) => b[1] - a[1])[0] ?? ["", 0]
+  return count >= 3 && count >= titled.length / 2 ? name : ""
+}
+
 /** Name of every download of a report, without its ending: "Site title (example.com) 2026-12-30 10-17", with the time the download was made where the person is. */
 export function projectName(audit: Pick<Audit, "url" | "audit">, now = new Date()): string {
-  const bare = (url: string) => url.replace(/\/+$/, "")
-  const results = audit.audit?.results ?? []
-  const title = (results.find((r) => bare(r.url) === bare(audit.url)) ?? results[0])?.title ?? ""
+  const title = siteTitle(audit.url, audit.audit?.results ?? [])
   // Characters that Windows or Mac file names can't hold.
   const safe = (s: string) => s.replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-").replace(/\s+/g, " ").trim()
   const short = [...safe(title)].slice(0, 80).join("").replace(/^[.\s-]+|[.\s-]+$/g, "")
   const site = safe(new URL(audit.url).host.replace(/^www\./, ""))
   const two = (n: number) => String(n).padStart(2, "0")
   const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}-${two(now.getMinutes())}`
-  return `${short ? `${short} (${site})` : site} ${when}`
+  return `${short && short !== site ? `${short} (${site})` : site} ${when}`
 }
 
 export const contentText = (url: string, p: PageText) =>
