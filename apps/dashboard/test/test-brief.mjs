@@ -20,7 +20,7 @@ function file(id, name, text = "") {
 }
 function folder(name) {
   const kids = [];
-  const f = { name, kids, getName: () => name, getFolders: () => iter(kids), getId: () => name, getUrl: () => `https://drive.google.com/drive/folders/${name}`, getFoldersByName: (x) => iter(kids.filter((k) => k.name === x)),
+  const f = { name, kids, getName: () => name, getFolders: () => iter(kids), getId: () => name, getUrl: () => `https://drive.google.com/drive/folders/${name}`, isTrashed: () => false, getFoldersByName: (x) => iter(kids.filter((k) => k.name === x)),
     createFolder: (x) => { const k = folder(x); kids.push(k); return k; } };
   return f;
 }

@@ -154,7 +154,10 @@ export function NewClientPage() {
             const c = await api("/api/clients", { method: "POST", body: f });
             await load();
             const path = next === "project" ? "/new" : `/clients/${c.id}`;
-            flash(next === "project" ? `Added ${c.name}. Now add their first project.` : `Added ${c.name}.`, path);
+            const added = c.folderProblem
+              ? `Added ${c.name}, but their Drive folder wasn't made. ${c.folderProblem}${next === "project" ? "" : " You can try again with Create Drive folder."}`
+              : `Added ${c.name} and their Drive folder.`;
+            flash(next === "project" ? `${added} Now add their first project.` : added, path);
             router.push(next === "project" ? `/new?client=${c.id}` : path);
           }}>
           {(busy) => (
@@ -177,11 +180,21 @@ export function ClientPage() {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [making, setMaking] = useState(false);
   const [err, setErr] = useState("");
   const c = data.clients.find((x) => x.id === id);
   if (!c) return <Panel><p>That client wasn&rsquo;t found. It may have been removed.</p><Link href="/" className={linkClass}>Back to clients</Link></Panel>;
   const projects = data.projects.filter((p) => p.clientId === c.id)
     .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.name.localeCompare(b.name));
+  const makeFolder = async () => {
+    setMaking(true); setErr(""); flash("");
+    try {
+      await api(`/api/clients/${c.id}/drive`, { method: "POST" });
+      await load();
+      flash(`${c.name}'s Drive folder is ready.`, `/clients/${c.id}`);
+    } catch (e) { setErr(`The Drive folder wasn't made. ${e.message}`); }
+    setMaking(false);
+  };
   const remove = async () => {
     setErr("");
     try {
@@ -219,7 +232,7 @@ export function ClientPage() {
             ))}
             {!c.contacts.length && <Hint>None yet</Hint>}
           </dd>
-          <dt>Drive folder</dt><dd>{c.folderUrl ? <a className={linkClass} href={c.folderUrl} target="_blank" rel="noreferrer">Open folder</a> : <Hint>Shown here once they have a project folder</Hint>}</dd>
+          <dt>Drive folder</dt><dd>{c.folderUrl ? <a className={linkClass} href={c.folderUrl} target="_blank" rel="noreferrer">Open folder</a> : <Button variant="outline" size="sm" disabled={making} onClick={makeFolder}>{making ? "Creating..." : "Create Drive folder"}</Button>}</dd>
           {c.notes && <><dt>Notes</dt><dd className="whitespace-pre-wrap">{c.notes}</dd></>}
         </dl>
         {editing && (

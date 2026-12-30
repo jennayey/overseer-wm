@@ -6,7 +6,7 @@
 // Where things live:
 //   * Google Drive (through your Apps Script, DRIVE_SCRIPT_URL): one private
 //     JSON file with the settings, projects and every project's task list.
-//     The Apps Script also creates project folders.
+//     The Apps Script also creates client and project folders.
 //   * Trello: nothing is created until you click "Add to Trello" on a task.
 //     Then one card goes into the board's "Backlog" list (TRELLO_LIST_NAME),
 //     titled "<Client> - <Project> - <Category> | <Task>". A retainer's monthly
@@ -33,6 +33,7 @@ const MAX_TASK_CHARS = 20000;
 const NEEDED_SCRIPT_VERSION = 3;
 const CLIENT_FOLDER_VERSION = 5; // the first script that knows client folders
 const MONTH_TAB_VERSION = 7; // the first script that adds month tabs to a brief
+const EMPTY_CLIENT_VERSION = 8; // the first script that makes a client's folder before there is a project
 
 // ---------- helpers ----------
 
@@ -257,6 +258,9 @@ function normalizeClient(m = {}) {
     notes: cleanText(m.notes, 2000),
     // The script finds the Drive folder and the brief by name, so a renamed client keeps the first one here.
     folderName: cleanText(m.folderName, 100) || name,
+    // Their folder in Drive, made when the client was saved. Empty on clients from before that.
+    clientFolderId: m.clientFolderId || "",
+    clientFolderUrl: m.clientFolderUrl || "",
     // Set when the brief was made on the client's page.
     briefDocId: m.briefDocId || "",
     briefClient: cleanText(m.briefClient),
@@ -487,14 +491,17 @@ async function routeAddToProjects(env, body) {
 }
 
 // Makes the project's folder, with everything in it, inside the client's folder.
-// Returns the fields to save on the project.
+// Returns the fields to save on the project. The client's record keeps the client folder too.
 async function makeProjectFolder(env, settings, { name, client, status, createdAt }, record) {
   if (!client) throw new HttpError(400, `Pick a client for ${name} first. Its Drive folder goes inside the client's folder.`);
   const r = await driveCall(env, "createProjectFolder", {
-    parentId: driveFolderId(settings.driveParent), client: record?.folderName || client, prospect: record ? record.stage === "prospect" : status === "prospect", name, date: createdAt,
+    parentId: driveFolderId(settings.driveParent), client: record?.folderName || client, clientFolderId: record?.clientFolderId || "", prospect: record ? record.stage === "prospect" : status === "prospect", name, date: createdAt,
     topFolders: TOP_FOLDERS, clientFolders: CLIENT_FOLDERS, folders: PROJECT_FOLDERS,
   });
-  return { driveFolderUrl: r.url, driveFolderId: r.id, clientFolderUrl: r.clientUrl, clientFolderId: r.clientId };
+  const folder = { clientFolderUrl: r.clientUrl, clientFolderId: r.clientId };
+  // The project keeps the link as well, so a failure here loses nothing.
+  if (record && record.clientFolderId !== r.clientId) await driveCall(env, "updateProject", { id: record.id, fields: folder }).then(() => Object.assign(record, folder), () => null);
+  return { driveFolderUrl: r.url, driveFolderId: r.id, ...folder };
 }
 
 async function routeCreate(env, body) {
@@ -595,7 +602,7 @@ function findClient(clients, id) {
 async function signClient(env, { settings, projects, version }, client) {
   if (client.stage === "client") return;
   if (version >= CLIENT_FOLDER_VERSION) {
-    const clientFolderId = projects.find((p) => p.clientId === client.id && p.clientFolderId)?.clientFolderId || "";
+    const clientFolderId = client.clientFolderId || projects.find((p) => p.clientId === client.id && p.clientFolderId)?.clientFolderId || "";
     await driveCall(env, "signClient", { parentId: driveFolderId(settings.driveParent), clientFolderId, client: client.folderName });
   }
   await driveCall(env, "updateProject", { id: client.id, fields: { stage: "client" } });
@@ -702,12 +709,36 @@ function clientName(value, clients) {
   return name;
 }
 
+// Makes the client's folder, or finds the one they have, and saves it on the client.
+async function makeClientFolder(env, { settings, version }, client) {
+  if (version < EMPTY_CLIENT_VERSION) {
+    throw new HttpError(409, "That needs the new version of your Google Apps Script. Until then the folder is made with their first project.");
+  }
+  const r = await driveCall(env, "createClientFolder", {
+    parentId: driveFolderId(settings.driveParent), client: client.folderName, clientFolderId: client.clientFolderId, prospect: client.stage === "prospect",
+    topFolders: TOP_FOLDERS, clientFolders: CLIENT_FOLDERS,
+  });
+  return normalizeClient((await driveCall(env, "updateProject", { id: client.id, fields: { clientFolderId: r.id, clientFolderUrl: r.url } })).project);
+}
+
+// The client is saved first, so a problem in Drive never loses what was typed.
+// `folderProblem` says why there is no folder yet. The client's page has a button to try again.
 async function routeCreateClient(env, body) {
   const website = cleanWebsite(body.website);
-  const { clients } = await loadData(env);
+  const data = await loadData(env);
+  const { clients } = data;
   const client = normalizeClient({ id: newId(), name: clientName(body.name, clients), stage: body.stage, website, contacts: body.contacts, notes: body.notes });
   await driveCall(env, "createProject", { project: { type: "client", ...client } });
-  return json(client, 201);
+  try {
+    return json(await makeClientFolder(env, data, client), 201);
+  } catch (e) {
+    return json({ ...client, folderProblem: e.message }, 201);
+  }
+}
+
+async function routeClientDrive(env, id) {
+  const data = await loadData(env);
+  return json(await makeClientFolder(env, data, findClient(data.clients, id)));
 }
 
 async function routeUpdateClient(env, id, body) {
@@ -756,6 +787,7 @@ async function routeCreateBrief(env, id, body) {
   const request = { ...briefRequest(project, client, answers), parentId: driveFolderId(settings.driveParent) };
   if (record) {
     request.prospect = record.stage === "prospect";
+    request.clientFolderId = record.clientFolderId;
     // The script finds the client's doc and folder by the name they were made with.
     request.client = record.briefClient || projects.find((p) => p.clientId === record.id && p.briefDocId)?.briefClient || record.folderName;
   }
@@ -771,10 +803,13 @@ const briefFields = (x) => ({ briefDocId: x.briefDocId || "", briefTabId: x.brie
 
 // Makes the client's Google Doc before they have a project. Projects add their tabs to it later.
 async function routeCreateClientBrief(env, id, body) {
-  const { clients, briefs, settings } = await loadData(env);
-  const client = findClient(clients, id);
+  const data = await loadData(env);
+  const { clients, briefs, settings } = data;
+  let client = findClient(clients, id);
   let answers;
   try { answers = cleanAnswers(body.answers); } catch (e) { throw new HttpError(400, e.message); }
+  // The brief goes in the client's folder. Without this step the script still makes one, but its link isn't saved.
+  if (!client.clientFolderId) client = await makeClientFolder(env, data, client).catch(() => client);
   // A doc made from a project, or for a client of the same name that was removed, is linked to the
   // client first. The script then hands it back if it still exists, and makes a new one if not.
   const known = client.briefDocId ? null
@@ -1113,6 +1148,8 @@ export async function handle(request, env) {
     let m = path.match(/^\/api\/clients\/([^/]+)$/);
     if (m && method === "PATCH") return await routeUpdateClient(env, m[1], body);
     if (m && method === "DELETE") return await routeRemoveClient(env, m[1]);
+    m = path.match(/^\/api\/clients\/([^/]+)\/drive$/);
+    if (m && method === "POST") return await routeClientDrive(env, m[1]);
     m = path.match(/^\/api\/clients\/([^/]+)\/brief$/);
     if (m && method === "POST") return await routeCreateClientBrief(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)$/);
