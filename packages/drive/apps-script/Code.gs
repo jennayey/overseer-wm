@@ -1,10 +1,12 @@
 /**
  * Google Apps Script web app for the project dashboard. Runs as YOUR Google
- * account and does three things:
+ * account and does four things:
  *   1. Creates project folders (and their subfolders) in Google Drive.
  *   2. Saves the dashboard's settings, projects and tasks in one private
  *      file in your Drive: "Rover Dashboard Data (do not delete).json".
  *   3. Saves scan reports from Seekr and Supertool in a project's folder.
+ *   4. Makes each client's brief as a Google Doc with tabs, and adds project
+ *      tabs and notes to it. It only adds, it never changes your team's text.
  *
  * Setup (once):
  * 1. Paste this whole file into your Apps Script project (replace everything).
@@ -13,7 +15,10 @@
  * 3. Where project folders go is set on the dashboard's Settings page
  *    ("Drive parent folder"), and can be a shared drive. PARENT_FOLDER_ID
  *    below is only a fallback. Empty everywhere = top of your My Drive.
- * 4. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
+ * 4. Services (+ in the left menu) > Google Docs API > Add. Then pick
+ *    "checkBriefSetup" in the bar at the top, click Run, and allow access.
+ *    The log should end with "All set".
+ * 5. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *    Copy the Web app URL (ends in /exec): that is DRIVE_SCRIPT_URL.
  *
  * After changing this code: Deploy > Manage deployments > pencil icon >
@@ -26,7 +31,8 @@ const SECRET = 'PASTE_A_LONG_RANDOM_SECRET_HERE';
 const PARENT_FOLDER_ID = ''; // optional fallback, see step 3
 
 const DATA_FILE_NAME = 'Rover Dashboard Data (do not delete).json';
-const API_VERSION = 4;
+const PROSPECTS_FOLDER = '_prospects'; // clients who haven't signed yet
+const API_VERSION = 5;
 
 function doPost(e) {
   try {
@@ -40,6 +46,10 @@ function doPost(e) {
         return reply(createFolder(body));
       case 'saveFile':
         return reply(saveFile(body));
+      case 'createBrief':
+        return reply(createBrief(body));
+      case 'addBriefNote':
+        return reply(addBriefNote(body));
       case 'getData':
         return reply({ ok: true, version: API_VERSION, data: readData() });
       case 'saveSettings':
@@ -97,15 +107,7 @@ function doGet() {
 function createFolder(body) {
   const name = String(body.name || '').trim().slice(0, 100);
   if (!name) return { ok: false, error: 'Missing folder name' };
-  // Parent folder: from the dashboard's Settings page (can be a shared drive
-  // or a folder inside one), else PARENT_FOLDER_ID, else the top of My Drive.
-  const parentId = String(body.parentId || PARENT_FOLDER_ID || '').trim();
-  let parent;
-  try {
-    parent = parentId ? DriveApp.getFolderById(parentId) : DriveApp.getRootFolder();
-  } catch (e) {
-    return { ok: false, error: 'Cannot open the Drive parent folder. Check the link in Settings and that your Google account can add files there' };
-  }
+  const parent = parentFolder(body.parentId);
   const existing = parent.getFoldersByName(name);
   const folder = existing.hasNext() ? existing.next() : parent.createFolder(name);
   (Array.isArray(body.subfolders) ? body.subfolders : []).forEach(function (path) {
@@ -113,6 +115,39 @@ function createFolder(body) {
     openPath(folder, path);
   });
   return { ok: true, id: folder.getId(), url: folder.getUrl() };
+}
+
+// Parent folder: from the dashboard's Settings page (can be a shared drive
+// or a folder inside one), else PARENT_FOLDER_ID, else the top of My Drive.
+function parentFolder(id) {
+  const parentId = String(id || PARENT_FOLDER_ID || '').trim();
+  try {
+    return parentId ? DriveApp.getFolderById(parentId) : DriveApp.getRootFolder();
+  } catch (e) {
+    throw new Error('Cannot open the Drive parent folder. Check the link in Settings and that your Google account can add files there');
+  }
+}
+
+// The client's own folder. Signed clients sit at the top of the parent folder and unsigned
+// ones in _prospects. It looks in both places first, so a client never gets two folders.
+// Names that differ only in capitals or spaces are the same client.
+function clientFolder(parentId, client, prospect) {
+  const key = clientKey(client);
+  if (!key) throw new Error('Missing client name');
+  const root = parentFolder(parentId);
+  const named = function (parent) {
+    const all = parent.getFolders();
+    while (all.hasNext()) {
+      const f = all.next();
+      if (clientKey(f.getName()) === key) return f;
+    }
+    return null;
+  };
+  const waiting = root.getFoldersByName(PROSPECTS_FOLDER);
+  const found = named(root) || (waiting.hasNext() ? named(waiting.next()) : null);
+  if (found) return found;
+  const home = prospect ? openPath(root, PROSPECTS_FOLDER) : root;
+  return home.createFolder(String(client).trim().replace(/\s+/g, ' ').slice(0, 100));
 }
 
 // Walks a path like "06-qa/scans" inside a folder and makes the parts that are missing.
@@ -145,6 +180,232 @@ function saveFile(body) {
   try { folder = openPath(root, body.path); } finally { lock.releaseLock(); }
   const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(body.data), String(body.mimeType || 'application/octet-stream'), name));
   return { ok: true, fileUrl: file.getUrl(), folderUrl: folder.getUrl() };
+}
+
+// ---------- client briefs (one Google Doc per client, one tab per project) ----------
+//
+// What goes in the tabs comes from the dashboard (config/brief.js), so a change to the
+// brief doesn't need a new script. A tab is { title, blocks }, and a block is one of
+// { heading }, { label }, { text }, { list: [text or { label, text }] }, { table: [rows] }.
+
+const MAX_TABS = 100; // Google's limit for one document
+
+// body: { id, client, docTitle, parentId, prospect, clientTabs: [tab], projectTab: tab + children: [tab] }
+function createBrief(body) {
+  needDocsService();
+  return change(function (data) {
+    const p = findProject(data, body.id);
+    const key = clientKey(body.client);
+    if (!key) throw new Error('Pick a client first');
+
+    // This project already has its tab: hand back the link and change nothing.
+    if (isLiveFile(p.briefDocId) && findTab(readTabs(p.briefDocId), p.briefTabId)) {
+      p.briefUrl = briefLink(p.briefDocId, p.briefTabId);
+      return p;
+    }
+
+    const same = data.projects.find(function (x) {
+      return x.briefDocId && clientKey(x.briefClient) === key && isLiveFile(x.briefDocId);
+    });
+    let docId = same ? same.briefDocId : '';
+    let newFile = null;
+    let projectTabId = '';
+    try {
+      const fills = [];
+      let rootCount;
+      if (docId) {
+        const tabs = readTabs(docId);
+        rootCount = tabs.length;
+        if (countTabs(tabs) + 1 + body.projectTab.children.length > MAX_TABS) {
+          throw new Error("This client's brief is at Google's limit of " + MAX_TABS + ' tabs. Move old tabs to another doc first');
+        }
+      } else {
+        const doc = DocumentApp.create(String(body.docTitle || body.client).slice(0, 200));
+        docId = doc.getId();
+        newFile = DriveApp.getFileById(docId);
+        const firstTabId = doc.getTabs()[0].getId();
+        doc.saveAndClose();
+        newFile.moveTo(clientFolder(body.parentId, body.client, body.prospect));
+        Docs.Documents.batchUpdate({ requests: [{
+          updateDocumentTabProperties: { tabProperties: { tabId: firstTabId, title: tabTitle(body.clientTabs[0].title) }, fields: 'title' }
+        }] }, docId);
+        const ids = [firstTabId].concat(addTabs(docId, body.clientTabs.slice(1), '', 1));
+        body.clientTabs.forEach(function (t, i) { fills.push({ id: ids[i], blocks: t.blocks }); });
+        rootCount = ids.length;
+      }
+
+      projectTabId = addTabs(docId, [body.projectTab], '', rootCount)[0];
+      fills.push({ id: projectTabId, blocks: body.projectTab.blocks });
+      const childIds = addTabs(docId, body.projectTab.children, projectTabId, 0);
+      body.projectTab.children.forEach(function (t, i) { fills.push({ id: childIds[i], blocks: t.blocks }); });
+
+      const doc = DocumentApp.openById(docId);
+      fills.forEach(function (f) { fillTab(doc.getTab(f.id).asDocumentTab().getBody(), f.blocks); });
+      doc.saveAndClose();
+
+      const notesAt = body.projectTab.children.findIndex(function (t) { return t.title === 'Notes'; });
+      p.briefDocId = docId;
+      p.briefTabId = projectTabId;
+      p.briefNotesTabId = notesAt < 0 ? '' : childIds[notesAt];
+      p.briefClient = same ? same.briefClient : String(body.client).trim();
+      p.briefUrl = briefLink(docId, projectTabId);
+      return p;
+    } catch (err) {
+      // Take back only what this call made, so trying again starts clean.
+      try {
+        if (newFile) newFile.setTrashed(true);
+        else if (projectTabId) Docs.Documents.batchUpdate({ requests: [{ deleteTab: { tabId: projectTabId } }] }, docId);
+      } catch (e) { /* the first error is the one to show */ }
+      throw err;
+    }
+  });
+}
+
+// Copies one dated note to the top of the project's Notes tab.
+// body: { id, date, text, row: [date, note, added by] }
+function addBriefNote(body) {
+  needDocsService();
+  return change(function (data) {
+    const p = findProject(data, body.id);
+    const note = (p.scanNotes || []).find(function (n) { return n.date === body.date && n.text === body.text; });
+    if (!note) throw new Error('Note not found');
+    if (note.inBrief) return p;
+    if (!isLiveFile(p.briefDocId)) throw new Error('The brief is missing or in the trash');
+    if (!findTab(readTabs(p.briefDocId), p.briefNotesTabId)) throw new Error("The project's Notes tab is missing from the brief");
+    const doc = DocumentApp.openById(p.briefDocId);
+    addNoteRow(doc.getTab(p.briefNotesTabId).asDocumentTab().getBody(), body.row);
+    doc.saveAndClose();
+    note.inBrief = true;
+    return p;
+  });
+}
+
+function addNoteRow(body, cells) {
+  const table = body.getTables().find(function (t) {
+    return t.getNumRows() > 0 && t.getRow(0).getNumCells() === cells.length && t.getCell(0, 0).getText().trim() === 'Date';
+  });
+  if (!table) {
+    fillTable(body.appendTable([['Date', 'Note or decision', 'Added by'], cells]));
+    return;
+  }
+  // The brief starts with one empty row. Use it before adding more.
+  if (table.getNumRows() > 1) {
+    const first = table.getRow(1);
+    if (first.getNumCells() === cells.length && !first.getText().trim()) {
+      cells.forEach(function (c, i) { first.getCell(i).setText(c); });
+      return;
+    }
+  }
+  const row = table.insertTableRow(1);
+  cells.forEach(function (c) { row.appendTableCell(c); });
+}
+
+// Adds tabs next to each other, starting at the given place, and returns their ids in order.
+function addTabs(docId, tabs, parentTabId, start) {
+  if (!tabs.length) return [];
+  const answer = Docs.Documents.batchUpdate({
+    requests: tabs.map(function (t, i) {
+      const props = { title: tabTitle(t.title), index: start + i };
+      if (parentTabId) props.parentTabId = parentTabId;
+      return { addDocumentTab: { tabProperties: props } };
+    })
+  }, docId);
+  return answer.replies.map(function (r) { return r.addDocumentTab.tabProperties.tabId; });
+}
+
+function fillTab(body, blocks) {
+  blocks.forEach(function (b) {
+    if (b.heading) body.appendParagraph(b.heading).setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    else if (b.label) body.appendParagraph(b.label).setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    else if (b.text) body.appendParagraph(b.text).setHeading(DocumentApp.ParagraphHeading.NORMAL);
+    else if (b.list) {
+      b.list.forEach(function (item) {
+        const label = item.label || '';
+        const line = body.appendListItem(label ? label + ' ' + (item.text || '') : String(item)).setGlyphType(DocumentApp.GlyphType.BULLET);
+        if (label) line.editAsText().setBold(0, label.length - 1, true);
+      });
+    } else if (b.table) fillTable(body.appendTable(b.table));
+  });
+  // A new tab starts with one empty line above everything.
+  const first = body.getChild(0);
+  if (body.getNumChildren() > 1 && first.getType() === DocumentApp.ElementType.PARAGRAPH && !first.asParagraph().getText()) body.removeChild(first);
+}
+
+// Shades the header row and turns web addresses into links.
+function fillTable(table) {
+  for (let r = 0; r < table.getNumRows(); r++) {
+    const row = table.getRow(r);
+    for (let c = 0; c < row.getNumCells(); c++) {
+      const cell = row.getCell(c);
+      const text = cell.getText();
+      if (r === 0) {
+        cell.setBackgroundColor('#f4f4f5');
+        if (text) cell.editAsText().setBold(true);
+      } else if (/^https?:\/\/\S+$/.test(text)) cell.editAsText().setLinkUrl(text);
+    }
+  }
+}
+
+// The doc's tabs as a tree, without their text.
+function readTabs(docId) {
+  const props = 'tabProperties(tabId,title)';
+  const doc = Docs.Documents.get(docId, {
+    includeTabsContent: true,
+    fields: 'tabs(' + props + ',childTabs(' + props + ',childTabs(' + props + ')))'
+  });
+  return doc.tabs || [];
+}
+
+function findTab(tabs, id) {
+  if (!id) return null;
+  for (let i = 0; i < tabs.length; i++) {
+    const found = tabs[i].tabProperties.tabId === id ? tabs[i] : findTab(tabs[i].childTabs || [], id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function countTabs(tabs) {
+  return tabs.reduce(function (n, t) { return n + 1 + countTabs(t.childTabs || []); }, 0);
+}
+
+const tabTitle = function (t) { return String(t || 'Untitled').trim().slice(0, 50); };
+const clientKey = function (name) { return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase(); };
+const briefLink = function (docId, tabId) { return 'https://docs.google.com/document/d/' + docId + '/edit?tab=' + tabId; };
+
+function isLiveFile(id) {
+  if (!id) return false;
+  try { return !DriveApp.getFileById(id).isTrashed(); } catch (e) { return false; }
+}
+
+function needDocsService() {
+  if (typeof Docs === 'undefined') {
+    throw new Error('The Google Docs API is not turned on in Apps Script. Open the script, click + beside Services, add Google Docs API, then deploy a new version');
+  }
+}
+
+// Run this once in the Apps Script editor after adding the Google Docs API. It asks for the
+// permissions, makes a small test doc with a tab inside a tab, and puts that doc in the trash.
+function checkBriefSetup() {
+  needDocsService();
+  const doc = DocumentApp.create('Brief setup test (safe to delete)');
+  const id = doc.getId();
+  doc.saveAndClose();
+  try {
+    const parent = addTabs(id, [{ title: 'Project' }], '', 1)[0];
+    const child = addTabs(id, [{ title: 'Notes' }], parent, 0)[0];
+    let open = DocumentApp.openById(id);
+    fillTab(open.getTab(child).asDocumentTab().getBody(), [{ heading: 'Notes' }, { table: [['Date', 'Note or decision', 'Added by'], ['', '', '']] }]);
+    open.saveAndClose();
+    open = DocumentApp.openById(id);
+    addNoteRow(open.getTab(child).asDocumentTab().getBody(), ['Today', 'It works', 'Dashboard']);
+    open.saveAndClose();
+    const saved = DocumentApp.openById(id).getTab(child).asDocumentTab().getBody().getText();
+    if (saved.indexOf('It works') < 0) throw new Error('The test note was not saved');
+    console.log('All set. Now deploy a new version.');
+  } finally {
+    DriveApp.getFileById(id).setTrashed(true);
+  }
 }
 
 // ---------- data file ----------
