@@ -144,12 +144,12 @@ function Stat({ label, value }: { label: string; value: number }) {
 
 function IssueList({ issues, empty }: { issues: ReportIssue[]; empty: string }) {
   if (!issues.length) {
-    return <p className="rounded-lg border py-8 text-center text-sm text-muted-foreground">{empty}</p>
+    return <p className="rounded-lg border bg-card py-8 text-center text-sm text-muted-foreground">{empty}</p>
   }
   return (
     <ul className="grid gap-2">
       {issues.slice(0, 300).map((i) => (
-        <li key={i.id} className={cn("grid gap-1 rounded-md border p-3 text-sm")}>
+        <li key={i.id} className={cn("grid gap-1 rounded-md border bg-card p-3 text-sm")}>
           <div className="flex flex-wrap items-center gap-2">
             <LevelBadge issue={i} />
             <span className="font-medium">{i.title}</span>

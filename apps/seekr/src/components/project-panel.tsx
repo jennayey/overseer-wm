@@ -171,7 +171,7 @@ function AddIssues({ name, problems, add, onClose }: { name: string; problems: P
       <DialogContent>
         <DialogTitle>Add issues to {name}</DialogTitle>
         <DialogDescription>Each problem type becomes one task in the QA list, with a link to this report.</DialogDescription>
-        <ul className="max-h-[50dvh] divide-y overflow-y-auto rounded-md border">
+        <ul className="max-h-[50dvh] divide-y overflow-y-auto rounded-md border bg-card">
           {list.map((p) => (
             <li key={p.key}>
               <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm">

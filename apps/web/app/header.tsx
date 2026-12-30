@@ -1,22 +1,26 @@
 "use client"
 
+import type { ReactNode } from "react"
 import Link from "next/link"
 import { MissingSettings } from "@overseer/settings/missing-settings"
-import { SuiteHeader } from "@overseer/ui/suite-header"
+import { usePathname } from "next/navigation"
+import { LayoutGrid, Settings } from "lucide-react"
+import { SuiteShell } from "@overseer/ui/suite-header"
 
-export function Header() {
+export function Shell({ children }: { children: ReactNode }) {
+  const path = usePathname()
   return (
-    <>
-      <SuiteHeader
-        current="home"
-        title={<Link href="/">Overseer</Link>}
-        settings={(icon, props) => (
-          <Link href="/settings" {...props}>
-            {icon}
-          </Link>
-        )}
-      />
+    <SuiteShell
+      current="home"
+      Link={Link}
+      nav={[
+        { href: "/", label: "Tools", Icon: LayoutGrid, active: path === "/" },
+        { href: "/settings", label: "Settings", Icon: Settings, active: path.startsWith("/settings") },
+      ]}
+      switcher={<span className="px-2 text-sm font-medium">{path.startsWith("/settings") ? "Settings" : "All tools"}</span>}
+    >
       <MissingSettings app="home" />
-    </>
+      {children}
+    </SuiteShell>
   )
 }

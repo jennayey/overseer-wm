@@ -4,7 +4,7 @@ import { listTeammates } from "@overseer/settings/team"
 import type { Teammate } from "@overseer/settings/teammate"
 import { SettingsTabs } from "@overseer/ui/settings-tabs"
 import { ApiKeys } from "@overseer/settings/api-keys"
-import { Header } from "../header"
+import { Shell } from "../header"
 import { DashboardTab, SeekrTab, SupertoolTab } from "./app-tabs"
 import { TeamTab } from "./team-tab"
 
@@ -28,11 +28,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   }
 
   return (
-    <>
-      <Header />
-      <main className="w-full flex-1 px-4 py-8 sm:px-8">
-        <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-        <div className="mt-6">
+    <Shell>
+      <main className="w-full flex-1 px-4 pt-4 pb-10">
+        <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
+        <div className="mt-3">
           <SettingsTabs
             initial={typeof tab === "string" ? tab : null}
             tabs={[
@@ -45,12 +44,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           />
         </div>
       </main>
-    </>
+    </Shell>
   )
 }
 
 const Problem = ({ text }: { text: string }) => (
-  <p role="alert" className="rounded-md border px-4 py-3 text-sm font-medium">
+  <p role="alert" className="rounded-md border bg-card px-4 py-3 text-sm font-medium">
     {text}
   </p>
 )

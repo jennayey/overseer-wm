@@ -49,7 +49,7 @@ export function CaseLibrary({ cases, onSaved }: { cases: CaseStudy[]; onSaved: (
         ))}
       </div>
       {cases.length ? (
-        <ul className="divide-y rounded-xl border">
+        <ul className="divide-y rounded-lg border bg-card">
           {cases.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">

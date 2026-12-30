@@ -8,12 +8,12 @@ import { Checkbox } from "@overseer/ui/checkbox";
 import { cn } from "@overseer/ui/utils";
 
 export function Panel({ inset, className, ...props }) {
-  return <Card className={cn("grid grid-cols-[minmax(0,1fr)] content-start gap-4 p-5 shadow-none", inset && "bg-muted/50 p-4", className)} {...props} />;
+  return <Card className={cn("grid grid-cols-[minmax(0,1fr)] content-start gap-3 p-4 shadow-none", inset && "bg-muted/50 p-3", className)} {...props} />;
 }
 
 /** The section heading inside a panel. */
 export function Heading({ className, ...props }) {
-  return <h2 className={cn("text-base font-semibold", className)} {...props} />;
+  return <h2 className={cn("text-sm font-semibold", className)} {...props} />;
 }
 
 const labelClass = "text-sm font-medium";
@@ -67,7 +67,7 @@ export function Hint({ className, ...props }) {
 }
 
 export function Problem({ children }) {
-  return <p role="alert" className="rounded-md border border-foreground px-3 py-2 text-sm font-medium">{children}</p>;
+  return <p role="alert" className="rounded-md border bg-card border-foreground px-3 py-2 text-sm font-medium">{children}</p>;
 }
 
 export function Note({ children }) {

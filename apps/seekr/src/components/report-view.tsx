@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Check, Download, EyeOff, ExternalLink, FileText, GitCompare, Link2, Loader2, RotateCcw } from "lucide-react"
+import { Check, ChevronDown, Download, EyeOff, ExternalLink, GitCompare, Link2, Loader2 } from "lucide-react"
 import {
   Accordion,
   AccordionContent,
@@ -12,6 +12,9 @@ import {
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
+import { BarActions } from "@overseer/ui/suite-header"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@overseer/ui/dropdown-menu"
+import { toast } from "@overseer/ui/sonner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@overseer/ui/tabs"
 import { FixTrackerBar, IssueTracker, STATE_LABEL } from "@/components/fix-tracker"
@@ -56,11 +59,9 @@ export function LevelBadge({ issue }: { issue: Pick<ReportIssue, "rule" | "sever
 
 export function ReportView({
   report,
-  onNew,
   saved,
 }: {
   report: Report
-  onNew: () => void
   saved?: SaveStatus
 }) {
   const [query, setQuery] = useState("")
@@ -116,10 +117,10 @@ export function ReportView({
   const hasSite = !!report.site || report.pages.some((p) => p.seo)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-2xl font-semibold tracking-tight">Report</h2>
+          <h2 className="text-lg font-semibold tracking-tight">Report</h2>
           <a
             href={report.options.url}
             target="_blank"
@@ -135,7 +136,7 @@ export function ReportView({
             {saved && <SaveNote saved={saved} />}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <BarActions>
           {saved === "saved" && (
             <>
               <CopyLinkButton id={report.id} />
@@ -147,20 +148,8 @@ export function ReportView({
               </Button>
             </>
           )}
-          <Button variant="outline" size="sm" onClick={() => exportCsv(report)}>
-            <Download />
-            CSV
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => exportJson(report)}>
-            <Download />
-            JSON
-          </Button>
-          <PdfButton report={report} />
-          <Button size="sm" onClick={onNew}>
-            <RotateCcw />
-            New scan
-          </Button>
-        </div>
+          <DownloadMenu report={report} />
+        </BarActions>
       </div>
 
       {saved === "saved" && <ProjectPanel report={report} panel={panel} issues={issues} stateOf={tracker.stateOf} />}
@@ -190,7 +179,7 @@ export function ReportView({
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Stat label="Issues (goal: 0)" value={allFailed ? "n/a" : counts.issue} strong />
         <Stat label="Warnings" value={allFailed ? "n/a" : counts.warning} />
         <Stat label="Pages scanned" value={report.pages.length} />
@@ -205,10 +194,10 @@ export function ReportView({
           <TabsTrigger value="style">Style audit</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="issues" className="grid grid-cols-[minmax(0,1fr)] gap-4 pt-2">
+        <TabsContent value="issues" className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1">
           {tracker.enabled && <FixTrackerBar tracker={tracker} />}
-          <Tabs value={category} onValueChange={(v) => setCategory(v as Category | "all")} className="min-w-0 gap-4">
-            <TabsList variant="line" aria-label="Finding categories" className="w-full justify-start gap-6 overflow-x-auto overflow-y-hidden border-b p-0">
+          <Tabs value={category} onValueChange={(v) => setCategory(v as Category | "all")} className="min-w-0 gap-3">
+            <TabsList variant="line" aria-label="Finding categories" className="w-full justify-start gap-4 overflow-x-auto overflow-y-hidden border-b p-0">
               {CATEGORY_TABS.map((c) => {
                 const count = c.id === "all" ? byTab.length : byTab.filter((i) => i.category === c.id).length
                 return (
@@ -221,7 +210,7 @@ export function ReportView({
                 )
               })}
             </TabsList>
-            <TabsContent value={category} className="grid grid-cols-[minmax(0,1fr)] gap-4">
+            <TabsContent value={category} className="grid grid-cols-[minmax(0,1fr)] gap-3">
               <ListToolbar
                 search={query}
                 onSearch={setQuery}
@@ -260,7 +249,7 @@ export function ReportView({
                   </CardContent>
                 </Card>
               ) : (
-                <Accordion type="multiple" className="rounded-lg border px-4">
+                <Accordion type="multiple" className="rounded-lg border bg-card px-4">
                   {groups.map((items) => {
                     const first = items[0]
                     const pages = new Set(items.flatMap((i) => i.pages)).size
@@ -324,30 +313,33 @@ export function ReportView({
 }
 
 /** The PDF is made on the server from the report, on request, and never stored. */
-function PdfButton({ report }: { report: Report }) {
+function DownloadMenu({ report }: { report: Report }) {
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const pdf = async () => {
+    setBusy(true)
+    try {
+      downloadBlob(await reportPdf(report), `${exportBase(report)}.pdf`)
+    } catch {
+      toast.error("Couldn't make the PDF. Try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={busy}
-      title={failed ? "Couldn't make the PDF. Try again." : undefined}
-      onClick={async () => {
-        setBusy(true)
-        setFailed(false)
-        try {
-          downloadBlob(await reportPdf(report), `${exportBase(report)}.pdf`)
-        } catch {
-          setFailed(true)
-        } finally {
-          setBusy(false)
-        }
-      }}
-    >
-      {busy ? <Loader2 className="animate-spin" /> : <FileText />}
-      {failed ? "PDF failed" : "PDF"}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" disabled={busy}>
+          {busy ? <Loader2 className="animate-spin" /> : <Download />}
+          Download
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={pdf}>PDF</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => exportCsv(report)}>CSV</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => exportJson(report)}>JSON</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -391,13 +383,13 @@ function Stat({
   strong?: boolean
 }) {
   return (
-    <Card className={cn("gap-1 py-4", strong && "bg-primary text-primary-foreground")}>
+    <Card className={cn("gap-0.5 py-2.5", strong && "bg-primary text-primary-foreground")}>
       <CardHeader className="px-4">
         <CardTitle className={cn("text-xs font-normal", strong ? "opacity-70" : "text-muted-foreground")}>
           {label}
         </CardTitle>
       </CardHeader>
-      <CardContent className="px-4 text-2xl font-semibold tabular-nums">
+      <CardContent className="px-4 text-xl font-semibold tabular-nums">
         {value}
         {suffix && <span className="text-sm font-normal opacity-60">{suffix}</span>}
       </CardContent>
@@ -415,7 +407,7 @@ function IssueRow({
   tracker: Tracker
 }) {
   return (
-    <li className="grid gap-2 rounded-md border p-3 text-sm">
+    <li className="grid gap-2 rounded-md border bg-card p-3 text-sm">
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0">{issue.message}</p>
         {issue.word && (
@@ -490,7 +482,7 @@ function PagesTable({ report }: { report: Report }) {
   }, [report])
 
   return (
-    <div className="rounded-lg border">
+    <div className="rounded-lg border bg-card">
       <Table>
         <TableHeader>
           <TableRow>

@@ -10,6 +10,7 @@ import { usePages } from "@overseer/reports/pages"
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
+import { BarActions } from "@overseer/ui/suite-header"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table"
 import { attempt, call, fetchFile, shortDate } from "@overseer/supertool-kit/client.ts"
 import { PROPOSAL_TYPE_LABELS, type ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
@@ -43,7 +44,7 @@ export function ProposalList({ proposals }: { proposals: ProposalRow[] }) {
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ListToolbar
         search={search}
         onSearch={(v) => {
@@ -65,15 +66,17 @@ export function ProposalList({ proposals }: { proposals: ProposalRow[] }) {
           setReady("")
         }}
       >
+        <BarActions>
         <Button variant="outline" size="sm" disabled={!!busy} onClick={() => create("website")}>
           New website proposal
         </Button>
         <Button variant="outline" size="sm" disabled={!!busy} onClick={() => create("ads")}>
           New paid ads proposal
         </Button>
+        </BarActions>
       </ListToolbar>
       {rows.length ? (
-        <div className="rounded-lg border">
+        <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader>
             <TableRow>

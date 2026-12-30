@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Download, GitCompare, Trash2 } from "lucide-react"
 import { useScans } from "@/components/scan-provider"
-import { SiteHeader } from "@/components/site-header"
 import { Button } from "@overseer/ui/button"
 import { Checkbox } from "@overseer/ui/checkbox"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
@@ -102,13 +101,12 @@ export default function MyScansPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <SiteHeader />
-      <main className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-4 px-4 pt-8 pb-16 sm:px-8">
+      <main className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-3 px-4 pt-4 pb-10">
         <PageTitle title="My scans" />
 
         {load.status === "loading" && <p className="text-sm text-muted-foreground">Loading scans…</p>}
         {load.status === "error" && (
-          <p role="alert" className="rounded-lg border px-4 py-3 text-sm">
+          <p role="alert" className="rounded-lg border bg-card px-4 py-3 text-sm">
             <span className="font-medium">Couldn&apos;t load your scans: </span>
             {load.error}
           </p>
@@ -171,7 +169,7 @@ export default function MyScansPage() {
             {visible.length === 0 ? (
               <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">No scan matches this search.</p>
             ) : (
-            <div className="rounded-lg border">
+            <div className="rounded-lg border bg-card">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -202,7 +200,7 @@ export default function MyScansPage() {
                           />
                         </TableCell>
                       )}
-                      <TableCell className="max-w-0">
+                      <TableCell className="max-w-0 py-1">
                         {local ? (
                           <button type="button" onClick={() => open(s)} className="block w-full text-left hover:underline">
                             <ScanName scan={s} />

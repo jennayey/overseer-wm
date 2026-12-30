@@ -4,7 +4,7 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, u
 import Link from "next/link";
 import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
 import { MissingSettings } from "@overseer/settings/missing-settings";
-import { ChevronDown } from "lucide-react";
+import { ChartNoAxesColumn, ChevronDown, Pencil, Plus, RefreshCw, Settings as SettingsIcon, Trash2, Users } from "lucide-react";
 import { Badge } from "@overseer/ui/badge";
 import { Button } from "@overseer/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card";
@@ -15,7 +15,8 @@ import { Input } from "@overseer/ui/input";
 import { PageTitle } from "@overseer/ui/page-title";
 import { Progress } from "@overseer/ui/progress";
 import { Select } from "@overseer/ui/select";
-import { SuiteHeader } from "@overseer/ui/suite-header";
+import { StatusDot } from "@overseer/ui/status-dot";
+import { BarActions, BarSwitcher, SuiteShell } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
 import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
@@ -69,7 +70,8 @@ const countLines = (t) => String(t || "").split("\n").filter((x) => x.trim()).le
 export const linkClass = "underline underline-offset-4 hover:text-foreground";
 
 function StatusPill({ status }) {
-  return <Badge variant={status === "done" ? "default" : status === "active" ? "secondary" : "outline"}>{STATUS_LABELS[status]}</Badge>;
+  const tone = { active: "good", prospect: "open", "on hold": "idle", done: "strong" }[status];
+  return <Badge variant="outline" className="gap-1.5"><StatusDot tone={tone} className="size-1.5" />{STATUS_LABELS[status]}</Badge>;
 }
 
 function ServiceTag({ services }) {
@@ -129,15 +131,15 @@ export function LinksEditor({ links, onChange }) {
 
 // ---------- project card ----------
 
-export const cardLink = "group rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+export const cardLink = "group rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 /** `client` shows whose project it is, where the page doesn't say it. */
 export function ProjectCard({ p, general, client }) {
   const services = p.categories.filter((c) => c.name !== general);
   return (
     <Link href={`/projects/${p.id}`} aria-label={`Open ${p.name}`} className={cardLink}>
-      <Card className="h-full gap-4 py-5 shadow-none transition-colors group-hover:bg-accent/50">
-        <CardHeader className="px-5">
+      <Card className="h-full gap-2.5 py-3 shadow-none transition-colors group-hover:bg-accent/50">
+        <CardHeader className="px-3.5">
           <div className="flex items-start justify-between gap-2">
             <CardTitle className="min-w-0 leading-snug wrap-anywhere">{p.name}</CardTitle>
             <span className="flex max-w-3/5 flex-wrap justify-end gap-1.5">
@@ -149,7 +151,7 @@ export function ProjectCard({ p, general, client }) {
           </div>
           {client && <CardDescription>{p.client || "No client name"}</CardDescription>}
         </CardHeader>
-        <CardContent className="mt-auto flex flex-wrap gap-1.5 px-5">
+        <CardContent className="mt-auto flex flex-wrap gap-1.5 px-3.5">
           {services.length ? services.map((c) => <Badge key={c.name} variant="secondary">{c.name}</Badge>) : <Hint>General only</Hint>}
         </CardContent>
       </Card>
@@ -165,25 +167,25 @@ function TaskRow({ task, busy, onToggle, onTrello, onDelete, onRename }) {
   const [name, setName] = useState(task.name);
   const save = () => { setEditing(false); if (name.trim() && name.trim() !== task.name) onRename(name.trim()); else setName(task.name); };
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b py-2 last:border-b-0">
+    <li className="flex items-center gap-x-3 border-b py-1 last:border-b-0">
       <Checkbox checked={task.done} disabled={busy} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Mark "${task.name}" ${task.done ? "not done" : "done"}`} />
       {editing ? (
-        <Input type="text" className="h-8 min-w-48 flex-1" value={name} autoFocus aria-label="Task name" onChange={(e) => setName(e.target.value)} onBlur={save}
+        <Input type="text" className="min-w-0 flex-1" value={name} autoFocus aria-label="Task name" onChange={(e) => setName(e.target.value)} onBlur={save}
           onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { setName(task.name); setEditing(false); } }} />
       ) : (
-        <span className={cn("min-w-48 flex-1 text-sm wrap-anywhere", task.done && "text-muted-foreground line-through")} onDoubleClick={() => setEditing(true)} title="Double-click to rename">{task.name}</span>
+        <span className={cn("min-w-0 flex-1 text-sm wrap-anywhere", task.done && "text-muted-foreground line-through")} onDoubleClick={() => setEditing(true)} title="Double-click to rename">{task.name}</span>
       )}
-      <span className="flex flex-wrap items-center gap-1">
-        {task.link && <a className={cn("px-3 text-sm text-muted-foreground", linkClass)} href={task.link} target="_blank" rel="noreferrer">Seekr report</a>}
+      <span className="flex shrink-0 items-center gap-1 max-sm:gap-0">
+        {task.link && <a className={cn("px-2 text-sm text-muted-foreground max-sm:max-w-24", linkClass)} href={task.link} target="_blank" rel="noreferrer">Seekr report</a>}
         {task.trello ? (
-          <a className={cn("px-3 text-sm text-muted-foreground", linkClass)} href={task.trello.url || undefined} target="_blank" rel="noreferrer">
+          <a className={cn("px-2 text-sm text-muted-foreground max-sm:max-w-24", linkClass)} href={task.trello.url || undefined} target="_blank" rel="noreferrer">
             {task.trello.state === "missing" ? "Archived in Trello" : `In Trello${task.trello.state === "open" && task.trello.list ? `: ${task.trello.list}` : ""}`}
           </a>
         ) : (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onTrello}>Add to Trello</Button>
+          <Button type="button" variant="outline" size="xs" className="pointer-coarse:h-9" disabled={busy} onClick={onTrello}>Add to Trello</Button>
         )}
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)} aria-label={`Rename "${task.name}"`}>Edit</Button>
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)} aria-label={`Delete "${task.name}"`}>Delete</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)} aria-label={`Rename "${task.name}"`}><Pencil aria-hidden className="sm:hidden" /><span className="max-sm:hidden">Edit</span></Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)} aria-label={`Delete "${task.name}"`}><Trash2 aria-hidden className="sm:hidden" /><span className="max-sm:hidden">Delete</span></Button>
       </span>
       <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`Delete "${task.name}"?`} confirmLabel="Delete"
         description={task.trello ? "Its Trello card is deleted too. This can't be undone." : "This can't be undone."}
@@ -277,6 +279,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
   const [busy, setBusy] = useState({}); // taskId or key -> true
   const [err, setErr] = useState("");
   const [editing, setEditing] = useState(false);
+  const [list, setList] = useState(""); // the open task list; empty means the first one
 
   const run = async (key, fn) => {
     setBusy((b) => ({ ...b, [key]: true })); setErr("");
@@ -326,21 +329,21 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
   });
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline" size="sm"><Link href={client ? `/clients/${client.id}` : "/"}>Back to {client ? client.name : "clients"}</Link></Button>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <BarActions>
+        <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {(p.briefUrl || client) && (
-          <Button asChild variant="outline" size="sm" className="ml-auto">
+          <Button asChild variant="outline" size="sm">
             {p.briefUrl ? <a href={p.briefUrl} target="_blank" rel="noreferrer">Open brief</a> : <Link href={`/projects/${p.id}/brief`}>Create project brief</Link>}
           </Button>
         )}
-      </div>
+      </BarActions>
       {err && <Problem>{err}</Problem>}
       {info && <Note>{info}</Note>}
 
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">{p.name}</h2>
+          <h2 className="text-lg font-semibold tracking-tight wrap-anywhere">{p.name}</h2>
           {p.retainer && <Badge variant="outline">Retainer</Badge>}
           <ServiceTag services={p.services} />
           <PlatformTag p={p} />
@@ -351,7 +354,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
           <div className="flex justify-between gap-2 text-sm"><span className="font-medium">Overall</span><Hint>{p.done}/{p.total} tasks, {p.percent}%</Hint></div>
           <Progress value={p.percent} aria-label="Overall progress" />
         </div>
-        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_minmax(0,1fr)] [&_dd]:max-sm:mb-2 [&_dt]:text-muted-foreground">
+        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_minmax(0,1fr)] lg:grid-cols-[max-content_minmax(0,1fr)_max-content_minmax(0,1fr)] [&_dd]:max-sm:mb-2 [&_dt]:text-muted-foreground">
           <dt>Client</dt><dd>{client ? <Link className={linkClass} href={`/clients/${client.id}`}>{client.name}</Link> : p.client || <Hint>Not set</Hint>}</dd>
           <dt>Website</dt><dd className="wrap-anywhere">
             {p.website || p.clientWebsite ? <a className={linkClass} href={p.website || p.clientWebsite} target="_blank" rel="noreferrer">{shownSite(p.website || p.clientWebsite)}</a> : <Hint>Not set</Hint>}
@@ -383,7 +386,6 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
             </div>
           ))}</dd></>)}
         </dl>
-        <Button variant="outline" className="justify-self-start" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {editing && <EditProject p={p} clients={clients} config={config} onSaved={(x) => { setEditing(false); onChange(x); if (x.clientId !== p.clientId) onReload(); }} onRemoved={onRemoved} />}
 
         {!p.driveFolderUrl && client && (
@@ -395,33 +397,46 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
         )}
       </Panel>
 
-      {p.categories.map((c) => {
+      {[p.categories.find((c) => c.name === list) || p.categories[0]].filter(Boolean).map((c) => {
         const tasks = p.tasks.filter((t) => t.category === c.name);
         const notSent = tasks.filter((t) => !t.trello);
         const key = `trello-${c.name}`;
         return (
           <Panel key={c.name}>
+            <div role="group" aria-label="Task lists" className="-mx-4 -mt-4 flex gap-4 overflow-x-auto border-b px-4">
+              {p.categories.map((x) => {
+                const on = x.name === c.name;
+                const pending = x.total - x.done;
+                return (
+                  <button key={x.name} type="button" aria-pressed={on} onClick={() => setList(x.name)}
+                    className={cn("-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-sm font-medium outline-none focus-visible:bg-accent", on ? "border-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                    {x.name}
+                    {pending > 0 && <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs tabular-nums", on ? "bg-primary text-primary-foreground" : "bg-secondary")}>{pending}<span className="sr-only"> not done</span></span>}
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Heading>{c.name}{c.type ? `: ${c.type}` : ""} {c.owner && <Hint>({c.owner})</Hint>}</Heading>
-              <Hint>{c.done}/{c.total}, {c.percent}%</Hint>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Hint className="mr-1.5 tabular-nums">{c.done}/{c.total}, {c.percent}%</Hint>
+                {notSent.length > 1 && (
+                  <Button variant="outline" size="sm" disabled={busy[key]} onClick={() => sendToTrello(key, notSent.map((t) => t.id))}>
+                    {busy[key] ? "Adding..." : `Add all ${notSent.length} to Trello`}
+                  </Button>
+                )}
+                {c.name !== config.general && tasks.length > 0 && (
+                  <Button variant="ghost" size="sm" disabled={busy[`lib-${c.name}`]} onClick={() => saveToLibrary(c, tasks)}
+                    title={config.checklists[c.name] ? "Replace the library version of this list with these tasks" : "Make this list available for future projects"}>
+                    {busy[`lib-${c.name}`] ? "Saving..." : config.checklists[c.name] ? "Update library list" : "Save to library"}
+                  </Button>
+                )}
+                {c.name !== config.general && (
+                  <RemoveList list={c.name} tasks={tasks} inLibrary={config.categories.includes(c.name)} busy={busy[`remove-${c.name}`]} onRemove={() => removeList(c.name)} />
+                )}
+              </div>
             </div>
             <Progress value={c.percent} aria-label="Tasks done" />
-            <div className="flex flex-wrap items-center gap-2 empty:hidden">
-              {notSent.length > 1 && (
-                <Button variant="outline" size="sm" disabled={busy[key]} onClick={() => sendToTrello(key, notSent.map((t) => t.id))}>
-                  {busy[key] ? "Adding..." : `Add all ${notSent.length} to Trello`}
-                </Button>
-              )}
-              {c.name !== config.general && tasks.length > 0 && (
-                <Button variant="ghost" size="sm" disabled={busy[`lib-${c.name}`]} onClick={() => saveToLibrary(c, tasks)}
-                  title={config.checklists[c.name] ? "Replace the library version of this list with these tasks" : "Make this list available for future projects"}>
-                  {busy[`lib-${c.name}`] ? "Saving..." : config.checklists[c.name] ? "Update library list" : "Save to library"}
-                </Button>
-              )}
-              {c.name !== config.general && (
-                <RemoveList list={c.name} tasks={tasks} inLibrary={config.categories.includes(c.name)} busy={busy[`remove-${c.name}`]} onRemove={() => removeList(c.name)} />
-              )}
-            </div>
             <ul>
               {tasks.map((t) => (
                 <TaskRow key={t.id} task={t} busy={busy[t.id] || busy[key]}
@@ -437,6 +452,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
 
       <AddList config={config} unused={unusedCats} busy={busy.list}
         onAdd={(body, save) => run("list", async () => {
+          setList(body.category);
           // Add the tasks first, then send them to Trello in small batches.
           let r = await api(`${base}/tasks`, { method: "POST", body: { ...body, trello: false } });
           if (body.trello) {
@@ -744,14 +760,14 @@ function Workload({ workload }) {
   return (
     <>
       <p className="text-sm text-muted-foreground">Counts active projects and prospects. Projects on hold or done are left out. Open tasks are counted in the categories the person owns.</p>
-      <div className="overflow-hidden rounded-xl border">
+      <div className="overflow-hidden rounded-lg border bg-card">
         <Table>
           <TableHeader>
-            <TableRow>{["Person", "Projects", "Categories owned", "Open tasks", "On"].map((h) => <TableHead key={h} className="px-4">{h}</TableHead>)}</TableRow>
+            <TableRow>{["Person", "Projects", "Categories owned", "Open tasks", "On"].map((h) => <TableHead key={h} className="px-3">{h}</TableHead>)}</TableRow>
           </TableHeader>
           <TableBody>
             {workload.map((w) => (
-              <TableRow key={w.name} className="*:px-4 *:py-3">
+              <TableRow key={w.name} className="*:px-3">
                 <TableCell className="font-medium">{w.name}</TableCell>
                 <TableCell className="tabular-nums">{w.activeProjects}</TableCell>
                 <TableCell className="tabular-nums">{w.ownedLists}</TableCell>
@@ -773,8 +789,8 @@ export const useDashboard = () => useContext(DashboardContext);
 
 // The heading of each screen. The two lists link to each other; a client and a project show their own name.
 function Title({ pathname }) {
-  if (pathname === "/") return <PageTitle title="Clients"><Link href="/workload">Workload</Link></PageTitle>;
-  if (pathname.startsWith("/workload")) return <PageTitle title="Workload"><Link href="/">Clients</Link></PageTitle>;
+  if (pathname === "/") return <PageTitle title="Clients" />;
+  if (pathname.startsWith("/workload")) return <PageTitle title="Workload" />;
   const form = { "/new": "New project", "/import": "Import a finished project", "/clients/new": "New client" }[pathname];
   if (form) return <div className="mx-auto w-full max-w-3xl"><PageTitle title={form} /></div>;
   if (pathname.startsWith("/settings")) return <PageTitle title="Settings" />;
@@ -785,7 +801,7 @@ function Title({ pathname }) {
 function NewButton() {
   return (
     <div className="flex">
-      <Button asChild size="sm" className="rounded-r-none"><Link href="/clients/new">New client</Link></Button>
+      <Button asChild size="sm" className="rounded-r-none"><Link href="/clients/new"><Plus />New client</Link></Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" className="rounded-l-none border-l border-primary-foreground/25 px-2" aria-label="More to add"><ChevronDown /></Button>
@@ -797,6 +813,19 @@ function NewButton() {
       </DropdownMenu>
     </div>
   );
+}
+
+// On a client it switches clients; on a project it shows the client first and switches projects.
+function Switcher({ pathname, data }) {
+  const [, kind, id] = pathname.split("/");
+  const open = `/${kind}/${id}`;
+  if (kind === "projects") {
+    const p = data.projects.find((x) => x.id === id);
+    const client = data.clients.find((c) => c.id === p?.clientId);
+    return <BarSwitcher Link={Link} open={open} all={{ href: "/", label: "All clients" }} parent={client && { href: `/clients/${client.id}`, label: client.name }}
+      items={data.projects.map((x) => ({ href: `/projects/${x.id}`, label: x.name, hint: x.client }))} />;
+  }
+  return <BarSwitcher Link={Link} open={open} all={{ href: "/", label: "All clients" }} items={data.clients.map((c) => ({ href: `/clients/${c.id}`, label: c.name, hint: c.stage === "prospect" ? "Prospect" : "" }))} />;
 }
 
 export function Shell({ children }) {
@@ -832,24 +861,30 @@ export function Shell({ children }) {
 
   return (
     <DashboardContext.Provider value={{ config, data, load, loading, replaceProject, flash }}>
-      <SuiteHeader
+      <SuiteShell
         current="dashboard"
-        title={<Link href="/">Dashboard</Link>}
+        Link={Link}
+        nav={[
+          { href: "/", label: "Clients", Icon: Users, active: !["/workload", "/settings"].some((x) => pathname.startsWith(x)) },
+          { href: "/workload", label: "Workload", Icon: ChartNoAxesColumn, active: pathname.startsWith("/workload") },
+          { href: "/settings", label: "Settings", Icon: SettingsIcon, active: pathname.startsWith("/settings") },
+        ]}
+        switcher={<Switcher pathname={pathname} data={data} />}
         action={<NewButton />}
-        settings={(icon, props) => <Link href="/settings" {...props}>{icon}</Link>}
-      />
+      >
       <MissingSettings app="dashboard" />
-      <main className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-4 px-4 pt-8 pb-16 sm:px-8">
+      <main className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-3 px-4 pt-4 pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden">
           <Title pathname={pathname} />
           {(pathname === "/" || pathname.startsWith("/workload")) && (
-            <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? "Loading..." : "Refresh"}</Button>
+            <BarActions><Button variant="outline" size="sm" onClick={load} disabled={loading}><RefreshCw />{loading ? "Loading..." : "Refresh"}</Button></BarActions>
           )}
         </div>
         {err && <Problem>{err}</Problem>}
         {note && <Note>{note.text}</Note>}
         {!config && !err ? <p className="text-sm text-muted-foreground">Loading...</p> : config ? children : null}
       </main>
+      </SuiteShell>
     </DashboardContext.Provider>
   );
 }

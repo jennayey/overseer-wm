@@ -32,7 +32,7 @@ export function SettingsTabs({
         query.set(nested ? "section" : "tab", next)
         window.history.replaceState(null, "", `?${query}`)
       }}
-      className={nested ? "gap-6" : "gap-8"}
+      className="gap-4"
     >
       {nested ? (
         <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
@@ -43,7 +43,7 @@ export function SettingsTabs({
           ))}
         </TabsList>
       ) : (
-        <TabsList variant="line" className="w-full justify-start gap-6 overflow-x-auto overflow-y-hidden border-b p-0">
+        <TabsList variant="line" className="w-full justify-start gap-4 overflow-x-auto overflow-y-hidden border-b p-0">
           {tabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id} className="flex-none px-0.5 after:bottom-0!">
               {t.label}

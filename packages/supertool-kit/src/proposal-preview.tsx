@@ -157,5 +157,5 @@ export function ProposalPreview({ pages, defaults, onFields }: { pages: string[]
     return () => clearTimeout(t)
   }, [pages, draw])
 
-  return <div ref={host} role="document" aria-label="Preview" className="overflow-hidden rounded-lg border" />
+  return <div ref={host} role="document" aria-label="Preview" className="overflow-hidden rounded-lg border bg-card" />
 }

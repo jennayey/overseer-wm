@@ -71,7 +71,7 @@ export function ProjectBar({ scan, canSave }: { scan: ScanProject; canSave: bool
 /** A question with its buttons, above the report. */
 export function Banner({ title, children, actions }: { title: string; children?: ReactNode; actions: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border px-4 py-3 text-sm">
+    <section aria-label={title} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border bg-card px-4 py-3 text-sm">
       <div className="min-w-0 flex-1 basis-72">
         <p className="font-medium wrap-anywhere">{title}</p>
         {children && <div className="text-muted-foreground wrap-anywhere">{children}</div>}

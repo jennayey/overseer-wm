@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@overseer/ui/dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
+import { BarActions } from "@overseer/ui/suite-header"
 import { toast } from "@overseer/ui/sonner"
 import { messageOf, send } from "@overseer/settings/send"
 
@@ -15,7 +16,7 @@ function Avatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium"
     >
       {Array.from(name)[0]?.toUpperCase() ?? <PlusIcon className="size-4" />}
     </span>
@@ -56,28 +57,30 @@ export function TeamTab({ initial }: { initial: Teammate[] }) {
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-lg font-semibold tracking-tight">Team</h2>
-        <Button onClick={() => openEditor(null)}>
-          <PlusIcon /> Add
-        </Button>
+        <BarActions>
+          <Button size="sm" variant="outline" onClick={() => openEditor(null)}>
+            <PlusIcon /> Add teammate
+          </Button>
+        </BarActions>
       </div>
       {team.length ? (
-        <ul className="divide-y border-y">
+        <ul className="divide-y rounded-lg border bg-card">
           {team.map((t) => (
-            <li key={t.id} className="flex items-center gap-3 py-3">
+            <li key={t.id} className="flex items-center gap-3 px-3 py-1.5">
               <Avatar name={t.name} />
               <div className="min-w-0 flex-1 text-sm wrap-anywhere">
                 <p className="font-medium">{t.name}</p>
                 <p className="text-muted-foreground">{details(t)}</p>
               </div>
-              <Button variant="outline" size="icon" aria-label={`Edit ${t.name}`} onClick={() => openEditor(t)}>
+              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${t.name}`} onClick={() => openEditor(t)}>
                 <PencilIcon />
               </Button>
               <Button
-                variant="outline"
-                size="icon"
+                variant="ghost"
+                size="icon-sm"
                 aria-label={`Delete ${t.name}`}
                 onClick={() => {
                   setRemoving(t)

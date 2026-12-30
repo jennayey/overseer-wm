@@ -8,6 +8,7 @@ import { Checkbox } from "@overseer/ui/checkbox"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { Progress } from "@overseer/ui/progress"
+import { BarActions } from "@overseer/ui/suite-header"
 import { type Tracker, type TrackerState, useMyName } from "@/lib/fix-tracker"
 import type { ReportIssue } from "@/lib/types"
 import { cn } from "@overseer/ui/utils"
@@ -28,8 +29,8 @@ export function FixTrackerBar({ tracker }: { tracker: Tracker }) {
   const vPct = verifying?.total ? Math.round((verifying.done / verifying.total) * 100) : 0
 
   return (
-    <Card className="py-4">
-      <CardContent className="grid gap-4 px-4">
+    <Card className="py-3">
+      <CardContent className="grid gap-3 px-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="grid min-w-56 flex-1 gap-2">
             <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -57,13 +58,14 @@ export function FixTrackerBar({ tracker }: { tracker: Tracker }) {
               className="h-8 w-56"
             />
           </div>
+          <BarActions>
           {verifying ? (
-            <Button variant="outline" onClick={tracker.stopVerify}>
+            <Button size="sm" variant="outline" onClick={tracker.stopVerify}>
               <Square />
               Stop
             </Button>
           ) : (
-            <Button onClick={tracker.verify} disabled={!pagesToVerify.length}>
+            <Button size="sm" variant="outline" onClick={tracker.verify} disabled={!pagesToVerify.length}>
               <ScanSearch />
               Verify fixes
               {pagesToVerify.length > 0 && (
@@ -73,6 +75,7 @@ export function FixTrackerBar({ tracker }: { tracker: Tracker }) {
               )}
             </Button>
           )}
+          </BarActions>
         </div>
 
         {verifying && (

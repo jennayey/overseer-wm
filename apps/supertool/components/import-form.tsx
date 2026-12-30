@@ -52,7 +52,7 @@ export function ImportForm({ existing }: { existing: number }) {
 
   return (
     <div className="grid max-w-2xl gap-6">
-      {existing > 0 && !results && <p className="rounded-lg border px-4 py-3 text-sm">There are already {existing} audits here. The import only adds what is missing and never changes what is there.</p>}
+      {existing > 0 && !results && <p className="rounded-lg border bg-card px-4 py-3 text-sm">There are already {existing} audits here. The import only adds what is missing and never changes what is there.</p>}
       <div className="grid gap-2">
         <Label htmlFor="file">Import file</Label>
         <Input id="file" type="file" accept=".json,application/json" onChange={(e) => read(e.target.files?.[0])} disabled={!!progress} />
@@ -64,7 +64,7 @@ export function ImportForm({ existing }: { existing: number }) {
       )}
       {file && !results && (
         <>
-          <ul className="divide-y rounded-xl border text-sm">
+          <ul className="divide-y rounded-lg border bg-card text-sm">
             {IMPORT_TABLES.filter((t) => file.tables[t]?.length).map((t) => (
               <li key={t} className="flex justify-between px-4 py-2">
                 <span>{IMPORT_LABELS[t]}</span>
@@ -78,7 +78,7 @@ export function ImportForm({ existing }: { existing: number }) {
       {results && (
         <div className="grid gap-4">
           <p className="font-medium">Import finished.</p>
-          <ul className="divide-y rounded-xl border text-sm">
+          <ul className="divide-y rounded-lg border bg-card text-sm">
             {results.map((r) => (
               <li key={r.table} className="flex justify-between px-4 py-2">
                 <span>{IMPORT_LABELS[r.table]}</span>
