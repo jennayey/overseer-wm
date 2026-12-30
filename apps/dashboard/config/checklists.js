@@ -13,8 +13,6 @@ export const DEFAULT_TEAM = [
   "Mark Russell Lim",
 ];
 
-export const DEFAULT_SUBFOLDERS = ["01 Brief", "02 Assets", "03 Logins and Access", "04 Deliverables"];
-
 // Each list becomes one Trello list per project. Each line becomes one card.
 // "General" is always created for every project.
 // Design process checklists, approved 2026-12-04 (design-process/design-checklists.md).
