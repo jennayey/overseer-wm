@@ -19,6 +19,7 @@ import { CLIENT_FOLDERS, PROJECT_FOLDERS, SCAN_FOLDERS, TOP_FOLDERS } from "../c
 import { trello, trelloSnapshot, findBacklogList, trelloListName } from "@overseer/trello";
 import { driveCall } from "@overseer/drive";
 import { PLATFORMS, SERVICES, listName, servicesFromLists, toWebsite } from "./entry.js";
+import { briefRequest, cleanAnswers, shownDate } from "./brief.js";
 import { MAX_FILE_BYTES, QA_LIST, alreadyAdded, cleanFileName, cleanScanNotes, cleanSource, fileType, projectSummary } from "./scans.js";
 
 const MAX_TRELLO_PER_CALL = 20;
@@ -249,6 +250,10 @@ function normalizeProject(m = {}) {
     clientFolderId: m.clientFolderId || "",
     clientFolderUrl: m.clientFolderUrl || "",
     briefUrl: m.briefUrl || "",
+    // Set when the dashboard made the brief: the client's Google Doc and this project's tab in it.
+    briefDocId: m.briefDocId || "",
+    briefTabId: m.briefTabId || "",
+    briefClient: cleanText(m.briefClient),
     notes: cleanText(m.notes, 2000),
     scanNotes: cleanScanNotes(m.scanNotes),
     status: ["active", "on hold", "done"].includes(m.status) ? m.status : "active",
@@ -467,8 +472,8 @@ async function routeUpdate(env, id, body) {
     fields.platform ??= project.platform;
   }
   // A signed client's folder leaves _prospects. This comes first, so if it fails the tag stays and it can be tried again.
-  if (fields.kind === "project" && project.kind === "prospect" && version >= CLIENT_FOLDER_VERSION && (project.clientFolderId || project.client)) {
-    await driveCall(env, "signClient", { parentId: driveFolderId(settings.driveParent), clientFolderId: project.clientFolderId, client: project.client });
+  if (fields.kind === "project" && project.kind === "prospect" && version >= CLIENT_FOLDER_VERSION && (project.clientFolderId || project.client || project.briefClient)) {
+    await driveCall(env, "signClient", { parentId: driveFolderId(settings.driveParent), clientFolderId: project.clientFolderId, client: project.client || project.briefClient });
   }
   const r = await driveCall(env, "updateProject", { id, fields });
   return json(await viewOne(env, r.project));
@@ -480,6 +485,28 @@ async function routeDrive(env, id, body) {
   const client = cleanText(body.client) || project.client;
   const drive = await makeProjectFolder(env, settings, { ...project, client });
   const r = await driveCall(env, "updateProject", { id, fields: { client, ...drive } });
+  return json(await viewOne(env, r.project));
+}
+
+// Makes the client's Google Doc, or adds this project's tab to the one they already have.
+async function routeCreateBrief(env, id, body) {
+  const { project, settings } = await getProject(env, id);
+  if (project.briefUrl) throw new HttpError(409, `${project.name} already has a brief link. To make a new brief, clear that link in the project settings first.`);
+  const client = cleanText(body.client).replace(/\s+/g, " ");
+  if (!client) throw new HttpError(400, "Pick a client, or add a new one.");
+  let answers;
+  try { answers = cleanAnswers(body.answers); } catch (e) { throw new HttpError(400, e.message); }
+  const r = await driveCall(env, "createBrief", { ...briefRequest(project, client, answers), parentId: driveFolderId(settings.driveParent) });
+  return json(await viewOne(env, r.project), 201);
+}
+
+// Copies one dated note to the brief's Notes tab.
+async function routeAddBriefNote(env, id, body) {
+  const { project } = await getProject(env, id);
+  const note = project.scanNotes.find((n) => n.date === body.date && n.text === body.text);
+  if (!note) throw new HttpError(404, "That note wasn't found. Refresh the page and try again.");
+  if (!project.briefDocId) throw new HttpError(409, "Create the brief from the dashboard first.");
+  const r = await driveCall(env, "addBriefNote", { id, date: note.date, text: note.text, row: [shownDate(note.date) || note.date, note.text, "Dashboard"] });
   return json(await viewOne(env, r.project));
 }
 
@@ -679,6 +706,10 @@ export async function handle(request, env) {
     if (m && method === "PATCH") return await routeUpdate(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/drive$/);
     if (m && method === "POST") return await routeDrive(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/brief$/);
+    if (m && method === "POST") return await routeCreateBrief(env, m[1], body);
+    m = path.match(/^\/api\/projects\/([^/]+)\/brief\/notes$/);
+    if (m && method === "POST") return await routeAddBriefNote(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/tasks$/);
     if (m && method === "POST") return await routeAddTasks(env, m[1], body);
     m = path.match(/^\/api\/projects\/([^/]+)\/qa$/);

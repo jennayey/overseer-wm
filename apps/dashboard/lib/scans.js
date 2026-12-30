@@ -40,10 +40,10 @@ export function alreadyAdded(tasks, source, scannedAt) {
     && (!t.done || !t.doneAt || !scannedAt || t.doneAt > scannedAt));
 }
 
-/** Dated project notes, newest last. */
+/** Dated project notes, newest last. inBrief means it was copied to the brief's Notes tab. */
 export function cleanScanNotes(list) {
   return (Array.isArray(list) ? list : [])
-    .map((n) => ({ date: String(n?.date ?? "").slice(0, 10), text: String(n?.text ?? "").trim().slice(0, 300) }))
+    .map((n) => ({ date: String(n?.date ?? "").slice(0, 10), text: String(n?.text ?? "").trim().slice(0, 300), ...(n?.inBrief ? { inBrief: true } : {}) }))
     .filter((n) => n.date && n.text)
     .slice(-50);
 }

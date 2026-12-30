@@ -19,15 +19,16 @@ import { SuiteHeader } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
 import { Textarea } from "@overseer/ui/textarea";
 import { cn } from "@overseer/ui/utils";
+import { clientList } from "../../lib/brief.js";
 import { PROJECT_FOLDERS } from "../../config/drive-folders.js";
-import { PLATFORMS, SERVICES, clientNames, servicesFromLists, servicesLabel, toWebsite } from "../../lib/entry.js";
+import { PLATFORMS, SERVICES, servicesFromLists, servicesLabel, toWebsite } from "../../lib/entry.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 
 const TRELLO_BATCH = 20;
 // Served under /dashboard on the Overseer domain. <Link> adds it; fetch() does not.
 const BASE_PATH = "/dashboard";
 
-async function api(path, { method = "GET", body } = {}) {
+export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(`${BASE_PATH}${path}`, {
     method,
     headers: { "content-type": "application/json" },
@@ -252,6 +253,8 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
   });
   const makeDrive = () => run("drive", () => api(`${base}/drive`, { method: "POST", body: { client } }));
 
+  const addToBrief = (n) => run("briefNote", () => api(`${base}/brief/notes`, { method: "POST", body: { date: n.date, text: n.text } }));
+
   const convert = () => run("convert", async () => {
     const r = await api(base, { method: "PATCH", body: { kind: "project" } });
     setInfo(`"${p.name}" is now a project. Its tasks, links and Drive folder stay the same.${p.clientFolderUrl ? " The client's folder is with your signed clients in Drive." : ""}`);
@@ -271,7 +274,9 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={onBack}>Back to projects</Button>
-        <Button asChild variant="outline" size="sm" className="ml-auto"><Link href={`/projects/${p.id}/brief`}>Create project brief</Link></Button>
+        <Button asChild variant="outline" size="sm" className="ml-auto">
+          {p.briefUrl ? <a href={p.briefUrl} target="_blank" rel="noreferrer">Open brief</a> : <Link href={`/projects/${p.id}/brief`}>Create project brief</Link>}
+        </Button>
       </div>
       {err && <Problem>{err}</Problem>}
       {info && <Note>{info}</Note>}
@@ -309,7 +314,14 @@ function ProjectView({ project: p, config, onBack, onChange, onLibrary }) {
             {p.links.map((l, i) => <a key={i} href={l.url} target="_blank" rel="noreferrer">{l.label}</a>)}
           </dd>
           {p.notes && (<><dt>Notes</dt><dd className="whitespace-pre-wrap">{p.notes}</dd></>)}
-          {p.scanNotes?.length > 0 && (<><dt>Notes from scans</dt><dd>{p.scanNotes.map((n, i) => <p key={i}>{n.date}: {n.text}</p>)}</dd></>)}
+          {p.scanNotes?.length > 0 && (<><dt>Notes from scans</dt><dd className="grid justify-items-start gap-1">{p.scanNotes.map((n, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{n.date}: {n.text}</span>
+              {p.briefDocId && (n.inBrief ? <Hint>In the brief</Hint> : (
+                <Button variant="outline" size="sm" disabled={busy.briefNote} onClick={() => addToBrief(n)}>{busy.briefNote ? "Adding..." : "Add to brief"}</Button>
+              ))}
+            </div>
+          ))}</dd></>)}
         </dl>
         <Button variant="outline" className="justify-self-start" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {editing && <EditProject p={p} config={config} onSaved={(x) => { setEditing(false); onChange(x); }} />}
@@ -499,7 +511,7 @@ function ClientField({ label, value, onChange, required }) {
   return (
     <Field label={label}>
       <Input type="text" value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={100} list={id} autoComplete="off" />
-      <datalist id={id}>{clientNames(data.projects).map((c) => <option key={c} value={c} />)}</datalist>
+      <datalist id={id}>{clientList(data.projects).map((c) => <option key={c.name} value={c.name} />)}</datalist>
     </Field>
   );
 }

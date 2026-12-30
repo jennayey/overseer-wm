@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { handle } from "../lib/core.js";
 import { PROJECT_FOLDERS } from "../config/drive-folders.js";
-import { SERVICES, clientNames, servicesLabel } from "../lib/entry.js";
+import { SERVICES, servicesLabel } from "../lib/entry.js";
 
 let n = 0;
 const id = () => (++n).toString(16).padStart(24, "0");
@@ -373,7 +373,6 @@ assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done:
   const count = signs();
   await call("PATCH", `/api/projects/${before.id}`, { kind: "project" });
   assert.equal(signs(), count, "saving a project again moves nothing");
-  assert.deepEqual(clientNames([{ client: "Acme" }, { client: " acme " }, { client: "" }, {}, { client: "Ab  c" }]), ["Ab c", "Acme"]);
   // a new folder link replaces the saved folder id
   const y = await call("PATCH", `/api/projects/${before.id}`, { driveFolderUrl: "https://drive.google.com/drive/folders/other123456" });
   assert.equal(y.data.driveFolderId, "");
