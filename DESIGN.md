@@ -83,7 +83,7 @@ shadcn/ui zinc, light mode only.
 - **Destructive** is the same near black as primary for now, so a delete button is black, not red.
 
 **The Exceptions Rule.** Color appears in five places the owner approved. Green: the badge next to an API
-key in settings, when the key is connected (gray when not), and the `StatusDot` of something Done or Active. Blue: the edit link at the end of a pick menu,
+key or the Google Chat webhook link in settings, when it is connected (gray when not), and the `StatusDot` of something Done or Active. Blue: the edit link at the end of a pick menu,
 such as Edit Partners. Purple: the sparkle star beside a form label, when the dashboard filled that field in
 (it goes away once someone changes the field). Yellow: the warning icon in the
 missing settings banner. Any other color needs the owner's yes.
