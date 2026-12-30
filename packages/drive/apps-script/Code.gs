@@ -31,6 +31,7 @@ const SECRET = 'PASTE_A_LONG_RANDOM_SECRET_HERE';
 const PARENT_FOLDER_ID = ''; // optional fallback, see step 3
 
 const DATA_FILE_NAME = 'Rover Dashboard Data (do not delete).json';
+const PROSPECTS_FOLDER = '_prospects'; // clients who haven't signed yet
 const API_VERSION = 5;
 
 function doPost(e) {
@@ -127,6 +128,28 @@ function parentFolder(id) {
   }
 }
 
+// The client's own folder. Signed clients sit at the top of the parent folder and unsigned
+// ones in _prospects. It looks in both places first, so a client never gets two folders.
+// Names that differ only in capitals or spaces are the same client.
+function clientFolder(parentId, client, prospect) {
+  const key = clientKey(client);
+  if (!key) throw new Error('Missing client name');
+  const root = parentFolder(parentId);
+  const named = function (parent) {
+    const all = parent.getFolders();
+    while (all.hasNext()) {
+      const f = all.next();
+      if (clientKey(f.getName()) === key) return f;
+    }
+    return null;
+  };
+  const waiting = root.getFoldersByName(PROSPECTS_FOLDER);
+  const found = named(root) || (waiting.hasNext() ? named(waiting.next()) : null);
+  if (found) return found;
+  const home = prospect ? openPath(root, PROSPECTS_FOLDER) : root;
+  return home.createFolder(String(client).trim().replace(/\s+/g, ' ').slice(0, 100));
+}
+
 // Walks a path like "06-qa/scans" inside a folder and makes the parts that are missing.
 function openPath(folder, path) {
   let current = folder;
@@ -167,7 +190,7 @@ function saveFile(body) {
 
 const MAX_TABS = 100; // Google's limit for one document
 
-// body: { id, client, docTitle, parentId, folderPath, clientTabs: [tab], projectTab: tab + children: [tab] }
+// body: { id, client, docTitle, parentId, prospect, clientTabs: [tab], projectTab: tab + children: [tab] }
 function createBrief(body) {
   needDocsService();
   return change(function (data) {
@@ -202,7 +225,7 @@ function createBrief(body) {
         newFile = DriveApp.getFileById(docId);
         const firstTabId = doc.getTabs()[0].getId();
         doc.saveAndClose();
-        newFile.moveTo(openPath(parentFolder(body.parentId), body.folderPath));
+        newFile.moveTo(clientFolder(body.parentId, body.client, body.prospect));
         Docs.Documents.batchUpdate({ requests: [{
           updateDocumentTabProperties: { tabProperties: { tabId: firstTabId, title: tabTitle(body.clientTabs[0].title) }, fields: 'title' }
         }] }, docId);

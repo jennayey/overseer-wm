@@ -4,12 +4,6 @@ import { BRIEF_SERVICES, FIELDS, LINK_LABELS, TEAM_ROLES, clientTabs, projectTab
 import { GENERAL } from "../config/checklists.js";
 import { PLATFORMS, SERVICES, toWebsite } from "./entry.js";
 
-/**
- * Where a client's brief is saved, inside the Drive parent folder from Settings.
- * Not final: the client folder layout is still being decided. Change it here only.
- */
-export const briefFolder = () => "Client briefs";
-
 /** Names that differ only in capitals or spaces are the same client. The Apps Script does the same. */
 export const clientKey = (name) => String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
 
@@ -127,11 +121,11 @@ export function cleanAnswers(raw) {
   return out;
 }
 
-/** What the Apps Script needs to make the brief. */
+/** What the Apps Script needs to make the brief. It saves the doc at the top of the client's folder. */
 export function briefRequest(project, client, answers) {
   const a = { ...answers, client, projectName: answers.projectName || project.name };
   return {
-    id: project.id, client, docTitle: `${client} - Client brief`, folderPath: briefFolder(),
+    id: project.id, client, docTitle: `${client} - Client brief`, prospect: project.kind === "prospect",
     clientTabs: clientTabs(a), projectTab: projectTab(a),
   };
 }

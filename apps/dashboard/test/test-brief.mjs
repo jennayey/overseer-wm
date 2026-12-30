@@ -19,7 +19,7 @@ function file(id, name, text = "") {
 }
 function folder(name) {
   const kids = [];
-  const f = { name, kids, getId: () => name, getUrl: () => `https://drive.google.com/drive/folders/${name}`, getFoldersByName: (x) => iter(kids.filter((k) => k.name === x)),
+  const f = { name, kids, getName: () => name, getFolders: () => iter(kids), getId: () => name, getUrl: () => `https://drive.google.com/drive/folders/${name}`, getFoldersByName: (x) => iter(kids.filter((k) => k.name === x)),
     createFolder: (x) => { const k = folder(x); kids.push(k); return k; } };
   return f;
 }
@@ -154,7 +154,9 @@ const p1 = r.data, doc = p1.briefDocId;
 assert.equal(p1.briefClient, "Acme Co");
 assert.equal(p1.briefUrl, `https://docs.google.com/document/d/${doc}/edit?tab=${p1.briefTabId}`);
 assert.equal(files.get(doc).name, "Acme Co - Client brief");
-assert.equal(files.get(doc).parent.name, "Client briefs");
+// saved at the top of the client's own folder, which the failed try above made only once
+assert.equal(files.get(doc).parent.name, "Acme Co");
+assert.deepEqual(team.kids.map((k) => k.name), ["Acme Co"]);
 assert.deepEqual(titles(docs.get(doc)), ["Client", "Logins and access", "Links and assets", "New site"]);
 assert.deepEqual(titles(docs.get(doc)[3].childTabs), ["Overview", "Goals", "Team and scope", "Service details", "Notes"]);
 assert.equal(cellOf(find(doc, "Client"), "Email").text, "hi@acme.test");
@@ -207,6 +209,15 @@ files.get(doc).trashed = true;
 await call("PATCH", "/projects/project-02", { briefUrl: "" });
 r = await call("POST", "/projects/project-02/brief", { client: "Acme Co" });
 assert.notEqual(r.data.briefDocId, doc);
+
+// an unsigned client goes in _prospects, and a client is found in either place
+add("project-04", { kind: "prospect" }); add("project-05");
+r = await call("POST", "/projects/project-04/brief", { client: "Maybe Ltd" });
+assert.equal(files.get(r.data.briefDocId).parent.name, "Maybe Ltd");
+assert.deepEqual(team.kids.map((k) => k.name), ["Acme Co", "_prospects"]);
+files.get(r.data.briefDocId).trashed = true;
+r = await call("POST", "/projects/project-05/brief", { client: "maybe  ltd" });
+assert.equal(files.get(r.data.briefDocId).parent, team.kids[1].kids[0]); assert.equal(team.kids[1].kids.length, 1);
 
 // form rules: what is filled in, and what the "update the project too?" notice offers
 const p = (await call("GET", "/dashboard")).data.projects.find((x) => x.id === "project-01");
