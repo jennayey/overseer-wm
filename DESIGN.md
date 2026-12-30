@@ -99,7 +99,7 @@ Geist for everything, Geist Mono for code. Both load through `next/font`.
 ## Layout
 
 - The `SuiteHeader` top bar is the same in every app and has no border: app name on the left; on the right
-  the main button (New Scan, New Project), settings, the app list, and the profile menu with Log out.
+  the main button (New Scan, or New client with an arrow for New project), settings, the app list, and the profile menu with Log out.
 - List and settings screens use the full window width, with 32px side padding (16px on phones).
 - Reports and forms sit in one centered column, 1152px at most (`max-w-6xl`). The new scan form is 820px.
 - Spacing uses Tailwind's 4px steps.

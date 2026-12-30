@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { handle } from "../lib/core.js";
-import { changesToBody, clientList, prefill, projectChanges } from "../lib/brief.js";
+import { changesToBody, prefill, projectChanges } from "../lib/brief.js";
 
 // ---- fake Google ----
 const files = new Map(), docs = new Map();
@@ -219,17 +219,31 @@ files.get(r.data.briefDocId).trashed = true;
 r = await call("POST", "/projects/project-05/brief", { client: "maybe  ltd" });
 assert.equal(files.get(r.data.briefDocId).parent, team.kids[1].kids[0]); assert.equal(team.kids[1].kids.length, 1);
 
+// a renamed client keeps one doc: it is found by the name it was made with
+{
+  const c = (await call("POST", "/clients", { name: "Rowan", contacts: [{ name: "Kai", role: "Owner", email: "kai@rowan.test" }] })).data;
+  add("project-06", { clientId: c.id }); add("project-07", { clientId: c.id, retainer: true, startDate: "2027-01-05" });
+  const one = await call("POST", "/projects/project-06/brief", {});
+  assert.equal(one.status, 201, JSON.stringify(one.data));
+  await call("PATCH", `/clients/${c.id}`, { name: "Rowan Group" });
+  const two = await call("POST", "/projects/project-07/brief", {});
+  assert.equal(two.data.briefDocId, one.data.briefDocId);
+  const d = (await call("GET", "/dashboard")).data;
+  const a = prefill(d.projects.find((x) => x.id === "project-07"), "x", d.clients[0]);
+  assert.deepEqual([a.client, a.contact, a.email, a.projectType, a.startDate], ["Rowan Group", "Kai, Owner", "kai@rowan.test", "Monthly retainer", "2027-01-05"]);
+  assert.deepEqual(projectChanges(two.data, { ...a, projectType: "Monthly retainer", dueDate: "2027-02-01" }).map((x) => [x.key, x.body]), [["dueDate", { dueDate: "2027-02-01" }]]);
+}
+
 // form rules: what is filled in, and what the "update the project too?" notice offers
 const p = (await call("GET", "/dashboard")).data.projects.find((x) => x.id === "project-01");
 const a = prefill(p, "https://overseer.test/dashboard/projects/project-01");
 assert.deepEqual([a.client, a.website, a.figma, a.leadName, a.webName, a.designName], ["Acme Co", "https://acme.test", "https://figma.test/a", "Ana", "Ben", undefined]);
 assert.deepEqual(projectChanges(p, { ...a, services: p.services }), []);
-const changes = projectChanges(p, { ...a, client: "Acme Inc", leadName: "Cy", figma: "https://figma.test/b", proposal: "https://p.test", website: "" });
-assert.deepEqual(changes.map((c) => c.key), ["client", "leadName", "figma", "proposal"]);
-const update = changesToBody(p, changes.filter((c) => c.key !== "client"));
+const changes = projectChanges(p, { ...a, leadName: "Cy", figma: "https://figma.test/b", proposal: "https://p.test", website: "" });
+assert.deepEqual(changes.map((c) => c.key), ["leadName", "figma", "proposal"]);
+const update = changesToBody(p, changes);
 assert.deepEqual(update, { owners: { General: "Cy" }, links: [{ ...p.links[0], url: "https://figma.test/b" }, { label: "Proposal file", url: "https://p.test" }] });
 r = await call("PATCH", "/projects/project-01", update);
 assert.equal(r.data.client, "Acme Co"); assert.equal(r.data.categories.find((c) => c.name === "General").owner, "Cy");
-assert.deepEqual(clientList([{ client: "acme co" }, { client: "Zed", briefClient: "Acme Co", briefDocId: "d" }]), [{ name: "Acme Co", hasBrief: true }, { name: "Zed", hasBrief: false }]);
 
 console.log("brief: all checks passed");

@@ -4,37 +4,26 @@ import { BRIEF_SERVICES, FIELDS, LINK_LABELS, TEAM_ROLES, clientTabs, projectTab
 import { GENERAL } from "../config/checklists.js";
 import { PLATFORMS, SERVICES, sortServices, toWebsite } from "./entry.js";
 
-/** Names that differ only in capitals or spaces are the same client. The Apps Script does the same. */
-export const clientKey = (name) => String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
-
-/** Every client on the dashboard, A to Z, and whether they already have a brief. */
-export function clientList(projects) {
-  const found = new Map();
-  for (const p of projects) {
-    for (const [name, brief] of [[p.briefClient, Boolean(p.briefDocId)], [p.client, false]]) {
-      const key = clientKey(name);
-      if (!key) continue;
-      const c = found.get(key);
-      if (!c) found.set(key, { name: name.trim(), hasBrief: brief });
-      else if (brief && !c.hasBrief) Object.assign(c, { name: name.trim(), hasBrief: true });
-    }
-  }
-  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
-
 const ownerOf = (p, list) => p.categories.find((c) => c.name.toLowerCase() === (list || GENERAL).toLowerCase());
 
 const linkField = (l) => LINK_LABELS.find(([, words]) => words.test(l.label))?.[0];
 
 /** What the dashboard already knows, as form answers. Only filled fields are included. */
-export function prefill(p, dashboardLink) {
+export function prefill(p, dashboardLink, client) {
+  const contact = client?.contacts[0];
   const lists = p.categories.map((c) => c.name);
   const a = {
     client: p.client,
+    contact: contact && [contact.name, contact.role].filter(Boolean).join(", "),
+    email: contact?.email,
+    phone: contact?.phone,
     projectName: p.name,
     services: BRIEF_SERVICES.filter((s) => lists.includes(s) || p.services.includes(s)),
     platform: p.platform,
-    website: p.website,
+    website: p.website || p.clientWebsite,
+    projectType: p.retainer ? "Monthly retainer" : "",
+    startDate: p.startDate,
+    dueDate: p.dueDate,
     driveFolder: p.driveFolderUrl,
     dashboardLink,
   };
@@ -58,10 +47,11 @@ export function projectChanges(p, a) {
   const out = [];
   const add = (key, label, from, to, body) => out.push({ key, label, from: from || "Not set", to, body });
   const platform = a.services?.includes("Website") ? a.platform : "";
-  if (a.client && a.client !== p.client) add("client", "Client", p.client, a.client, { client: a.client });
   if (PLATFORMS.includes(platform) && platform !== p.platform) add("platform", FIELDS.platform.label, p.platform, platform, { platform });
-  if (a.website && !sameLink(a.website, p.website)) add("website", FIELDS.website.label, p.website, a.website, { website: a.website });
+  if (a.website && !sameLink(a.website, p.website || p.clientWebsite)) add("website", FIELDS.website.label, p.website || p.clientWebsite, a.website, { website: a.website });
   if (a.driveFolder && a.driveFolder !== p.driveFolderUrl) add("driveFolder", FIELDS.driveFolder.label, p.driveFolderUrl, a.driveFolder, { driveFolderUrl: a.driveFolder });
+  if (!p.retainer && ["Monthly retainer", "Mixed"].includes(a.projectType)) add("projectType", "Retainer", "No", "Yes", { retainer: true });
+  for (const key of ["startDate", "dueDate"]) if (a[key] && a[key] !== p[key]) add(key, FIELDS[key].label, shownDate(p[key]), shownDate(a[key]), { [key]: a[key] });
   // The brief only knows the usual services, so the project's other ones are kept.
   const services = sortServices([...(a.services || []), ...p.services.filter((s) => !SERVICES.includes(s))]);
   // A list without its tag, such as Design on an older project, is filled in and isn't a change.

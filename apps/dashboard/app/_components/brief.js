@@ -4,7 +4,7 @@
 // or adds this project's tab to the doc the client already has. After that the team edits the doc.
 // A draft of the form is kept in this browser only.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ExternalLink, Sparkles } from "lucide-react";
@@ -17,13 +17,13 @@ import { Tooltip } from "@overseer/ui/tooltip";
 import { api, useDashboard } from "./dashboard.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "./parts.js";
 import { FIELDS, FORM } from "../../config/brief.js";
-import { changesToBody, clientKey, clientList, prefill, projectChanges } from "../../lib/brief.js";
+import { changesToBody, prefill, projectChanges } from "../../lib/brief.js";
 
 const draftKey = (id) => `client-brief-draft-${id}`;
 
 // Fields nobody has changed follow the dashboard, so an old draft doesn't bring back old details.
-function openForm(p) {
-  const start = startForm(p);
+function openForm(p, client) {
+  const start = startForm(p, client);
   let d;
   try { d = JSON.parse(localStorage.getItem(draftKey(p.id)) || "null"); } catch {}
   if (!d?.answers || !Array.isArray(d.filled)) return start;
@@ -36,9 +36,9 @@ function writeDraft(id, v) {
 }
 
 // Starting answers from the dashboard. `filled` lists the ones nobody has changed yet.
-function startForm(p) {
-  const answers = prefill(p, `${window.location.origin}/dashboard/projects/${p.id}`);
-  return { answers, filled: Object.keys(answers), newClient: false };
+function startForm(p, client) {
+  const answers = prefill(p, `${window.location.origin}/dashboard/projects/${p.id}`, client);
+  return { answers, filled: Object.keys(answers) };
 }
 
 /** Marks a field that was filled in from the dashboard. */
@@ -77,36 +77,6 @@ function BriefField({ id, value, filled, team, onChange }) {
       ) : f.type === "long" || f.type === "lines" ? <Textarea className="min-h-20" {...input} />
         : <Input type={f.type === "date" ? "date" : "text"} inputMode={f.type === "url" ? "url" : undefined} {...input} />}
     </Field>
-  );
-}
-
-const NEW = "new";
-
-function ClientPicker({ clients, form, filled, onPick }) {
-  const name = form.answers.client || "";
-  const known = clients.find((c) => clientKey(c.name) === clientKey(name));
-  return (
-    <>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] items-start gap-4">
-        <Field label={<>Client{filled && <> <Prefilled /></>}</>}>
-          <Select className="w-full" value={form.newClient ? NEW : known ? `c:${known.name}` : ""}
-            onChange={(e) => onPick(e.target.value === NEW ? "" : e.target.value.slice(2), e.target.value === NEW)}>
-            <option value="">Pick a client</option>
-            {clients.map((c) => <option key={c.name} value={`c:${c.name}`}>{c.name}</option>)}
-            <option value={NEW}>Add a new client...</option>
-          </Select>
-        </Field>
-        {form.newClient && (
-          <Field label="New client's name"><Input type="text" autoFocus value={name} onChange={(e) => onPick(e.target.value, true)} /></Field>
-        )}
-      </div>
-      {name.trim() && (
-        <Hint>
-          {known?.hasBrief ? `${known.name} already has a brief. This adds a tab for this project and leaves the rest as it is.`
-            : `This makes a new Google Doc for ${name.trim()}, with a tab for this project.`}
-        </Hint>
-      )}
-    </>
   );
 }
 
@@ -157,10 +127,10 @@ export function BriefPage() {
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const clients = useMemo(() => clientList(data.projects), [data.projects]);
+  const client = data.clients.find((c) => c.id === p?.clientId);
   const hasBrief = Boolean(p?.briefUrl);
 
-  useEffect(() => { if (p && !form && !hasBrief) setForm(openForm(p)); }, [p, form, hasBrief]);
+  useEffect(() => { if (p && !form && !hasBrief) setForm(openForm(p, client)); }, [p, client, form, hasBrief]);
   useEffect(() => { if (p && form && !hasBrief) writeDraft(p.id, form); }, [p, form, hasBrief]);
 
   if (!p) return <Panel><p>That project wasn't found. It may have been removed.</p><Link href="/" className="underline underline-offset-4">Back to projects</Link></Panel>;
@@ -183,41 +153,48 @@ export function BriefPage() {
       </div>
     );
   }
+  if (!client) {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div>{back}</div>
+        <Panel><Heading>Project brief: {p.name}</Heading><p className="text-sm text-muted-foreground">Pick this project&rsquo;s client first. Each client has one brief, with a tab for every project.</p></Panel>
+      </div>
+    );
+  }
   if (!form) return <p className="text-sm text-muted-foreground">Loading...</p>;
 
   const a = form.answers;
   const team = [...config.team, ...p.team];
-  const known = clients.find((c) => clientKey(c.name) === clientKey(a.client));
+  const clientHasBrief = data.projects.some((x) => x.clientId === client.id && x.briefDocId);
   const set = (key, v) => setForm((f) => ({ ...f, answers: { ...f.answers, [key]: v }, filled: f.filled.filter((k) => k !== key) }));
-  const pick = (name, newClient) => setForm((f) => ({ ...f, newClient, answers: { ...f.answers, client: name }, filled: f.filled.filter((k) => k !== "client") }));
   const asked = (key) => {
     const f = FIELDS[key];
-    if (f.newClientOnly && known?.hasBrief) return false;
+    if (f.newClientOnly && clientHasBrief) return false;
     if (f.service && !a.services?.includes(f.service)) return false;
     return !(f.retainer && !["Monthly retainer", "Mixed"].includes(a.projectType));
   };
   const create = async () => {
     setBusy(true); setErr(""); setNote("");
     // Hidden fields keep their text in the draft but are not sent.
-    const answers = Object.fromEntries(Object.entries(a).filter(([k]) => k === "client" || asked(k)));
+    const answers = Object.fromEntries(Object.entries(a).filter(([k]) => k !== "client" && asked(k)));
     try {
-      const made = await api(`/api/projects/${p.id}/brief`, { method: "POST", body: { client: known?.name || a.client, answers } });
+      const made = await api(`/api/projects/${p.id}/brief`, { method: "POST", body: { answers } });
       writeDraft(p.id, null);
       // Only what someone changed in the form, not what the dashboard filled in.
-      setChanges(projectChanges(made, { ...answers, client: made.briefClient }).filter((c) => !form.filled.includes(c.key)));
-      setNote(known?.hasBrief ? `Added a tab for ${p.name} to ${known.name}'s brief.` : `Created the brief for ${made.briefClient}.`);
+      setChanges(projectChanges(made, answers).filter((c) => !form.filled.includes(c.key)));
+      setNote(clientHasBrief ? `Added a tab for ${p.name} to ${client.name}'s brief.` : `Created the brief for ${client.name}.`);
       replaceProject(made);
       window.scrollTo(0, 0);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
 
-  const action = <Button type="button" size="sm" onClick={create} disabled={busy || !a.client?.trim()}>{busy ? "Creating, this can take a minute..." : known?.hasBrief ? "Add project to brief" : "Create brief"}</Button>;
+  const action = <Button type="button" size="sm" onClick={create} disabled={busy}>{busy ? "Creating, this can take a minute..." : clientHasBrief ? "Add project to brief" : "Create brief"}</Button>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {back}
         <span className="flex-1" />
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setForm(startForm(p)); setErr(""); setNote("Started over from the project's details."); }}>Start over</Button>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setForm(startForm(p, client)); setErr(""); setNote("Started over from the dashboard's details."); }}>Start over</Button>
         {action}
       </div>
       {note && <Note>{note}</Note>}
@@ -225,10 +202,13 @@ export function BriefPage() {
       <Panel>
         <Heading>Project brief: {p.name}</Heading>
         <p className="text-sm text-muted-foreground">
-          Fill in the basics. Only the client is needed; the rest can be added in the Google Doc later. Fields with <Prefilled /> were filled in from the
+          Fill in the basics. Everything here is optional and can be added in the Google Doc later. Fields with <Prefilled /> were filled in from the
           dashboard, and changing them here only changes the brief. No passwords and nothing financial.
         </p>
-        <ClientPicker clients={clients} form={form} filled={form.filled.includes("client")} onPick={pick} />
+        <Hint>
+          {clientHasBrief ? `${client.name} already has a brief. This adds a tab for this project and leaves the rest as it is.`
+            : `This makes a new Google Doc for ${client.name}, with a tab for this project.`}
+        </Hint>
       </Panel>
 
       {FORM.map((g) => {

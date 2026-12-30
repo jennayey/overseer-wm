@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { findClients } from "../lib/clients.js";
 import { handle } from "../lib/core.js";
 
 // ---- fake Google Drive ----
@@ -54,8 +55,8 @@ const call = async (method, url, body) => {
   const res = await handle(new Request(`http://localhost/api${url}`, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) }), env);
   return { status: res.status, data: await res.json() };
 };
-const add = async (name, client, kind) => {
-  const r = await call("POST", "/projects", { name, client, kind, createDrive: true });
+const add = async (name, client, status) => {
+  const r = await call("POST", "/projects", { name, client, status, createDrive: true });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   return r.data;
 };
@@ -84,13 +85,13 @@ assert.deepEqual([...files.keys()], [`${home}05 QA/run/r.csv`, `${home}02 Resear
 assert.equal(tree().length, before + 2);
 
 // signing moves the client's folder to the top and keeps every id
-let r = await call("PATCH", `/projects/${pitch.id}`, { kind: "project" });
+let r = await call("PATCH", `/projects/${pitch.id}`, { status: "active" });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.deepEqual([r.data.driveFolderUrl, r.data.clientFolderId], [pitch.driveFolderUrl, pitch.clientFolderId]);
 assert.equal(where(pitch), `Maple Dental/${month} New site/`);
 assert.equal(where(seo), `Maple Dental/${month} SEO/`);
 // the client's other prospect: nothing left to move
-r = await call("PATCH", `/projects/${seo.id}`, { kind: "project" });
+r = await call("PATCH", `/projects/${seo.id}`, { status: "active" });
 assert.equal(r.status, 200);
 assert.equal(where(seo), `Maple Dental/${month} SEO/`);
 
@@ -99,37 +100,132 @@ assert.equal(where(await add("Ads", "Maple Dental", "prospect")), `Maple Dental/
 
 // a signed project for a client still in _prospects moves them out
 const oak = await add("Oak pitch", "Oak", "prospect");
-await add("Oak site", "Oak", "project");
+await add("Oak site", "Oak", "active");
 assert.equal(where(oak), `Oak/${month} Oak pitch/`);
 
 // two folders for one client: nothing moves, the tag stays, and the message says what to do
 const elm = await add("Elm pitch", "Elm", "prospect");
 const twin = folder("ELM", root);
-r = await call("PATCH", `/projects/${elm.id}`, { kind: "project" });
+r = await call("PATCH", `/projects/${elm.id}`, { status: "active" });
 assert.equal(r.status, 502);
 assert.match(r.data.error, /Merge them in Drive/);
 assert.match(where(elm), /^_prospects\//);
 all.delete(twin.getId());
-assert.equal((await call("PATCH", `/projects/${elm.id}`, { kind: "project" })).status, 200);
+assert.equal((await call("PATCH", `/projects/${elm.id}`, { status: "active" })).status, 200);
 assert.match(where(elm), /^Elm\//);
 
 // a folder someone archived by hand stays there
 const ash = await add("Ash pitch", "Ash", "prospect");
 all.get(ash.clientFolderId).moveTo(root.getFoldersByName("_archive").next());
-assert.equal((await call("PATCH", `/projects/${ash.id}`, { kind: "project" })).status, 200);
+assert.equal((await call("PATCH", `/projects/${ash.id}`, { status: "active" })).status, 200);
 assert.match(where(ash), /^_archive\/Ash\//);
 
 // an entry with an old folder: it isn't touched, and scans still save
 const old = folder("Old project", root); folder("01 Brief", old);
-r = await call("POST", "/projects", { name: "Old project", kind: "prospect" });
+r = await call("POST", "/projects", { name: "Old project", status: "prospect" });
 await call("PATCH", `/projects/${r.data.id}`, { driveFolderUrl: old.getUrl() });
 assert.equal((await handle(new Request(`http://localhost/api/projects/${r.data.id}/scan-files?tool=seekr&folder=run&name=r.csv`, { method: "POST", body: "a" }), env)).status, 201);
 assert.ok(files.has("Old project/05 QA/run/r.csv"));
-assert.equal((await call("PATCH", `/projects/${r.data.id}`, { kind: "project" })).status, 200);
+assert.equal((await call("PATCH", `/projects/${r.data.id}`, { status: "active" })).status, 200);
 assert.equal(path(old), "Old project/");
 
 // a slash in a project name doesn't make an extra folder
-assert.equal(all.get((await add("Web/SEO", "Fir", "project")).driveFolderId).name, `${month} Web/SEO`);
+assert.equal(all.get((await add("Web/SEO", "Fir", "active")).driveFolderId).name, `${month} Web/SEO`);
+// ---- clients ----
+const client = async (body) => {
+  const x = await call("POST", "/clients", body);
+  assert.equal(x.status, 201, JSON.stringify(x.data));
+  return x.data;
+};
+const project = async (clientId, name, more = {}) => {
+  const x = await call("POST", "/projects", { clientId, name, createDrive: true, ...more });
+  assert.equal(x.status, 201, JSON.stringify(x.data));
+  return x.data;
+};
+const seen = async (id) => (await call("GET", "/dashboard")).data.clients.find((c) => c.id === id);
+
+const yew = await client({ name: "Yew  Bakery", stage: "prospect", website: "yew.example", contacts: [{ name: "Sam", role: "Owner", email: "sam@yew.example" }, { name: " " }] });
+assert.deepEqual([yew.name, yew.website, yew.contacts.length], ["Yew Bakery", "https://yew.example", 1]);
+assert.equal((await call("POST", "/clients", { name: "yew bakery" })).status, 409);
+assert.equal((await call("POST", "/clients", { name: " " })).status, 400);
+let list = (await call("GET", "/projects")).data.projects;
+assert.ok(!list.some((p) => p.id === yew.id), "clients aren't in the projects list");
+assert.equal((await call("PATCH", `/projects/${yew.id}`, { notes: "x" })).status, 404);
+
+// a prospect's project starts as Prospect and waits in _prospects; it uses the client's website
+const site = await project(yew.id, "Website");
+assert.equal(site.status, "prospect");
+assert.equal(where(site), `_prospects/Yew Bakery/${month} Website/`);
+list = (await call("GET", "/projects")).data.projects;
+assert.deepEqual(list.filter((p) => p.id === site.id).map((p) => [p.client, p.website, p.kind]), [["Yew Bakery", "https://yew.example", "prospect"]]);
+assert.equal((await call("POST", "/projects", { clientId: yew.id, name: "website" })).status, 409);
+
+// a rename keeps using the same folder, and nobody else can take the old name
+r = await call("PATCH", `/clients/${yew.id}`, { name: "Yew & Co" });
+assert.deepEqual([r.status, r.data.name, r.data.folderName], [200, "Yew & Co", "Yew Bakery"]);
+assert.equal((await call("POST", "/clients", { name: "Yew Bakery" })).status, 409);
+const ads = await project(yew.id, "Ads", { retainer: true, startDate: "2027-01-05" });
+assert.deepEqual([ads.clientFolderId, ads.client, ads.retainer, ads.startDate], [site.clientFolderId, "Yew & Co", true, "2027-01-05"]);
+assert.equal((await call("PATCH", `/projects/${ads.id}`, { dueDate: "soon" })).status, 400);
+
+// on hold and done don't sign the client, active does and moves the folder
+await call("PATCH", `/projects/${ads.id}`, { status: "on hold" });
+assert.equal((await seen(yew.id)).stage, "prospect");
+r = await call("PATCH", `/projects/${site.id}`, { status: "active" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal((await seen(yew.id)).stage, "client");
+assert.equal(where(site), `Yew Bakery/${month} Website/`);
+// a new pitch for a signed client can be a prospect, and stays with the client
+const pitch2 = await project(yew.id, "App", { status: "prospect" });
+assert.deepEqual([pitch2.status, where(pitch2)], ["prospect", `Yew Bakery/${month} App/`]);
+
+// two clients can have the same project name; an active project signs a new prospect
+const zen = await client({ name: "Zen", stage: "prospect" });
+assert.equal(where(await project(zen.id, "Website", { status: "active" })), `Zen/${month} Website/`);
+assert.equal((await seen(zen.id)).stage, "client");
+// the tag can also be changed on the client
+const kip = await client({ name: "Kip", stage: "prospect" });
+const kipSite = await project(kip.id, "Site");
+await call("PATCH", `/clients/${kip.id}`, { stage: "client" });
+assert.equal(where(kipSite), `Kip/${month} Site/`);
+assert.equal((await call("DELETE", `/clients/${kip.id}`)).status, 409, "a client with projects stays");
+
+// importing makes no folder and no task
+const done = folder("2024 Old shop", all.get(kipSite.clientFolderId));
+const count = all.size;
+r = await call("POST", "/projects", { clientId: kip.id, name: "Old shop", imported: true, createDrive: true, driveFolderUrl: done.getUrl(), services: ["Website"] });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.deepEqual([r.data.status, r.data.tasks.length, r.data.driveFolderId, r.data.services], ["done", 0, done.getId(), ["Website"]]);
+assert.equal(all.size, count);
+assert.equal((await call("POST", "/projects", { clientId: kip.id, name: "Again", imported: true, driveFolderUrl: done.getUrl() })).status, 409);
+assert.equal((await call("POST", "/projects", { clientId: kip.id, name: "Bad", imported: true, driveFolderUrl: "https://drive.google.com/file/d/1234567890ab" })).status, 400);
+
+// a project from before clients gets one, and removing hides it without touching anything else
+assert.equal((await call("PATCH", `/projects/${r.data.id}`, { clientId: "nope" })).status, 404);
+assert.equal((await call("DELETE", `/projects/${r.data.id}`)).status, 200);
+assert.ok(!(await call("GET", "/projects")).data.projects.some((p) => p.id === r.data.id));
+assert.ok(JSON.parse(data).projects.some((p) => p.id === r.data.id && p.removed));
+assert.ok(all.has(done.getId()));
+
+// entries saved before the four statuses
+const raw = JSON.parse(data);
+raw.projects.push(...[["a", "prospect", "active"], ["b", "prospect", "done"], ["c", "prospect", "on hold"], ["d", undefined, undefined]].map(([id, kind, status]) => ({ id: `legacy-${id}`, name: id, kind, status, tasks: [] })));
+data = JSON.stringify(raw);
+list = (await call("GET", "/projects")).data.projects.filter((p) => p.id.startsWith("legacy"));
+assert.deepEqual(list.map((p) => p.status), ["prospect", "done", "on hold", "active"]);
+
+// the home page search: by project name, by filter, busy clients first
+{
+  const c = (id, name) => ({ id, name, stage: "client", website: "", contacts: [] });
+  const cs = [c("1", "Alder"), c("2", "Birch")];
+  const ps = [{ clientId: "1", name: "SEO", website: "", status: "done" }, { clientId: "2", name: "Shop", website: "", status: "active" }];
+  const names = (o) => findClients(cs, ps, o).map((x) => [x.client.name, x.active, x.matches.length]);
+  assert.deepEqual(names({}), [["Birch", 1, 0], ["Alder", 0, 0]]);
+  assert.deepEqual(names({ q: "seo" }), [["Alder", 0, 1]]);
+  assert.deepEqual(names({ q: "birch" }), [["Birch", 1, 0]]);
+  assert.deepEqual(names({ fits: (p) => p.status === "done" }), [["Alder", 0, 1]]);
+}
+
 assert.equal(locked, false);
 
 console.log("folders: all checks passed");
