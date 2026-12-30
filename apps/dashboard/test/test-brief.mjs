@@ -24,6 +24,7 @@ function folder(name) {
     createFolder: (x) => { const k = folder(x); kids.push(k); return k; } };
   return f;
 }
+const allFolders = (f) => [f, ...f.kids.flatMap(allFolders)];
 const root = folder("root"), team = folder("teamfolder1");
 
 function cell(text) {
@@ -85,14 +86,18 @@ const Docs = { Documents: {
     if (q.updateParagraphStyle) { targets.get(q.updateParagraphStyle.range.startIndex).line = true; return {}; }
     if (q.updateTextStyle) { const { range, textStyle } = q.updateTextStyle; const { red } = textStyle.foregroundColor.color.rgbColor; assert.ok(red > 0 && red < 0.01, "Google drops pure black from single words"); targets.get(range.startIndex).weight = textStyle.weightedFontFamily.weight; return {}; }
     if (q.updateDocumentTabProperties) { const { tabId, title } = q.updateDocumentTabProperties.tabProperties; walk(tabs).find((t) => t.tabProperties.tabId === tabId).tabProperties.title = title; return {}; }
-    const i = tabs.findIndex((t) => t.tabProperties.tabId === q.deleteTab.tabId); tabs.splice(i, 1); return {};
+    for (const list of [tabs, ...walk(tabs).map((t) => t.childTabs)]) {
+      const i = list.findIndex((t) => t.tabProperties.tabId === q.deleteTab.tabId);
+      if (i >= 0) list.splice(i, 1);
+    }
+    return {};
   }) }),
 } };
 const props = {};
 const google = {
   console: { log() {} },
   DriveApp: {
-    getRootFolder: () => root, getFolderById: (id) => { if (id !== "teamfolder1") throw new Error("no folder"); return team; },
+    getRootFolder: () => root, getFolderById: (id) => { const f = allFolders(team).find((x) => x.name === id); if (!f) throw new Error("no folder"); return f; },
     getFileById: (id) => { if (!files.has(id)) throw new Error("no file"); return files.get(id); },
     getFilesByName: () => iter([]), createFile: (name, text) => file(newId("f"), name, text),
   },
@@ -109,11 +114,14 @@ const source = readFileSync(new URL("../../../packages/drive/apps-script/Code.gs
 vm.createContext(google);
 vm.runInContext(source, google);
 
-let oldScript = false;
+let oldScript = false, version6 = false, failAction = "";
 globalThis.fetch = async (url, opts = {}) => {
   const u = new URL(url);
   if (u.hostname === "script.google.com") {
     const b = JSON.parse(opts.body);
+    if (b.action === failAction) return new Response('{"ok":false,"error":"Google is busy"}');
+    if (version6 && b.action === "addBriefMonth") throw new Error("an old script must not be asked");
+    if (version6 && b.action === "getData") return new Response(JSON.stringify({ ...JSON.parse(google.doPost({ postData: { contents: opts.body } })), version: 6 }));
     return new Response(oldScript && /brief/i.test(b.action) ? '{"ok":false,"error":"Unknown action"}' : google.doPost({ postData: { contents: opts.body } }));
   }
   return new Response(JSON.stringify(u.pathname.endsWith("/cards") || u.pathname.endsWith("/lists") ? [] : { id: "b", name: "Board", url: "https://trello.com/b/x" }));
@@ -308,6 +316,71 @@ assert.equal(files.get(r.data.briefDocId).parent, team.kids[1].kids[0]); assert.
   assert.equal(await seen(third.id), "", "a failed try doesn't link to the trashed doc");
   const fresh = (await make(third.id)).data;
   assert.notEqual(fresh.client.briefDocId, doc1); assert.equal(fresh.found, false);
+}
+
+// monthly retainers: tasks, a folder and a brief tab, each only once
+{
+  const setLists = (seo) => script({ action: "saveSettings", settings: { driveParent: "https://drive.google.com/drive/folders/teamfolder1", lists: [{ name: "General", tasks: ["Kickoff"] }, { name: "SEO", tasks: seo }, { name: "Care", tasks: ["Backups"] }] } });
+  setLists(["Rank check", "Report"]);
+  team.createFolder("retainerfolder");
+  const id = "project-10";
+  add(id, { client: "Fern", retainer: true, driveFolderId: "retainerfolder", driveFolderUrl: "https://drive.google.com/drive/folders/retainerfolder" });
+  const addMonth = (month) => call("POST", `/projects/${id}/months`, { month });
+  const own = (r) => r.data.project.tasks.filter((t) => t.month).map((t) => `${t.month} ${t.category} ${t.name}`);
+  const folders = () => team.kids.find((k) => k.name === "retainerfolder").kids.map((k) => k.name);
+  assert.equal((await addMonth("2027-13")).status, 400);
+  assert.match((await addMonth("2027-01")).data.error, /No repeating lists/);
+  await call("PATCH", `/projects/${id}`, { monthly: [{ name: "SEO", owner: "Ana" }, { name: "Care" }] });
+
+  // no brief yet: tasks and folder, and nothing to complain about
+  let m = await addMonth("2027-01");
+  assert.equal(m.status, 201, JSON.stringify(m.data)); assert.deepEqual(m.data.problems, []);
+  assert.deepEqual(own(m), ["2027-01 SEO Rank check", "2027-01 SEO Report", "2027-01 Care Backups"]);
+  assert.deepEqual(folders(), ["2027-01 January"]);
+  assert.deepEqual(m.data.project.months[0].lists.map((l) => [l.name, l.owner, l.total]), [["SEO", "Ana", 2], ["Care", "", 1]]);
+  assert.ok(m.data.project.categories.every((c) => c.total === 0), "the project's own lists stay as they were");
+
+  // the brief comes later: the same call adds only the tab, and again changes nothing
+  const fern = (await call("POST", `/projects/${id}/brief`, { client: "Fern" })).data;
+  const parent = () => docs.get(fern.briefDocId).find((t) => t.tabProperties.tabId === fern.briefTabId).childTabs;
+  version6 = true;
+  m = await addMonth("2027-01"); assert.match(m.data.problems[0], /new version of your Google Apps Script/); assert.equal(m.status, 200);
+  version6 = false;
+  failOn = "fill";
+  m = await addMonth("2027-01"); assert.match(m.data.problems[0], /busy/); failOn = "";
+  for (let i = 0; i < 2; i++) { m = await addMonth("2027-01"); assert.deepEqual(m.data.problems, []); }
+  assert.deepEqual(titles(parent()), ["Overview", "Goals", "Team and scope", "Service details", "Notes", "January 2027"]);
+  assert.equal(m.data.project.months[0].tabUrl, `https://docs.google.com/document/d/${fern.briefDocId}/edit?tab=${parent().at(-1).tabProperties.tabId}`);
+  assert.deepEqual(parent().at(-1).body.kids.filter((k) => k.heading).map((k) => k.text), ["January 2027", "This month's deliverables", "Work done", "Results or report link", "Waiting on", "Notes for the month"]);
+  assert.equal(own(m).length, 3); assert.deepEqual(folders(), ["2027-01 January"]);
+
+  // a list edited in Settings changes the next month only, and a tab the team made is used as it is
+  setLists(["Rank check", "Report", "Backlinks"]);
+  await call("POST", "/checklists/add-to-projects", { added: [{ list: "SEO", type: "", steps: ["Backlinks"] }] });
+  const theirs = tab("February 2027"); theirs.body.appendParagraph("Ours"); parent().push(theirs);
+  m = await addMonth("2027-02");
+  assert.equal(own(m).filter((t) => t.startsWith("2027-01")).length, 3); assert.equal(own(m).filter((t) => t.startsWith("2027-02")).length, 4);
+  assert.equal(parent().length, 7); assert.equal(theirs.body.getText(), "\nOurs");
+  assert.ok(m.data.project.months[0].tabUrl.endsWith(theirs.tabProperties.tabId));
+
+  // two people add March at the same moment: one set of tasks
+  await Promise.all([addMonth("2027-03"), addMonth("2027-03")]);
+  m = await addMonth("2027-03"); assert.equal(own(m).filter((t) => t.startsWith("2027-03")).length, 4); assert.equal(parent().length, 8);
+  // saving the month failed after its tasks were added: trying again doesn't double them
+  failAction = "updateProject"; assert.notEqual((await addMonth("2027-04")).status, 201); failAction = "";
+  m = await addMonth("2027-04"); assert.equal(own(m).filter((t) => t.startsWith("2027-04")).length, 4);
+
+  // a task typed into a month stays there; removing the month leaves the others, and it can be added again
+  await call("POST", `/projects/${id}/tasks`, { category: "SEO", name: "Extra", month: "2027-03" });
+  assert.equal((await call("POST", `/projects/${id}/tasks`, { category: "SEO", name: "Extra", month: "2027-09" })).status, 404);
+  m = await call("DELETE", `/projects/${id}/months/2027-03`);
+  assert.deepEqual(m.data.project.months.map((x) => x.month), ["2027-04", "2027-02", "2027-01"]); assert.equal(own(m).filter((t) => t.startsWith("2027-03")).length, 0);
+  m = await addMonth("2027-03"); assert.equal(own(m).filter((t) => t.startsWith("2027-03")).length, 4); assert.equal(parent().length, 9);
+  assert.equal(folders().length, 4);
+  // ticking works on month tasks, and a removed list from the project leaves the months alone
+  const t = m.data.project.tasks.find((x) => x.month === "2027-03");
+  m = { data: { project: (await call("PATCH", `/projects/${id}/tasks/${t.id}`, { done: true })).data } };
+  assert.equal(m.data.project.months.find((x) => x.month === "2027-03").done, 1);
 }
 
 // form rules: what is filled in, and what the "update the project too?" notice offers

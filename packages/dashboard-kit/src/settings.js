@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GlobalSettings } from "@overseer/settings/api-keys";
 import { recheckSettings } from "@overseer/settings/missing-settings";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleHelp, Trash2 } from "lucide-react";
 import { Button } from "@overseer/ui/button";
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@overseer/ui/dialog";
 import { Input } from "@overseer/ui/input";
 import { SettingsTabs } from "@overseer/ui/settings-tabs";
 import { toast } from "@overseer/ui/sonner";
 import { Textarea } from "@overseer/ui/textarea";
 import { api } from "./api.js";
-import { draftChanges, fromDraft, missingItems, newList, newPart, newRow, toDraft } from "./checklists.js";
+import { draftChanges, fromDraft, missingItems, newList, newPart, newRow, retainersLosing, toDraft } from "./checklists.js";
 import { PROJECT_FOLDERS } from "./drive-folders.js";
 import { Field, Group, Hint, Panel, Problem } from "./parts.js";
 import { plural, toText } from "./text.js";
@@ -59,7 +60,7 @@ const quoted = (steps) => steps.map((x) => `"${x}"`).join(", ");
 const listLabel = (a) => (a.type ? `${a.list}: ${a.type}` : a.list);
 
 // What a save does to the lists and to current projects, shown before it happens.
-function SaveSummary({ changes, targets }) {
+function SaveSummary({ changes, targets, losing }) {
   const { added, deleted, removed, renamed } = changes;
   return (
     <span className="grid max-h-[50vh] gap-3 overflow-y-auto">
@@ -70,6 +71,7 @@ function SaveSummary({ changes, targets }) {
           <span>{targets.length
             ? `Also added, not ticked, to ${plural(targets.length, "current project")}: ${targets.map((x) => x.project.name).join(", ")}. Nothing is sent to Trello.`
             : "No current project needs them, so only new projects get them."}</span>
+          <span>Retainers that repeat a list get its new items from the next month you add.</span>
         </span>
       )}
       {(deleted.length > 0 || removed.length > 0) && (
@@ -87,7 +89,33 @@ function SaveSummary({ changes, targets }) {
           <span>Current projects keep the old name, so they won't get items you add to it later.</span>
         </span>
       )}
+      {losing.length > 0 && (
+        <span className="grid gap-1">
+          <strong className="font-medium text-foreground">Retainers to update</strong>
+          <span>{losing.map((p) => p.name).join(", ")} {losing.length > 1 ? "repeat" : "repeats"} a list you deleted or renamed. Pick the list again in the project settings before adding the next month.</span>
+        </span>
+      )}
     </span>
+  );
+}
+
+// The rules for lists, behind a button so they don't push the lists down.
+function ListsHelp() {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" className="-ml-2 justify-self-start text-muted-foreground"><CircleHelp aria-hidden />How do Lists work?</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>How do Lists work?</DialogTitle>
+        <DialogDescription>
+          Use these lists once on a project, or every month on a retainer. A new item is also added to current projects that use the list, not ticked.
+          Finished projects are left alone. Deleting or renaming an item only affects new projects. Retainers get every change from the next month you add.
+          To bring a project fully up to date, remove the list from that project and add it again. Nothing changes until you save.
+        </DialogDescription>
+        <div className="flex justify-end"><DialogClose asChild><Button type="button" variant="outline">Close</Button></DialogClose></div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -121,7 +149,7 @@ function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
   const ask = () => {
     const changes = draftChanges(settings.lists, lists);
     if (!Object.values(changes).some((x) => x.length)) return save([]);
-    setAsking({ changes, targets: missingItems(projects, fromDraft(lists), changes.added) });
+    setAsking({ changes, targets: missingItems(projects, fromDraft(lists), changes.added), losing: retainersLosing(projects, changes) });
   };
 
   // The first three tabs are one form, so Save settings saves all of them.
@@ -144,18 +172,14 @@ function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
       tabs={[
         { id: "checklists", label: "Checklists", content: page(
           <>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          These are the starting to-do lists for new projects. A new item is also added to current projects that use the list, not ticked.
-          Finished projects are left alone. Deleting or renaming an item only affects new projects. To bring a project fully up to date, remove
-          the list from that project and add it again. Nothing changes until you save.
-        </p>
+        <ListsHelp />
         {lists.map((l, i) => (
           <Panel key={l.key} inset>
             <div className="flex flex-wrap items-center gap-2">
               {i === 0 ? (
                 <strong className="flex-1 font-medium">{l.name} <Hint>(every project)</Hint></strong>
               ) : (
-                <Input type="text" className="min-w-40 flex-1" value={l.name} onChange={(e) => update(i, { name: e.target.value })} aria-label="Category name" maxLength={40} />
+                <Input type="text" className="min-w-40 flex-1" value={l.name} onChange={(e) => update(i, { name: e.target.value })} aria-label="List name" maxLength={40} />
               )}
               <Hint>{l.typed ? plural(l.parts.length, "type") : plural(l.parts[0].items.length, "task")}</Hint>
               {i > 0 && (
@@ -182,7 +206,7 @@ function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
             {l.typed && <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => update(i, { parts: [...l.parts, newPart()] })}>Add a type</Button>}
           </Panel>
         ))}
-        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setLists([...lists, newList()])}>Add a category</Button>
+        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setLists([...lists, newList()])}>Add a list</Button>
         {asking && (
           <ConfirmDialog open onOpenChange={() => setAsking(null)} title="Save these checklist changes?" confirmLabel="Save changes"
             description={<SaveSummary {...asking} />} onConfirm={async () => { await save(asking.changes.added); setAsking(null); }} />

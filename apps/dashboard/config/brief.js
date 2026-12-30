@@ -314,3 +314,23 @@ export function projectTab(a) {
     ],
   };
 }
+
+/** A retainer's tab for one month, under the project's tab. */
+export function monthTab(title) {
+  return {
+    title,
+    blocks: [
+      { heading: title },
+      { label: "This month's deliverables" },
+      grid(["Deliverable", "Owner", "Due date", "Done or not"], ["", "", ""]),
+      { label: "Work done" },
+      items(""),
+      { label: "Results or report link" },
+      items(""),
+      { label: "Waiting on" },
+      items(""),
+      { label: "Notes for the month" },
+      items(""),
+    ],
+  };
+}

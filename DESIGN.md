@@ -134,6 +134,9 @@ Use the component from `packages/ui` before writing a new one.
 - **Status:** `StatusDot` plus a word, never a dot alone.
 - **Counts on tabs:** `CountBadge`, a small 16px high pill, with 16px between tabs.
 - **Task lists of a project:** line tabs, one per list, each with a count badge of the tasks not done yet. No badge at 0.
+- **Months of a retainer:** the same line tabs in their own card above the project's lists, newest first, each with a count
+  badge. A month's lists sit under each other inside it, each with its owner and count.
+- **Retainer bar:** same shape as the missing settings banner and under it, with a black calendar icon. Only in the dashboard.
 - **Adding to a grid of cards:** a dashed card of the same size at the end, as well as the button in the top bar.
 - **New scan:** `ScanComposer`, with `ScanSettings` behind Custom scan. The notice and the asterisk show only
   when the scan differs from the defaults.
@@ -143,6 +146,7 @@ Use the component from `packages/ui` before writing a new one.
 - **Missing settings:** `MissingSettings` sits under the top bar of every screen while a key or link is missing. One
   item shows right away. Two or more fold into one line with See details, which opens a divider and one compact
   row per item, its button on the right. It has no close button on purpose.
+- **Long explanations:** behind a ghost button with a question mark icon, such as "How do Lists work?", that opens a dialog.
 - **Buttons:** black for the main action, outline for the rest. Icons come from `lucide-react`.
 - **Icon buttons:** outline, 32px square (36px on touch screens), always with an `aria-label`.
 - **Inputs:** a visible label above, a gray border, and a 3px focus ring.
