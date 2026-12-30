@@ -10,6 +10,7 @@ import { Button } from "@overseer/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@overseer/ui/card";
 import { Checkbox } from "@overseer/ui/checkbox";
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog";
+import { CountBadge } from "@overseer/ui/count-badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@overseer/ui/dropdown-menu";
 import { Input } from "@overseer/ui/input";
 import { PageTitle } from "@overseer/ui/page-title";
@@ -411,7 +412,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
                   <button key={x.name} type="button" aria-pressed={on} onClick={() => setList(x.name)}
                     className={cn("-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-sm font-medium outline-none focus-visible:bg-accent", on ? "border-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                     {x.name}
-                    {pending > 0 && <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs tabular-nums", on ? "bg-primary text-primary-foreground" : "bg-secondary")}>{pending}<span className="sr-only"> not done</span></span>}
+                    <CountBadge count={pending} active={on} label="not done" />
                   </button>
                 );
               })}

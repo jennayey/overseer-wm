@@ -12,6 +12,7 @@ import {
 import { Badge } from "@overseer/ui/badge"
 import { Button } from "@overseer/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@overseer/ui/card"
+import { CountBadge } from "@overseer/ui/count-badge"
 import { BarActions } from "@overseer/ui/suite-header"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@overseer/ui/dropdown-menu"
 import { toast } from "@overseer/ui/sonner"
@@ -201,13 +202,9 @@ export function ReportView({
               {CATEGORY_TABS.map((c) => {
                 const count = c.id === "all" ? byTab.length : byTab.filter((i) => i.category === c.id).length
                 return (
-                  <TabsTrigger key={c.id} value={c.id} className="flex-none px-0.5 after:bottom-0!">
+                  <TabsTrigger key={c.id} value={c.id} className="flex-none border-0 px-0 after:bottom-0!">
                     {c.label}
-                    {count > 0 && (
-                      <Badge variant={category === c.id ? "default" : "secondary"} className="px-1.5 tabular-nums">
-                        {count}
-                      </Badge>
-                    )}
+                    <CountBadge count={count} active={category === c.id} />
                   </TabsTrigger>
                 )
               })}

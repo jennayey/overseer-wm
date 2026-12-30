@@ -131,6 +131,7 @@ Use the component from `packages/ui` before writing a new one.
 - **Findings in a Seekr report:** line tabs per category, with a count badge unless it is 0, then `ListToolbar` with the
   status and level filters.
 - **Status:** `StatusDot` plus a word, never a dot alone.
+- **Counts on tabs:** `CountBadge`, a small 16px high pill, with 16px between tabs.
 - **Task lists of a project:** line tabs, one per list, each with a count badge of the tasks not done yet. No badge at 0.
 - **Adding to a grid of cards:** a dashed card of the same size at the end, as well as the button in the top bar.
 - **New scan:** `ScanComposer`, with `ScanSettings` behind Custom scan. The notice and the asterisk show only
