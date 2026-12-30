@@ -103,7 +103,7 @@ export function MissingSettings({ app }: { app: SuiteAppId }) {
   return (
     <section aria-label="Missing settings" className="mx-4 rounded-lg border bg-muted/50 px-4 py-2 text-sm sm:mx-8">
       <div className="flex min-h-8 items-center gap-3">
-        <TriangleAlert aria-hidden className="size-4 shrink-0" />
+        <TriangleAlert aria-hidden className="size-5 shrink-0 fill-yellow-400" />
         <p className="min-w-0 flex-1 font-medium">{folds ? `${rows.length} API keys or links are missing` : "An API key or link is missing"}</p>
         {folds && (
           <Button variant="outline" size="sm" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
@@ -112,7 +112,7 @@ export function MissingSettings({ app }: { app: SuiteAppId }) {
           </Button>
         )}
       </div>
-      <ul id={listId} hidden={folds && !open} className={cn("grid gap-1 pl-7 [&[hidden]]:hidden", folds && "mt-2 border-t pt-2 pl-0")}>
+      <ul id={listId} hidden={folds && !open} className={cn("grid gap-1 pl-8 [&[hidden]]:hidden", folds && "mt-2 border-t pt-2 pl-0")}>
         {rows.map((row) => (
           <li key={row.name} className="flex min-h-7 items-center justify-between gap-4">
             <span className="min-w-0 text-muted-foreground wrap-anywhere">
