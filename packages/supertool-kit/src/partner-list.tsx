@@ -5,6 +5,7 @@ import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
+import { useUnsavedChanges } from "@overseer/ui/unsaved-changes"
 import { imgUrl } from "./base-path.ts"
 import { attempt, call } from "./client.ts"
 import { newProposalData } from "./proposals/defaults.ts"
@@ -81,6 +82,7 @@ export function PartnerList({ partners, onSaved }: { partners: Partner[]; onSave
 
 function PartnerEditor({ value, onSave, onCancel }: { value: Partner; onSave: (p: Partner) => Promise<void>; onCancel: () => void }) {
   const [partner, setPartner] = useState(value)
+  const leave = useUnsavedChanges(partner)
   const [busy, setBusy] = useState(false)
   const pages = useMemo(() => {
     const data = newProposalData("audit")
@@ -109,7 +111,7 @@ function PartnerEditor({ value, onSave, onCancel }: { value: Partner; onSave: (p
           <Button type="submit" disabled={busy || !partner.name.trim()}>
             {busy ? "Saving" : "Save"}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button type="button" variant="outline" onClick={() => leave(onCancel)}>
             Cancel
           </Button>
         </div>

@@ -10,6 +10,7 @@ import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { BarActions } from "@overseer/ui/suite-header"
 import { toast } from "@overseer/ui/sonner"
+import { leaveForm, useUnsavedChanges } from "@overseer/ui/unsaved-changes"
 import { messageOf, send } from "@overseer/settings/send"
 
 function Avatar({ name }: { name: string }) {
@@ -96,7 +97,7 @@ export function TeamTab({ initial }: { initial: Teammate[] }) {
         <p className="text-sm text-muted-foreground">No teammates yet.</p>
       )}
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+      <Dialog open={editOpen} onOpenChange={() => leaveForm(FORM, () => setEditOpen(false))}>
         <DialogContent>
           <TeammateForm teammate={editing} onSaved={saved} />
         </DialogContent>
@@ -113,17 +114,20 @@ export function TeamTab({ initial }: { initial: Teammate[] }) {
   )
 }
 
+const FORM = "teammate"
+
 function TeammateForm({ teammate, onSaved }: { teammate: Teammate | null; onSaved: (t: Teammate) => void }) {
   const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({ name: teammate?.name ?? "", email: teammate?.email ?? "", role: teammate?.role ?? "" })
+  useUnsavedChanges(form, { id: FORM })
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const body = Object.fromEntries(new FormData(event.currentTarget))
     setSaving(true)
     try {
       const { teammate: next } = teammate
-        ? await send<{ teammate: Teammate }>("PATCH", `/api/team/${teammate.id}`, body)
-        : await send<{ teammate: Teammate }>("POST", "/api/team", body)
+        ? await send<{ teammate: Teammate }>("PATCH", `/api/team/${teammate.id}`, form)
+        : await send<{ teammate: Teammate }>("POST", "/api/team", form)
       onSaved(next)
     } catch (err) {
       toast.error("Teammate not saved", { description: messageOf(err) })
@@ -143,7 +147,7 @@ function TeammateForm({ teammate, onSaved }: { teammate: Teammate | null; onSave
       </div>
       <div className="grid gap-2">
         <Label htmlFor="teammate-name">Name</Label>
-        <Input id="teammate-name" name="name" defaultValue={teammate?.name} maxLength={200} autoComplete="off" required />
+        <Input id="teammate-name" name="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={200} autoComplete="off" required />
       </div>
       <div className="grid gap-2">
         <Label htmlFor="teammate-email">Email</Label>
@@ -151,7 +155,8 @@ function TeammateForm({ teammate, onSaved }: { teammate: Teammate | null; onSave
           id="teammate-email"
           name="email"
           type="email"
-          defaultValue={teammate?.email}
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
           maxLength={200}
           autoComplete="off"
           required
@@ -159,7 +164,7 @@ function TeammateForm({ teammate, onSaved }: { teammate: Teammate | null; onSave
       </div>
       <div className="grid gap-2">
         <Label htmlFor="teammate-role">Role</Label>
-        <Input id="teammate-role" name="role" defaultValue={teammate?.role} maxLength={200} autoComplete="off" />
+        <Input id="teammate-role" name="role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} maxLength={200} autoComplete="off" />
       </div>
       <Button type="submit" disabled={saving} className="justify-self-end">
         Save

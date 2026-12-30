@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { Textarea } from "@overseer/ui/textarea"
+import { useUnsavedChanges } from "@overseer/ui/unsaved-changes"
 import { attempt, call } from "./client.ts"
 import { setByPath } from "./proposals/edit.ts"
 import { blankCampaign, blankCase, CASE_TYPE_LABELS, caseStudyPages } from "./proposals/render-case.ts"
@@ -87,6 +88,7 @@ export function CaseLibrary({ cases, onSaved }: { cases: CaseStudy[]; onSaved: (
 }
 
 function CaseEditor({ value, onChange, onSave, onCancel, busy }: { value: CaseStudy; onChange: (c: CaseStudy) => void; onSave: () => void; onCancel: () => void; busy: boolean }) {
+  const leave = useUnsavedChanges(value)
   const pages = useMemo(() => caseStudyPages(value, { id: value.id ?? "new", edit: false, cv: "", footer: "", label: "CASE STUDY" }), [value])
   const set = (path: string, v: unknown) => {
     const next = structuredClone(value)
@@ -130,7 +132,7 @@ function CaseEditor({ value, onChange, onSave, onCancel, busy }: { value: CaseSt
           <Button type="submit" disabled={busy || !value.name.trim()}>
             {busy ? "Saving" : "Save"}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button type="button" variant="outline" onClick={() => leave(onCancel)}>
             Cancel
           </Button>
         </div>

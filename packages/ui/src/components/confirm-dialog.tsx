@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { AlertDialog } from "radix-ui"
+import { useReturnFocus } from "../lib/return-focus"
 import { Button } from "./button"
 
 /**
@@ -14,6 +15,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Cancel",
   onConfirm,
 }: {
   open: boolean
@@ -21,9 +23,11 @@ export function ConfirmDialog({
   title: string
   description: React.ReactNode
   confirmLabel: string
+  cancelLabel?: string
   onConfirm: () => Promise<void>
 }) {
   const [busy, setBusy] = React.useState(false)
+  const returnFocus = useReturnFocus()
 
   async function confirm() {
     setBusy(true)
@@ -40,6 +44,7 @@ export function ConfirmDialog({
         <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <AlertDialog.Content
           data-slot="confirm-dialog"
+          {...returnFocus}
           className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl border bg-card p-6 shadow-lg outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-md"
         >
           <div className="grid gap-2">
@@ -51,7 +56,7 @@ export function ConfirmDialog({
           <div className="flex justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button variant="outline" disabled={busy}>
-                Cancel
+                {cancelLabel}
               </Button>
             </AlertDialog.Cancel>
             <Button variant="destructive" disabled={busy} onClick={confirm}>

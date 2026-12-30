@@ -7,6 +7,7 @@ import { useProjects } from "@overseer/projects/use-scan-project"
 import { Button } from "@overseer/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@overseer/ui/dialog"
 import { toast } from "@overseer/ui/sonner"
+import { useUnsavedChanges } from "@overseer/ui/unsaved-changes"
 
 const message = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong.")
 
@@ -40,6 +41,13 @@ export function SaveProposalDialog({ open, onClose, proposalId, auditId, partner
     }
   }, [open, linkId])
 
+  const leave = useUnsavedChanges(open ? picked : "", { saved: open ? (linked ?? "") : "" })
+  const close = () =>
+    leave(() => {
+      setPicked(linked ?? "")
+      onClose()
+    })
+
   const project = projects?.find((p) => p.id === picked)
   const ready = linked !== null && projects !== null
   // Its project was removed from the dashboard, so another one has to be picked.
@@ -65,7 +73,7 @@ export function SaveProposalDialog({ open, onClose, proposalId, auditId, partner
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && close()}>
       <DialogContent>
         <div className="grid gap-1">
           <DialogTitle>Save to Drive</DialogTitle>
@@ -92,7 +100,7 @@ export function SaveProposalDialog({ open, onClose, proposalId, auditId, partner
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+          <Button type="button" variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button type="button" onClick={save} disabled={!ready || missing || busy}>

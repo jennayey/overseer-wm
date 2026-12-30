@@ -353,6 +353,28 @@ assert.equal((await call("POST", "/api/library", { name: " " })).status, 400);
 }
 
 // bad ids
+// ---- renaming a project ----
+{
+  const keep = JSON.stringify(driveData);
+  const made = async (name) => (await call("POST", "/api/projects", { name, createDrive: false })).data;
+  const a = await made("First name"), b = await made("Other one");
+  const rename = (p, name) => call("PATCH", `/api/projects/${p.id}`, { name });
+  assert.equal((await rename(a, " ")).status, 400);
+  assert.equal((await rename(a, "other ONE")).status, 409);
+  assert.equal((await rename(a, "First Name")).data.name, "First Name", "only the capitals changed");
+  // Without a folder in Drive the old name is free again.
+  assert.equal((await rename(a, "Second | name")).data.name, "Second - name");
+  assert.equal((await rename(b, "First name")).status, 200);
+  // With one, a new project of that name would end up in the same folder.
+  await call("PATCH", `/api/projects/${b.id}`, { driveFolderUrl: "https://drive.google.com/drive/folders/abcdefghij1" });
+  assert.equal((await rename(b, "Third name")).data.driveFolderUrl, "https://drive.google.com/drive/folders/abcdefghij1");
+  let x = await call("POST", "/api/projects", { name: "first name", createDrive: false });
+  assert.equal(x.status, 409); assert.match(x.data.error, /Third name/);
+  assert.equal((await rename(a, "First name")).status, 409);
+  assert.equal((await rename(b, "First name")).status, 200, "it can have its own old name back");
+  driveData = JSON.parse(keep);
+}
+
 assert.equal((await call("PATCH", "/api/projects/zz", {})).status, 400);
 assert.equal((await call("PATCH", "/api/projects/aaaaaaaa-0000", {})).status, 404);
 assert.equal((await call("PATCH", `/api/projects/${proj.id}/tasks/nope`, { done: true })).status, 404);

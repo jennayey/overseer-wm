@@ -21,6 +21,7 @@ import { StatusDot } from "@overseer/ui/status-dot";
 import { BarActions, BarSwitcher, SuiteShell } from "@overseer/ui/suite-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@overseer/ui/table";
 import { Textarea } from "@overseer/ui/textarea";
+import { leaveForm, useUnsavedChanges } from "@overseer/ui/unsaved-changes";
 import { cn } from "@overseer/ui/utils";
 import { shownDate } from "../../lib/brief.js";
 import { STATUSES, STATUS_LABELS, clientLinks } from "../../lib/clients.js";
@@ -29,6 +30,7 @@ import { api } from "@overseer/dashboard-kit/api.js";
 import { DashboardSettings } from "@overseer/dashboard-kit/settings.js";
 import { plural, toText } from "@overseer/dashboard-kit/text.js";
 import { PLATFORMS, servicesLabel, toWebsite } from "../../lib/entry.js";
+import { DeleteProject, ProjectMenu } from "./project-menu.js";
 import { AddMonthDialog, MonthsPanel, RepeatingLists, RetainerAlert } from "./months.js";
 import { Check, Chips, Field, Group, Heading, Hint, Note, Panel, Problem } from "@overseer/dashboard-kit/parts.js";
 
@@ -143,25 +145,27 @@ export function ProjectCard({ p, general, client }) {
   // A retainer's repeating lists count too, once each.
   const services = [...new Set([...p.categories, ...(p.retainer ? p.monthly : [])].map((c) => c.name))].filter((name) => name !== general);
   return (
-    <Link href={`/projects/${p.id}`} aria-label={`Open ${p.name}`} className={cardLink}>
-      <Card className="h-full gap-2.5 py-3 shadow-none transition-colors group-hover:bg-accent/50">
-        <CardHeader className="px-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <CardTitle className="min-w-0 leading-snug wrap-anywhere">{p.name}</CardTitle>
-            <span className="flex max-w-3/5 flex-wrap justify-end gap-1.5">
-              <StatusPill status={p.status} />
-              {p.retainer && <Badge variant="outline">Retainer</Badge>}
-              <ServiceTag services={p.services} />
-              <PlatformTag p={p} />
-            </span>
-          </div>
-          {client && <CardDescription>{p.client || "No client name"}</CardDescription>}
-        </CardHeader>
-        <CardContent className="mt-auto flex flex-wrap gap-1.5 px-3.5">
-          {services.length ? services.map((name) => <Badge key={name} variant="secondary">{name}</Badge>) : <Hint>General only</Hint>}
-        </CardContent>
-      </Card>
-    </Link>
+    // The link covers the whole card, and the menu sits on top of it.
+    <Card className="relative h-full gap-2.5 py-3 shadow-none transition-colors has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50 has-[a:hover]:bg-accent/50">
+      <CardHeader className="px-3.5">
+        <div className="flex items-start gap-2">
+          <CardTitle className="min-w-0 flex-1 leading-snug wrap-anywhere">
+            <Link href={`/projects/${p.id}`} aria-label={`Open ${p.name}`} className="outline-none after:absolute after:inset-0 after:rounded-lg">{p.name}</Link>
+          </CardTitle>
+          <span className="flex max-w-3/5 flex-wrap justify-end gap-1.5">
+            <StatusPill status={p.status} />
+            {p.retainer && <Badge variant="outline">Retainer</Badge>}
+            <ServiceTag services={p.services} />
+            <PlatformTag p={p} />
+          </span>
+          <ProjectMenu project={p} className="relative z-10 -mt-0.5 -mr-1.5 -ml-1 pointer-coarse:-mt-1.5" />
+        </div>
+        {client && <CardDescription>{p.client || "No client name"}</CardDescription>}
+      </CardHeader>
+      <CardContent className="mt-auto flex flex-wrap gap-1.5 px-3.5">
+        {services.length ? services.map((name) => <Badge key={name} variant="secondary">{name}</Badge>) : <Hint>General only</Hint>}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -274,7 +278,7 @@ function PickClient({ p, clients, busy, onPick }) {
   );
 }
 
-function ClientSelect({ clients, value, onChange, ...props }) {
+export function ClientSelect({ clients, value, onChange, ...props }) {
   return (
     <Select value={value} onChange={(e) => onChange(e.target.value)} {...props}>
       <option value="" disabled>Pick a client</option>
@@ -346,7 +350,7 @@ function ProjectView({ project: p, clients, config, onRemoved, onReload, onChang
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <BarActions>
         {p.retainer && <Button variant="outline" size="sm" onClick={() => setAddingMonth(true)}>Add month</Button>}
-        <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>{editing ? "Close project settings" : "Edit project settings"}</Button>
+        <Button variant="outline" size="sm" onClick={() => leaveForm(SETTINGS_FORM, () => setEditing((v) => !v))}>{editing ? "Close project settings" : "Edit project settings"}</Button>
         {(p.briefUrl || client) && (
           <Button asChild variant="outline" size="sm">
             {p.briefUrl ? <a href={p.briefUrl} target="_blank" rel="noreferrer">Open brief</a> : <Link href={`/projects/${p.id}/brief`}>Create project brief</Link>}
@@ -513,6 +517,7 @@ function AddList({ config, unused, busy, onAdd }) {
   };
   const chooseType = (t) => { setType(t); setSteps(stepsFor(config, pick, t)); };
   const isCustom = pick === CUSTOM;
+  useUnsavedChanges([name, steps !== (pick && !isCustom ? stepsFor(config, pick, type) : "")]);
   const category = isCustom ? name.trim() : pick;
   const submit = (e) => {
     e.preventDefault();
@@ -553,23 +558,59 @@ function AddList({ config, unused, busy, onAdd }) {
   );
 }
 
+export function DateFields({ f, set }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Start date (optional)"><Input type="date" value={f.startDate} onChange={(e) => set("startDate", e.target.value)} /></Field>
+      <Field label="Due date (optional)"><Input type="date" value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} /></Field>
+    </div>
+  );
+}
+
 // Service work that repeats every month, and the dates. Shared by the new, edit and import forms.
 export function ProjectExtras({ f, set }) {
   return (
     <>
       <Check checked={f.retainer} onChange={(on) => set("retainer", on)}>Monthly retainer</Check>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Start date (optional)"><Input type="date" value={f.startDate} onChange={(e) => set("startDate", e.target.value)} /></Field>
-        <Field label="Due date (optional)"><Input type="date" value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} /></Field>
-      </div>
+      <DateFields f={f} set={set} />
     </>
   );
 }
 
+/** The services of a project that exists, and what changing them does to its task lists. */
+export function ServiceFields({ p, config, f, set }) {
+  const hasList = (s) => p.categories.some((c) => c.name.toLowerCase() === s.toLowerCase());
+  const newLists = f.services.filter((s) => !p.services.includes(s) && !hasList(s) && config.categories.includes(s) && !(f.retainer && f.monthly.some((x) => x.name === s)));
+  const keptLists = p.services.filter((s) => !f.services.includes(s) && hasList(s));
+  return (
+    <>
+      <Group label="Services (a new one adds its task list)">
+        <Chips options={[...new Set([...config.categories, ...p.services])]} value={f.services} onChange={(v) => set("services", v)} />
+        {newLists.map((s) => <TypePicker key={s} config={config} list={s} value={f.types[s] || config.types[s]?.[0]?.name} onChange={(t) => set("types", { ...f.types, [s]: t })} />)}
+        {newLists.length > 0 && <Hint>Saving adds {newLists.map((s) => { const n = countLines(stepsFor(config, s, f.types[s])); return `${s} (${n} task${n === 1 ? "" : "s"})`; }).join(", ")}. Nothing goes to Trello.</Hint>}
+        {keptLists.length > 0 && <Hint>The {keptLists.join(" and ")} {keptLists.length > 1 ? "lists and their" : "list and its"} tasks stay on this project. Only the tag changes.</Hint>}
+      </Group>
+      {f.services.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
+    </>
+  );
+}
+
+export function ProjectName({ p, value, onChange }) {
+  const kept = [p.driveFolderUrl && "Drive folder", p.briefTabId && "brief tab", p.tasks.some((t) => t.trello) && "Trello cards"].filter(Boolean);
+  return (
+    <Field label="Project name">
+      <Input type="text" value={value} onChange={(e) => onChange(e.target.value)} required maxLength={100} />
+      {value.trim() !== p.name && kept.length > 0 && <Hint>Only the dashboard changes. These keep the old name: {kept.join(", ")}.</Hint>}
+    </Field>
+  );
+}
+
+const SETTINGS_FORM = "project-settings";
+
 function EditProject({ p, clients, config, onSaved, onRemoved }) {
   const teamOptions = useMemo(() => [...new Set([...config.team, ...p.team])], [config.team, p.team]);
   const [f, setF] = useState({
-    services: p.services, types: {}, platform: p.platform, clientId: p.clientId, website: p.website, retainer: p.retainer, monthly: p.monthly, startDate: p.startDate, dueDate: p.dueDate, team: p.team, notes: p.notes,
+    name: p.name, services: p.services, types: {}, platform: p.platform, clientId: p.clientId, website: p.website, retainer: p.retainer, monthly: p.monthly, startDate: p.startDate, dueDate: p.dueDate, team: p.team, notes: p.notes,
     briefUrl: p.briefUrl, driveFolderUrl: p.driveFolderUrl,
     owners: Object.fromEntries(p.categories.map((c) => [c.name, c.owner || ""])),
     links: p.links.length ? p.links : [],
@@ -578,15 +619,8 @@ function EditProject({ p, clients, config, onSaved, onRemoved }) {
   const [err, setErr] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
-  const hasList = (s) => p.categories.some((c) => c.name.toLowerCase() === s.toLowerCase());
-  const newLists = f.services.filter((s) => !p.services.includes(s) && !hasList(s) && config.categories.includes(s) && !(f.retainer && f.monthly.some((x) => x.name === s)));
-  const keptLists = p.services.filter((s) => !f.services.includes(s) && hasList(s));
-
+  useUnsavedChanges(f, { id: SETTINGS_FORM });
   const [removing, setRemoving] = useState(false);
-  const remove = async () => {
-    setErr("");
-    try { await api(`/api/projects/${p.id}`, { method: "DELETE" }); onRemoved(); } catch (e) { setErr(e.message); setRemoving(false); }
-  };
 
   const save = async () => {
     setBusy(true); setErr("");
@@ -598,13 +632,8 @@ function EditProject({ p, clients, config, onSaved, onRemoved }) {
   return (
     <div className="grid gap-4 border-t pt-5">
       {err && <Problem>{err}</Problem>}
-      <Group label="Services (a new one adds its task list)">
-        <Chips options={[...new Set([...config.categories, ...p.services])]} value={f.services} onChange={(v) => set("services", v)} />
-        {newLists.map((s) => <TypePicker key={s} config={config} list={s} value={f.types[s] || config.types[s]?.[0]?.name} onChange={(t) => set("types", { ...f.types, [s]: t })} />)}
-        {newLists.length > 0 && <Hint>Saving adds {newLists.map((s) => { const n = countLines(stepsFor(config, s, f.types[s])); return `${s} (${n} task${n === 1 ? "" : "s"})`; }).join(", ")}. Nothing goes to Trello.</Hint>}
-        {keptLists.length > 0 && <Hint>The {keptLists.join(" and ")} {keptLists.length > 1 ? "lists and their" : "list and its"} tasks stay on this project. Only the tag changes.</Hint>}
-      </Group>
-      {f.services.includes("Website") && <PlatformField value={f.platform} onChange={(v) => set("platform", v)} />}
+      <ProjectName p={p} value={f.name} onChange={(v) => set("name", v)} />
+      <ServiceFields p={p} config={config} f={f} set={set} />
       {p.clientId && <Field label="Client"><ClientSelect className="w-full" clients={clients} value={f.clientId} onChange={(v) => set("clientId", v)} /></Field>}
       {f.clientId !== p.clientId && <Hint>Only the dashboard changes. Its Drive folder and brief tab stay where they are.</Hint>}
       <ProjectExtras f={f} set={set} />
@@ -624,12 +653,10 @@ function EditProject({ p, clients, config, onSaved, onRemoved }) {
       <Group label="Other links (logins doc, Figma, staging, GHL sub-account...)"><LinksEditor links={f.links} onChange={(v) => set("links", v)} /></Group>
       <Field label="Notes"><Textarea className="min-h-20" value={f.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={save} disabled={busy}>{busy ? "Saving..." : "Save project settings"}</Button>
-        <Button type="button" variant="ghost" onClick={() => setRemoving(true)} disabled={busy}>Remove project</Button>
+        <Button onClick={save} disabled={busy || !f.name.trim()}>{busy ? "Saving..." : "Save project settings"}</Button>
+        <Button type="button" variant="ghost" onClick={() => setRemoving(true)} disabled={busy}>Delete project</Button>
       </div>
-      <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Remove ${p.name} from the dashboard?`} confirmLabel="Remove project"
-        description="It won't show here or in Seekr and Supertool anymore. Its Trello cards and Drive folder stay, and its data is kept in the data file in Drive."
-        onConfirm={remove} />
+      <DeleteProject p={p} open={removing} onOpenChange={setRemoving} onDeleted={onRemoved} />
     </div>
   );
 }
@@ -705,6 +732,7 @@ function NewProject({ config, client, onCreated }) {
   };
 
   const signs = client.stage === "prospect" && f.status === "active";
+  useUnsavedChanges([f, custom, lists, types]);
 
   return (
     <form onSubmit={submit} className="mx-auto w-full max-w-3xl">
@@ -929,7 +957,7 @@ export function ProjectPage() {
   const removed = async () => {
     const path = project.clientId ? `/clients/${project.clientId}` : "/";
     await load();
-    flash(`Removed "${project.name}" from the dashboard.`, path);
+    flash(`Deleted "${project.name}" from the dashboard.`, path);
     router.push(path);
   };
   return <ProjectView key={project.id} project={project} clients={data.clients} config={config} onRemoved={removed} onReload={load} onChange={replaceProject} onLibrary={load} />;

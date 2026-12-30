@@ -14,6 +14,7 @@ import { Select } from "@overseer/ui/select";
 import { toast } from "@overseer/ui/sonner";
 import { Switch } from "@overseer/ui/switch";
 import { Textarea } from "@overseer/ui/textarea";
+import { useUnsavedChanges } from "@overseer/ui/unsaved-changes";
 import { Tooltip } from "@overseer/ui/tooltip";
 import { ALERTS, MAX_DAYS, MAX_NAME, NEW_MESSAGE, TIMES, WEEK, WEEKDAYS, chatParts, fill, tagsAll, textProblem, timeLabel, whenLabel } from "./alert-text.js";
 import { api } from "./api.js";
@@ -115,6 +116,7 @@ function EditDialog({ kind, alert, connected, onSave, onClose }) {
   const [value, setValue] = useState({ ...NEW_MESSAGE, ...alert, text: alert.text || ALERTS[kind].text });
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const leave = useUnsavedChanges(value);
   const box = useRef(null);
   const set = (fields) => setValue((v) => ({ ...v, ...fields }));
   const own = kind === "message";
@@ -140,7 +142,7 @@ function EditDialog({ kind, alert, connected, onSave, onClose }) {
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && leave(onClose)}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogTitle>{own ? (alert.id ? "Edit message" : "Add a message") : BUILT_IN[kind].name}</DialogTitle>
         <DialogDescription>{own ? "Overseer sends it on the days and at the time you pick." : BUILT_IN[kind].about}</DialogDescription>

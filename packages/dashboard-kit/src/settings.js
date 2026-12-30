@@ -11,6 +11,7 @@ import { Input } from "@overseer/ui/input";
 import { SettingsTabs } from "@overseer/ui/settings-tabs";
 import { toast } from "@overseer/ui/sonner";
 import { Textarea } from "@overseer/ui/textarea";
+import { useUnsavedChanges } from "@overseer/ui/unsaved-changes";
 import { api } from "./api.js";
 import { SpaceAlerts } from "./space-alerts.js";
 import { draftChanges, fromDraft, missingItems, newList, newPart, newRow, retainersLosing, toDraft } from "./checklists.js";
@@ -124,9 +125,12 @@ function Editor({ settings, projects, alerts, onSaved, onAlerts, embedded, tab, 
   const [team, setTeam] = useState(toText(settings.team));
   const [driveParent, setDriveParent] = useState(settings.driveParent || "");
   const [lists, setLists] = useState(() => toDraft(settings.lists));
+  const [saved, setSaved] = useState({ team, driveParent, lists });
   const [asking, setAsking] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+
+  useUnsavedChanges({ team, driveParent, lists }, { saved });
 
   const update = (i, fields) => setLists((ls) => ls.map((l, j) => (j === i ? { ...l, ...fields } : l)));
   const updatePart = (i, pi, fields) => update(i, { parts: lists[i].parts.map((p, j) => (j === pi ? { ...p, ...fields } : p)) });
@@ -142,6 +146,7 @@ function Editor({ settings, projects, alerts, onSaved, onAlerts, embedded, tab, 
     setBusy(true); setErr("");
     try {
       await api("/api/settings", { method: "PUT", body: { team, driveParent, lists: fromDraft(lists) } });
+      setSaved({ team, driveParent, lists });
       recheckSettings();
       await onSaved(added);
     } catch (e) { setErr(e.message); window.scrollTo(0, 0); } finally { setBusy(false); }
