@@ -12,7 +12,7 @@ import type { SettingSummary } from "./index.ts"
 import { recheckSettings } from "./missing-settings.tsx"
 import { messageOf, send } from "./send.ts"
 
-function status(s: SettingSummary) {
+function status(s: Secret) {
   if (s.source === "none") return "Not set"
   return `Ends in ${s.hint}${s.source === "env" ? " (from an environment variable)" : ""}`
 }
@@ -75,8 +75,44 @@ function KeyBadge({ on }: { on: boolean }) {
   )
 }
 
-/** One API key. It saves on Enter or when you leave the field; Escape drops what you typed. */
+/** One API key. */
 function KeyField({ initial }: { initial: SettingSummary }) {
+  return (
+    <SecretField
+      id={initial.key}
+      label={initial.label}
+      noun="Key"
+      initial={initial}
+      removeNote="Tools that use this key stop working until you add a new one, unless an environment variable is set."
+      store={async (value) =>
+        (await send<{ setting: SettingSummary }>("POST", "/api/settings", { key: initial.key, value })).setting
+      }
+    />
+  )
+}
+
+type Secret = Pick<SettingSummary, "source" | "hint">
+
+/**
+ * A secret that is hidden once saved. It saves on Enter or when you leave the field; Escape drops what you
+ * typed. `store` saves the value ("" removes it) and returns what may be shown of it.
+ */
+export function SecretField({
+  id,
+  label,
+  noun,
+  initial,
+  removeNote,
+  store: storeValue,
+}: {
+  id: string
+  label: string
+  /** What the toasts call it, such as Key. */
+  noun: string
+  initial: Secret
+  removeNote: string
+  store: (value: string) => Promise<Secret>
+}) {
   const [setting, setSetting] = useState(initial)
   const [value, setValue] = useState("")
   const [saving, setSaving] = useState(false)
@@ -86,24 +122,20 @@ function KeyField({ initial }: { initial: SettingSummary }) {
   const typed = useRef(false)
 
   async function store(next: string, done: string) {
-    const { setting: saved } = await send<{ setting: SettingSummary }>("POST", "/api/settings", {
-      key: setting.key,
-      value: next,
-    })
-    setSetting(saved)
+    setSetting(await storeValue(next))
     recheckSettings()
-    toast.success(done, { description: setting.label })
+    toast.success(done, { description: label })
   }
 
   async function save() {
     if (!typed.current || !value.trim() || saving) return
     setSaving(true)
     try {
-      await store(value, "Key saved")
+      await store(value, `${noun} saved`)
       setValue("")
       typed.current = false
     } catch (err) {
-      toast.error("Key not saved", { description: messageOf(err) })
+      toast.error(`${noun} not saved`, { description: messageOf(err) })
     } finally {
       setSaving(false)
     }
@@ -111,24 +143,24 @@ function KeyField({ initial }: { initial: SettingSummary }) {
 
   async function remove() {
     try {
-      await store("", "Key removed")
+      await store("", `${noun} removed`)
       setConfirming(false)
     } catch (err) {
-      toast.error("Key not removed", { description: messageOf(err) })
+      toast.error(`${noun} not removed`, { description: messageOf(err) })
     }
   }
 
   return (
     <div className="grid gap-2">
       <div className="flex h-6 items-center gap-2">
-        <Label htmlFor={setting.key}>{setting.label}</Label>
+        <Label htmlFor={id}>{label}</Label>
         <KeyBadge on={setting.source !== "none"} />
         {setting.source === "saved" ? (
           <Button
             variant="link"
             size="xs"
             className="ml-auto px-0 text-muted-foreground"
-            aria-label={`Remove ${setting.label}`}
+            aria-label={`Remove ${label}`}
             onClick={() => setConfirming(true)}
           >
             Remove
@@ -136,7 +168,7 @@ function KeyField({ initial }: { initial: SettingSummary }) {
         ) : null}
       </div>
       <Input
-        id={setting.key}
+        id={id}
         type="password"
         autoComplete="new-password"
         data-1p-ignore
@@ -157,8 +189,8 @@ function KeyField({ initial }: { initial: SettingSummary }) {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Remove the ${setting.label}?`}
-        description="Tools that use this key stop working until you add a new one, unless an environment variable is set."
+        title={`Remove the ${label}?`}
+        description={removeNote}
         confirmLabel="Remove"
         onConfirm={remove}
       />

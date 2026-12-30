@@ -12,6 +12,7 @@ import { SettingsTabs } from "@overseer/ui/settings-tabs";
 import { toast } from "@overseer/ui/sonner";
 import { Textarea } from "@overseer/ui/textarea";
 import { api } from "./api.js";
+import { SpaceAlerts } from "./space-alerts.js";
 import { draftChanges, fromDraft, missingItems, newList, newPart, newRow, retainersLosing, toDraft } from "./checklists.js";
 import { PROJECT_FOLDERS } from "./drive-folders.js";
 import { Field, Group, Hint, Panel, Problem } from "./parts.js";
@@ -119,7 +120,7 @@ function ListsHelp() {
   );
 }
 
-function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
+function Editor({ settings, projects, alerts, onSaved, onAlerts, embedded, tab, onTab }) {
   const [team, setTeam] = useState(toText(settings.team));
   const [driveParent, setDriveParent] = useState(settings.driveParent || "");
   const [lists, setLists] = useState(() => toDraft(settings.lists));
@@ -224,6 +225,7 @@ function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
         </Group>
         <Hint>New projects go in the client&rsquo;s own folder. Clients who haven&rsquo;t signed yet wait in _prospects. Folders you already have stay as they are.</Hint></>
         ) },
+        { id: "alerts", label: "Space Alerts", content: <SpaceAlerts initial={alerts} onSaved={onAlerts} /> },
         ...(embedded ? [] : [{ id: "global", label: "Global", content: <GlobalSettings /> }]),
       ]}
     />
@@ -234,7 +236,7 @@ function Editor({ settings, projects, onSaved, embedded, tab, onTab }) {
  * The dashboard's own settings, without loading them. The settings page of the home app shows them too
  * (`embedded`), without the Global tab, because that page already has the shared keys.
  */
-export function DashboardSettings({ settings, projects, initial, onDone, embedded = false }) {
+export function DashboardSettings({ settings, projects, alerts, initial, onDone, embedded = false }) {
   // Kept here because the editor starts again after a save, and should stay on the same tab.
   const [tab, setTab] = useState(initial);
   // New items that didn't reach every project, kept so they can be tried again.
@@ -267,7 +269,7 @@ export function DashboardSettings({ settings, projects, initial, onDone, embedde
           <Button variant="outline" size="sm" onClick={retry} disabled={busy}>{busy ? "Adding..." : "Try again"}</Button>
         </div>
       )}
-      <Editor key={JSON.stringify(settings)} settings={settings} projects={projects} onSaved={finish} embedded={embedded} tab={tab} onTab={setTab} />
+      <Editor key={JSON.stringify(settings)} settings={settings} projects={projects} alerts={alerts} onSaved={finish} onAlerts={onDone} embedded={embedded} tab={tab} onTab={setTab} />
     </>
   );
 }
@@ -290,7 +292,7 @@ export function EmbeddedDashboardSettings({ initial }) {
         </div>
       )}
       {data
-        ? <DashboardSettings embedded settings={data.settings} projects={data.projects} initial={initial} onDone={load} />
+        ? <DashboardSettings embedded settings={data.settings} projects={data.projects} alerts={data.alerts} initial={initial} onDone={load} />
         : !err && <p className="text-sm text-muted-foreground">Loading the dashboard settings...</p>}
     </div>
   );

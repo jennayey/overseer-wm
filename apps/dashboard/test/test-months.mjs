@@ -13,7 +13,8 @@ assert.equal(reminderDay("2027-01"), "2026-12-29"); // Tuesday
 assert.equal(reminderDay("2027-02"), "2027-01-29"); // Friday
 assert.equal(reminderDay("2027-06"), "2027-05-28"); // Saturday becomes Friday
 assert.equal(reminderDay("2027-09"), "2027-08-27"); // Sunday becomes Friday
-assert.deepEqual(["2026-12-28", "2026-12-29", "2026-12-31", "2027-01-01", "2027-01-28", "2027-01-29"].map(dueMonth), ["2026-12", "2027-01", "2027-01", "2027-01", "2027-01", "2027-02"]);
+assert.deepEqual(["2026-12-28", "2026-12-29", "2026-12-31", "2027-01-01", "2027-01-28", "2027-01-29"].map((day) => dueMonth(day)), ["2026-12", "2027-01", "2027-01", "2027-01", "2027-01", "2027-02"]);
+assert.deepEqual([reminderDay("2027-01", 5), dueMonth("2026-12-25", 5)], ["2026-12-25", "2027-01"]); // Sunday the 27th becomes Friday
 assert.deepEqual([daysToMonth("2027-01", "2026-12-30"), daysToMonth("2027-01", "2027-01-05")], [2, -4]);
 
 const make = (x) => _internal.normalizeProject({ id: "p", name: "P", retainer: true, status: "active", ...x });

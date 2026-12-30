@@ -4,5 +4,6 @@
     "deploymentEnabled": {
       "claude/**": false
     }
-  }
+  },
+  "crons": [{ "path": "/dashboard/api/cron/alerts", "schedule": "*/30 * * * *" }]
 }

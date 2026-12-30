@@ -69,3 +69,14 @@ See the Overseer README at the repo root: `pnpm dev` runs every app locally, and
 | `DRIVE_SCRIPT_URL` | From step 2 |
 | `DRIVE_SECRET` | From step 2 |
 | `TRELLO_LIST_NAME` | Optional, defaults to `Backlog` |
+| `OVERSEER_URL` | The home app's address, for links in alerts and the login page |
+| `CRON_SECRET` | Only for Google Chat alerts: 16 or more random letters and numbers |
+
+## Google Chat alerts (optional)
+
+One-way messages to one Google Chat space: a reminder before a new month for retainers without it, and a message when a
+project reaches 100% (in work hours), plus your own recurring messages. Paste the space's webhook link in **Settings > Space Alerts**; the steps are on that screen, and so are the texts and times. The link
+is a secret, so it is saved in the private data file in Drive and never shown again.
+
+Vercel calls `/dashboard/api/cron/alerts` every 30 minutes (`vercel.json`), so alerts go out even when nobody opens the
+dashboard. That needs `CRON_SECRET`, and only runs on the production deployment ([Vercel docs](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs)).
