@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { applyEdit } from "@overseer/supertool-kit/proposals/edit.ts"
 import { cleanSavedProposal, guessClientName, newProposalData } from "@overseer/supertool-kit/proposals/defaults.ts"
 import { buildPrompt, fieldsFromAnswer, sectionsToWrite } from "./generate.ts"
-import { blankCase } from "@overseer/supertool-kit/proposals/render-case.ts"
+import { blankCase, newCase, onlyOwnParts } from "@overseer/supertool-kit/proposals/render-case.ts"
 import { renderProposal } from "@overseer/supertool-kit/proposals/render.ts"
 import { cleanTheme, themeStyle } from "@overseer/supertool-kit/proposals/theme.ts"
 import type { ProposalSite, ProposalType } from "@overseer/supertool-kit/proposals/types.ts"
@@ -86,4 +86,10 @@ test("names and themes", () => {
   assert.equal(guessClientName("https://www.oak-hill.com"), "Oak Hill")
   assert.deepEqual(cleanTheme({ accent: "#05F", tint: "#fffff0", x: "#111111", dark: "url(x)" }), { accent: "#0055ff" })
   assert.equal(themeStyle({ theme: { accent: "#05f" } }), "--rpt-accent:#0055ff;")
+})
+
+test("a new case study saves only the parts of the category that was picked", () => {
+  for (const type of ["website", "organic", "ads"] as const) assert.deepEqual(onlyOwnParts({ ...newCase(), type }), blankCase(type))
+  const filled = { ...newCase(), type: "organic" as const, name: "Example", testimonial: "Great", description: "Posts", beforeImage: "pic", contentImage1: "pic2" }
+  assert.deepEqual(onlyOwnParts(filled), { ...blankCase("organic"), name: "Example", testimonial: "Great", description: "Posts", contentImage1: "pic2" })
 })
