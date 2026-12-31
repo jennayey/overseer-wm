@@ -92,6 +92,17 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
   const [confirm, setConfirm] = useState<"rewrite" | "delete" | null>(null)
   const { state, flush } = useAutosave(proposal.id, data)
 
+  // The bar on top shows the saved name, so load it again once a new name is saved.
+  const title = proposalTitle(type, data)
+  const barTitle = useRef(title)
+  useEffect(() => {
+    if (state !== "saved" || barTitle.current === title) return
+    barTitle.current = title
+    router.refresh()
+    // Only when a save ends: before that, the server still has the old name.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state])
+
   const partner = partners.find((p) => p.id === data.partnerId) ?? null
   const { pages, defaults } = useMemo(() => renderProposal(type, data, { site, partner }), [type, data, site, partner])
   const set = (patch: Partial<ProposalData>) => setData((d) => ({ ...d, ...patch }))
@@ -156,7 +167,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
     <div>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{proposalTitle(type, data)}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{title}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {PROPOSAL_TYPE_LABELS[type]}
             {proposal.auditId && (

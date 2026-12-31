@@ -106,7 +106,8 @@ Geist for everything, Geist Mono for code. Both load through `next/font`.
   its top switches between tools. Below it are the pages of the open tool, and Profile with Log out is at the
   bottom. On phones it is a drawer behind a menu button.
 - **Top bar:** one slim row. On the left, `BarSwitcher`: All scans or All clients on a list, or the name of the open
-  scan, client or project, to jump to another one. On the right, all of the page's buttons (`BarActions`), then the
+  scan, client or project, to jump to another one. A page about the open one adds its
+  name after it, such as "Client name / Proposal". On the right, all of the page's buttons (`BarActions`), then the
   tool's main button. On phones the page's buttons get their own row that scrolls sideways.
 - A button that acts on one row or one section stays on that row, next to what it acts on.
 - Every page, reports too, uses the full width with 16px side padding. Only settings forms and the new scan form are narrower.
