@@ -11,11 +11,12 @@ import { UnsavedChanges } from "./unsaved-changes"
 
 export type SuiteApp = "home" | "seekr" | "dashboard" | "supertool"
 
+// The names people see in the tool switcher. The ids and addresses keep the original names.
 const APPS = [
-  { id: "home", href: "/", label: "Overseer", Icon: House },
-  { id: "dashboard", href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
-  { id: "seekr", href: "/seekr", label: "Seekr", Icon: ScanSearch },
-  { id: "supertool", href: "/supertool", label: "Supertool", Icon: Gauge },
+  { id: "home", href: "/", label: "Dashboard", Icon: House },
+  { id: "dashboard", href: "/dashboard", label: "Clients and Projects", Icon: LayoutDashboard },
+  { id: "seekr", href: "/seekr", label: "Website QA", Icon: ScanSearch },
+  { id: "supertool", href: "/supertool", label: "Audits and Proposal", Icon: Gauge },
 ] as const
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>
