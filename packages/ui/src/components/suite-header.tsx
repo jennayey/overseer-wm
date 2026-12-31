@@ -198,7 +198,7 @@ export function BarActions({ children }: { children: ReactNode }) {
 export type SwitchItem = { href: string; label: string; hint?: string }
 
 /** The dropdown in the bar: the whole list, or the scan, client or project that is open, to jump to another. */
-export function BarSwitcher({ all, items, open, parent, Link }: { all: { href: string; label: string }; items: SwitchItem[]; /** The address of what is open. */ open?: string; parent?: SwitchItem; Link: LinkType }) {
+export function BarSwitcher({ all, items, open, parent, page, Link }: { all: { href: string; label: string }; items: SwitchItem[]; /** The address of what is open. */ open?: string; parent?: SwitchItem; /** What this page is about the open one, such as Proposal. Shown after the name. */ page?: string; Link: LinkType }) {
   const [shown, setShown] = useState(false)
   const [q, setQ] = useState("")
   const now = items.find((i) => i.href === open)
@@ -246,6 +246,14 @@ export function BarSwitcher({ all, items, open, parent, Link }: { all: { href: s
           </div>
         </PopoverContent>
       </Popover>
+      {page && (
+        <>
+          <span aria-hidden className="text-muted-foreground/60">/</span>
+          <span aria-current="page" className="shrink-0 px-2 text-muted-foreground">
+            {page}
+          </span>
+        </>
+      )}
     </div>
   )
 }
