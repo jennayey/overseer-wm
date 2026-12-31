@@ -3,7 +3,7 @@ import { AuditList } from "@/components/audit-list"
 import { withData } from "@/components/shell"
 import { listAudits, listIndustries, listLists, listPartners } from "@/lib/server/store"
 
-export const metadata = { title: "My scans · Supertool" }
+export const metadata = { title: "My scans · Audits and Proposals" }
 
 export default async function ScansPage() {
   return (

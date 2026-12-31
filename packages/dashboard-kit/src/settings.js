@@ -298,7 +298,7 @@ export function EmbeddedDashboardSettings({ initial }) {
       )}
       {data
         ? <DashboardSettings embedded settings={data.settings} projects={data.projects} alerts={data.alerts} initial={initial} onDone={load} />
-        : !err && <p className="text-sm text-muted-foreground">Loading the dashboard settings...</p>}
+        : !err && <p className="text-sm text-muted-foreground">Loading the Clients and Projects settings...</p>}
     </div>
   );
 }

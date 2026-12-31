@@ -2,7 +2,7 @@ import { NewAudit } from "@/components/new-audit"
 import { withData } from "@/components/shell"
 import { getChecklist, listIndustries, listLists, listPartners } from "@/lib/server/store"
 
-export const metadata = { title: "New scan · Supertool" }
+export const metadata = { title: "New scan · Audits and Proposals" }
 
 export default async function NewScanPage() {
   return withData(

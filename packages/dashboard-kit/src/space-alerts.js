@@ -43,7 +43,7 @@ function Help({ label, about, children }) {
 }
 
 const AlertsHelp = () => (
-  <Help label="What are space alerts?" about="Short messages that Overseer posts by itself in one Google Chat space, so the team doesn't have to open the dashboard to know.">
+  <Help label="What are space alerts?" about="Short messages that Overseer posts by itself in one Google Chat space, so the team doesn't have to open Clients and Projects to know.">
     <ul className="grid list-disc gap-1.5 pl-5 text-sm">
       <li>Two alerts come with Overseer. One reminds you to add the new month to your retainers. The other says when a project reaches 100%.</li>
       <li>You can add your own messages too, such as a reminder to fill in time logs. Pick the days and the time, and Overseer sends them.</li>
@@ -170,7 +170,7 @@ function EditDialog({ kind, alert, connected, onSave, onClose }) {
                 </Field>
                 <TimeField label="Time (Manila)" value={value.time} onChange={(time) => set({ time })} />
               </div>
-              <Hint>If that day is a weekend, it goes out the Friday before. The bar in the dashboard always shows 3 days before.</Hint>
+              <Hint>If that day is a weekend, it goes out the Friday before. The bar in Clients and Projects always shows 3 days before.</Hint>
             </div>
           )}
           {kind === "finished" && (
@@ -241,7 +241,7 @@ export function SpaceAlerts({ initial, onSaved }) {
           removeNote="Alerts stop until you add a link again. The webhook stays in the space until you delete it there." />
         <LinkHelp />
       </Panel>
-      {alerts.connected && !alerts.scheduled && <Note>Alerts that go out at a set time aren&rsquo;t running yet. In Vercel, add CRON_SECRET to the Dashboard project, with 16 or more random letters and numbers, then redeploy.</Note>}
+      {alerts.connected && !alerts.scheduled && <Note>Alerts that go out at a set time aren&rsquo;t running yet. In Vercel, add CRON_SECRET to the overseer-dashboard project, with 16 or more random letters and numbers, then redeploy.</Note>}
       <Panel>
         <div className="flex items-center justify-between gap-3">
           <Heading>Alerts</Heading>

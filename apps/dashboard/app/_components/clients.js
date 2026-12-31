@@ -254,7 +254,7 @@ export function ClientPage() {
           </div>
         )}
         <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Remove ${c.name}?`} confirmLabel="Remove client"
-          description="They won't show on the dashboard anymore. Nothing in Drive changes." onConfirm={remove} />
+          description="They won't show in Clients and Projects anymore. Nothing in Drive changes." onConfirm={remove} />
       </Panel>
 
       <div className="flex flex-wrap items-center gap-2 pt-2">

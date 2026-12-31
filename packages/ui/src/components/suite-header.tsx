@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { Check, ChevronsUpDown, Gauge, House, LayoutDashboard, LogOut, Menu, PanelLeft, ScanSearch, Search, UserRound, X } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { cn } from "../lib/utils"
+import { TOOL_NAMES } from "../tool-names"
 import { Button } from "./button"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { UnsavedChanges } from "./unsaved-changes"
@@ -12,10 +13,10 @@ import { UnsavedChanges } from "./unsaved-changes"
 export type SuiteApp = "home" | "seekr" | "dashboard" | "supertool"
 
 const APPS = [
-  { id: "home", href: "/", label: "Overseer", Icon: House },
-  { id: "dashboard", href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
-  { id: "seekr", href: "/seekr", label: "Seekr", Icon: ScanSearch },
-  { id: "supertool", href: "/supertool", label: "Supertool", Icon: Gauge },
+  { id: "home", href: "/", label: TOOL_NAMES.home, Icon: House },
+  { id: "dashboard", href: "/dashboard", label: TOOL_NAMES.dashboard, Icon: LayoutDashboard },
+  { id: "seekr", href: "/seekr", label: TOOL_NAMES.seekr, Icon: ScanSearch },
+  { id: "supertool", href: "/supertool", label: TOOL_NAMES.supertool, Icon: Gauge },
 ] as const
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>

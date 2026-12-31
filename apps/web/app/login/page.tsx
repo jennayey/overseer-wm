@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@over
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 
-export const metadata = { title: "Log in · Overseer" }
+export const metadata = { title: "Log in · Dashboard" }
 
 const MESSAGES: Record<string, string> = {
   wrong: "That password is not right. Try again.",
@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="flex flex-1 items-center justify-center px-4 py-16">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">Overseer</CardTitle>
+          <CardTitle className="text-xl">Dashboard</CardTitle>
           <CardDescription>Enter the team password to continue.</CardDescription>
         </CardHeader>
         <CardContent>

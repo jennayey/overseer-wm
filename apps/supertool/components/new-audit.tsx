@@ -118,7 +118,7 @@ export function NewAudit({ lists, partners, industries, checklist }: { lists: Na
               {invalid.length > 0 && `Not recognized: ${invalid.slice(0, 5).join(", ")}${invalid.length > 5 ? "…" : ""}. `}
               {listLabel && `Saving to the list ${listLabel}. `}
               {several && "Connect each one to its project from its report. "}
-              {valid.length > 0 && "Keep this tab open while it scans; you can use the rest of Supertool."}
+              {valid.length > 0 && "Keep this tab open while it scans; you can use the rest of Audits and Proposals."}
             </>
           ) : null
         }

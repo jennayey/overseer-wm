@@ -93,7 +93,7 @@ export async function runAudit(id: string, opts: { maxPages?: number; custom?: C
   const look = (kind: string, page: string) => post<VisionAnswer>("/api/scan/vision", { kind, page, custom }, [20_000, 40_000]).catch(note("Visual checks"))
   const desktop = visual ? await look("desktop", home) : null
   let mobile: VisionAnswer | null = null
-  if (desktop?.reason === "no-key") notes.push("Visual checks were skipped because no Gemini key is saved in Overseer settings.")
+  if (desktop?.reason === "no-key") notes.push("Visual checks were skipped because no Gemini key is saved in Dashboard settings.")
   else if (visual) {
     mobile = await look("mobile", home)
     const dedicated = teamPages(pages.filter((p) => !p.error).map((p) => p.url))

@@ -36,7 +36,7 @@ export function ProjectPanel({ report, panel, issues, stateOf }: { report: Repor
 
       {suggestion && (
         <Banner
-          title={`Is this ${fullName(suggestion)} in the dashboard?`}
+          title={`Is this ${fullName(suggestion)} in Clients and Projects?`}
           actions={
             <>
               <Button size="sm" disabled={scan.busy} onClick={() => scan.connect(suggestion.id)}>
@@ -159,7 +159,7 @@ function AddIssues({ name, problems, add, onClose }: { name: string; problems: P
     try {
       const { added, trelloError } = await add(list.filter((p) => picked.has(p.key)), trello)
       toast.success(added ? `Added ${added} ${added === 1 ? "task" : "tasks"} to the QA list of ${name}.` : "These were already on the QA list.")
-      if (trelloError) toast.error("Some tasks aren't on Trello yet", { description: `${trelloError} You can add them from the dashboard.` })
+      if (trelloError) toast.error("Some tasks aren't on Trello yet", { description: `${trelloError} You can add them from Clients and Projects.` })
       onClose()
     } catch (err) {
       setError((err as Error).message)
@@ -217,7 +217,7 @@ export function TaskLine({ task, projectId }: { task: QaTask | undefined; projec
   if (!task || !projectId) return null
   return (
     <p className="mb-3 flex flex-wrap gap-x-4 text-sm [&_a]:underline [&_a]:underline-offset-4">
-      <a href={projectPage(projectId)}>Open task in the dashboard</a>
+      <a href={projectPage(projectId)}>Open task in Clients and Projects</a>
       {task.trello?.url && (
         <a href={task.trello.url} target="_blank" rel="noreferrer">
           Open in Trello

@@ -32,7 +32,7 @@ export function ProjectBar({ scan, canSave }: { scan: ScanProject; canSave: bool
             <span>{project?.status === "prospect" ? "Prospect" : "Project"}:</span>
             {picker || <span className="font-medium">{linked.name}</span>}
             <a href={projectPage(linked.id)} className={link}>
-              Open in dashboard
+              Open in Clients and Projects
             </a>
             {saving ? (
               <span role="status" className="flex items-center gap-1.5 text-muted-foreground">

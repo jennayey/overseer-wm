@@ -7,8 +7,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] })
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Overseer",
-  description: "Seekr, Rover-Dashboard and Supertool in one place.",
+  title: "Dashboard",
+  description: "Clients and Projects, Website QA, and Audits and Proposals in one place.",
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

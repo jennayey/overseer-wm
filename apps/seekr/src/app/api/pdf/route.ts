@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   const report = body?.report as Report | undefined
   if (!report?.options?.url || !Array.isArray(report.issues) || !Array.isArray(report.pages) || !Array.isArray(report.links)) {
-    return Response.json({ error: "That doesn't look like a Seekr report." }, { status: 400 })
+    return Response.json({ error: "That doesn't look like a Website QA report." }, { status: 400 })
   }
   try {
     const pdf = await renderPdf(seekrReportHtml(report))

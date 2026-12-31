@@ -189,7 +189,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
             <Button
               variant="outline"
               disabled={!!writing || !hasAi || (type === "website" && (!f.businessName || !f.industry))}
-              title={!hasAi ? "Add a Gemini API key in Overseer settings first" : type === "website" && !f.industry ? "Fill in the business name and industry first" : undefined}
+              title={!hasAi ? "Add a Gemini API key in Dashboard settings first" : type === "website" && !f.industry ? "Fill in the business name and industry first" : undefined}
               onClick={() => (hasText ? setConfirm("rewrite") : write(all))}
             >
               {writing ? `Writing ${writing.done} of ${writing.total}` : hasText ? "Write again with AI" : "Write with AI"}
@@ -210,7 +210,7 @@ export function ProposalBuilder({ proposal, site, partners, cases, hasAi, isNew 
         </div>
       </div>
 
-      {!hasAi && all.length > 0 && <p className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">AI writing is off because no Gemini key is saved. Add one in Overseer settings, or type the text yourself.</p>}
+      {!hasAi && all.length > 0 && <p className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">AI writing is off because no Gemini key is saved. Add one in Dashboard settings, or type the text yourself.</p>}
       {(problem || failed.length > 0) && !writing && (
         <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
           <span>{problem || `Not written yet: ${failed.map((s) => AI_SECTION_LABELS[s] ?? s).join(", ")}.`}</span>

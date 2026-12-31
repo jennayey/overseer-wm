@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 })
   }
   if (!report?.id || !report.options?.url || !Array.isArray(report.issues) || !Array.isArray(report.pages)) {
-    return Response.json({ error: "That doesn't look like a Seekr report." }, { status: 400 })
+    return Response.json({ error: "That doesn't look like a Website QA report." }, { status: 400 })
   }
   try {
     const verify = await saveScan(report)

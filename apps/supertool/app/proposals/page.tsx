@@ -3,7 +3,7 @@ import { ProposalList } from "@/components/proposal-list"
 import { withData } from "@/components/shell"
 import { listProposals } from "@/lib/server/store"
 
-export const metadata = { title: "Proposals · Supertool" }
+export const metadata = { title: "Proposals · Audits and Proposals" }
 
 export default async function ProposalsPage() {
   return (

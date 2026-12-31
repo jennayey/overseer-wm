@@ -18,5 +18,6 @@ test("lists each missing item once, and links to this app's settings", () => {
 })
 
 test("what only Vercel can fix says so", () => {
-  assert.match(missingRows(["trello_key"], "home")[0].how, /^In Vercel, set it in the Dashboard project/)
+  assert.match(missingRows(["trello_key"], "home")[0].how, /^In Vercel, set it in the overseer-dashboard project/)
+  assert.match(missingRows(["seekr_db"], "home")[0].how, /in the overseer-seeker project/)
 })

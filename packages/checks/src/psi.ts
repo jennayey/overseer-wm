@@ -37,7 +37,7 @@ export async function fetchPageSpeed(url: string, strategy: Strategy, apiKey?: s
       const j = (await res.json()) as { error?: { message?: string } }
       detail = j.error?.message ?? ""
     } catch {}
-    const hint = res.status === 429 ? " The free quota is used up; add a PageSpeed key in Overseer settings." : ""
+    const hint = res.status === 429 ? " The free quota is used up; add a PageSpeed key in Dashboard settings." : ""
     throw new PsiError(`PageSpeed returned ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}.${hint}`, res.status)
   }
   const json = (await res.json()) as {

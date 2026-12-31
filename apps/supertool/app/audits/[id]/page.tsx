@@ -4,7 +4,7 @@ import { checkId } from "@/lib/server/http"
 import { listShots } from "@/lib/server/shots"
 import { listIndustries, listPartners, needAudit } from "@/lib/server/store"
 
-export const metadata = { title: "Audit · Supertool" }
+export const metadata = { title: "Audit · Audits and Proposals" }
 
 export default async function AuditPage({ params }: PageProps<"/audits/[id]">) {
   const { id } = await params

@@ -2,7 +2,7 @@ import { SupertoolSettings } from "@overseer/supertool-kit/settings.tsx"
 import { PageTitle } from "@overseer/ui/page-title"
 import { getSettings } from "@/lib/server/store"
 
-export const metadata = { title: "Settings · Supertool" }
+export const metadata = { title: "Settings · Audits and Proposals" }
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const { tab } = await searchParams

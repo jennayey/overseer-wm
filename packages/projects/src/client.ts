@@ -57,7 +57,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
     throw new Error("Could not reach Overseer. Check your connection.")
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok || data === null) throw new Error(data?.error ?? (res.status === 504 ? "This took too long. Try again." : `The project dashboard didn't answer (${res.status}).`))
+  if (!res.ok || data === null) throw new Error(data?.error ?? (res.status === 504 ? "This took too long. Try again." : `Clients and Projects didn't answer (${res.status}).`))
   return data as T
 }
 const send = <T>(url: string, method: string, body: unknown) => request<T>(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })

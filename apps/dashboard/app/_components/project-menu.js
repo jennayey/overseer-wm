@@ -46,7 +46,7 @@ export function ProjectMenu({ project: p, className }) {
 export function DeleteProject({ p, open, onOpenChange, onDeleted }) {
   return (
     <ConfirmDialog open={open} onOpenChange={onOpenChange} title={`Delete ${p.name}?`} confirmLabel="Delete project"
-      description="It goes away here and in Seekr and Supertool, and the dashboard can't bring it back yet. Its Drive folder, brief and Trello cards stay as they are."
+      description="It goes away here and in Website QA and in Audits and Proposals, and it can't be brought back yet. Its Drive folder, brief and Trello cards stay as they are."
       onConfirm={async () => {
         try {
           await api(`/api/projects/${p.id}`, { method: "DELETE" });
@@ -103,7 +103,7 @@ function EditDetails({ p, onClose }) {
               </Select>
             </Field>
           </div>
-          {p.clientId && f.clientId !== p.clientId && <Hint>Only the dashboard changes. Its Drive folder and brief tab stay where they are.</Hint>}
+          {p.clientId && f.clientId !== p.clientId && <Hint>Only Clients and Projects changes. Its Drive folder and brief tab stay where they are.</Hint>}
           {f.status === "done" && p.status !== "done" && openTasks > 0 && <Hint role="status">{plural(openTasks, "task")} {openTasks === 1 ? "isn't" : "aren't"} done yet. {openTasks === 1 ? "It stays" : "They stay"} open here and in Trello.</Hint>}
           {signs && <Hint role="status">{client.name} becomes a client, because an active project means they signed.</Hint>}
           <ServiceFields p={p} config={config} f={{ ...f, retainer: p.retainer, monthly: p.monthly }} set={set} />

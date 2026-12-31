@@ -6,6 +6,7 @@
   "exports": {
     "./globals.css": "./src/styles/globals.css",
     "./utils": "./src/lib/utils.ts",
+    "./tool-names": "./src/tool-names.ts",
     "./*": "./src/components/*.tsx"
   },
   "scripts": {
