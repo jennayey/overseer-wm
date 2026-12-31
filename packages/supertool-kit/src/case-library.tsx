@@ -6,11 +6,12 @@ import { Button } from "@overseer/ui/button"
 import { ConfirmDialog } from "@overseer/ui/confirm-dialog"
 import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
+import { Select } from "@overseer/ui/select"
 import { Textarea } from "@overseer/ui/textarea"
 import { useUnsavedChanges } from "@overseer/ui/unsaved-changes"
 import { attempt, call } from "./client.ts"
 import { setByPath } from "./proposals/edit.ts"
-import { blankCampaign, blankCase, CASE_TYPE_LABELS, caseStudyPages } from "./proposals/render-case.ts"
+import { blankCampaign, CASE_TYPE_LABELS, caseStudyPages, newCase, onlyOwnParts } from "./proposals/render-case.ts"
 import type { CaseStudy, CaseType } from "./proposals/types.ts"
 import { ImageField } from "./image-field.tsx"
 import { ProposalPreview } from "./proposal-preview.tsx"
@@ -31,7 +32,7 @@ export function CaseLibrary({ cases, onSaved }: { cases: CaseStudy[]; onSaved: (
         onCancel={() => setDraft(null)}
         onSave={async () => {
           setBusy(true)
-          if (await attempt(() => call(draft.id ? `/api/cases/${draft.id}` : "/api/cases", { method: draft.id ? "PUT" : "POST", body: draft }), "Case study saved.")) {
+          if (await attempt(() => call(draft.id ? `/api/cases/${draft.id}` : "/api/cases", { method: draft.id ? "PUT" : "POST", body: draft.id ? draft : onlyOwnParts(draft) }), "Case study saved.")) {
             setDraft(null)
             onSaved()
           }
@@ -43,11 +44,9 @@ export function CaseLibrary({ cases, onSaved }: { cases: CaseStudy[]; onSaved: (
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap gap-2">
-        {(Object.keys(CASE_TYPE_LABELS) as CaseType[]).map((t) => (
-          <Button key={t} variant="outline" onClick={() => setDraft(blankCase(t))}>
-            New {CASE_TYPE_LABELS[t].toLowerCase()} case
-          </Button>
-        ))}
+        <Button onClick={() => setDraft(newCase())}>
+          New case study
+        </Button>
       </div>
       {cases.length ? (
         <ul className="divide-y rounded-lg border bg-card">
@@ -88,7 +87,8 @@ export function CaseLibrary({ cases, onSaved }: { cases: CaseStudy[]; onSaved: (
 }
 
 function CaseEditor({ value, onChange, onSave, onCancel, busy }: { value: CaseStudy; onChange: (c: CaseStudy) => void; onSave: () => void; onCancel: () => void; busy: boolean }) {
-  const leave = useUnsavedChanges(value)
+  // Only picking a category is nothing to lose, so it does not count as a change.
+  const leave = useUnsavedChanges({ ...value, type: null })
   const pages = useMemo(() => caseStudyPages(value, { id: value.id ?? "new", edit: false, cv: "", footer: "", label: "CASE STUDY" }), [value])
   const set = (path: string, v: unknown) => {
     const next = structuredClone(value)
@@ -136,6 +136,18 @@ function CaseEditor({ value, onChange, onSave, onCancel, busy }: { value: CaseSt
             Cancel
           </Button>
         </div>
+        {!value.id && (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+            <Label htmlFor="type">Category</Label>
+            <Select id="type" className="w-full" value={value.type} onChange={(e) => set("type", e.target.value)}>
+              {(["website", "organic", "ads"] as CaseType[]).map((t) => (
+                <option key={t} value={t}>
+                  {CASE_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
         {field("name", "Name", value.name)}
         {field("meta", "Small line under the name", value.meta)}
         {value.type === "website" && (

@@ -36,6 +36,23 @@ export function blankCase(type: CaseType): CaseStudy {
   }
 }
 
+/** A new case study with the parts of every category, so switching category while filling it in loses nothing. */
+export function newCase(): CaseStudy {
+  return { ...blankCase("website"), stats: blankCase("organic").stats, campaigns: blankCase("ads").campaigns }
+}
+
+/** Empties what was filled in for the categories that were not picked. */
+export function onlyOwnParts(c: CaseStudy): CaseStudy {
+  const { type, name, meta, testimonial } = c
+  const own: Partial<CaseStudy> =
+    type === "website"
+      ? { beforeImage: c.beforeImage, afterImage: c.afterImage, beforeLabel: c.beforeLabel, afterLabel: c.afterLabel, metrics: c.metrics }
+      : type === "organic"
+        ? { description: c.description, contentImage1: c.contentImage1, contentImage2: c.contentImage2, stats: c.stats }
+        : { campaigns: c.campaigns }
+  return { ...blankCase(type), name, meta, testimonial, ...own }
+}
+
 interface CaseOptions {
   id: string
   /** true in a proposal (every text and image can be changed), false in the library preview. */
