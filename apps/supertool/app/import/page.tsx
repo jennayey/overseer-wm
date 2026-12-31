@@ -2,7 +2,7 @@ import { ImportForm } from "@/components/import-form"
 import { Centered, PageHead, withData } from "@/components/shell"
 import { listAudits } from "@/lib/server/store"
 
-export const metadata = { title: "Import · Supertool" }
+export const metadata = { title: "Import · Audits and Proposals" }
 
 export default async function ImportPage() {
   return (

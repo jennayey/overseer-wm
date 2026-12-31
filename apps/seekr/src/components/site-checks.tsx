@@ -168,7 +168,7 @@ function VisionCard({ report }: { report: Report }) {
           <p className="text-muted-foreground">
             Skipped. Add a Gemini key in{" "}
             <a href="/settings" className="underline">
-              Overseer settings
+              Dashboard settings
             </a>{" "}
             to turn it on.
           </p>

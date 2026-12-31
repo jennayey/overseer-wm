@@ -122,7 +122,7 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (pct === null) return
     const before = document.title
-    document.title = `${pct}% scanning · Supertool`
+    document.title = `${pct}% scanning · Audits and Proposals`
     return () => {
       document.title = before
     }

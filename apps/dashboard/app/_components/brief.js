@@ -35,19 +35,19 @@ function writeDraft(id, v) {
   try { v ? localStorage.setItem(draftKey(id), JSON.stringify(v)) : localStorage.removeItem(draftKey(id)); } catch {}
 }
 
-// Starting answers from the dashboard. `filled` lists the ones nobody has changed yet.
+// Starting answers from Clients and Projects. `filled` lists the ones nobody has changed yet.
 const asForm = (answers) => ({ answers, filled: Object.keys(answers) });
 const startForm = (p, client) => asForm(prefill(p, `${window.location.origin}/dashboard/projects/${p.id}`, client));
 
 const change = (key, v) => (f) => ({ ...f, answers: { ...f.answers, [key]: v }, filled: f.filled.filter((k) => k !== key) });
 
-/** Marks a field that was filled in from the dashboard. */
+/** Marks a field that was filled in from Clients and Projects. */
 function Prefilled() {
   return (
-    <Tooltip text="Filled in from the dashboard. You can change it.">
+    <Tooltip text="Filled in from Clients and Projects. You can change it.">
       <span className="inline-flex align-[-2px]">
         <Sparkles aria-hidden className="size-3.5 text-purple-600" />
-        <span className="sr-only">(filled in from the dashboard)</span>
+        <span className="sr-only">(filled in from Clients and Projects)</span>
       </span>
     </Tooltip>
   );
@@ -114,7 +114,7 @@ function UpdateProject({ p, changes, onSaved, onDismiss }) {
   return (
     <Panel role="region" aria-label="Update the project too?">
       <div className="grid gap-1">
-        <Heading>Update the project on the dashboard too?</Heading>
+        <Heading>Update the project in Clients and Projects too?</Heading>
         <Hint>You changed {changes.length === 1 ? "this" : "these"} in the brief. The project still has the old {changes.length === 1 ? "detail" : "details"}.</Hint>
       </div>
       {err && <Problem>{err}</Problem>}
@@ -164,7 +164,7 @@ export function BriefPage() {
         {note && <Note>{note}</Note>}
         <Panel>
           <Heading>Project brief: {p.name}</Heading>
-          <p className="text-sm text-muted-foreground">Your team edits the brief in Google Docs from here on. The dashboard only adds to it and never changes what your team wrote.</p>
+          <p className="text-sm text-muted-foreground">Your team edits the brief in Google Docs from here on. Clients and Projects only adds to it and never changes what your team wrote.</p>
           <Button asChild className="justify-self-start"><a href={p.briefUrl} target="_blank" rel="noreferrer">Open brief <ExternalLink aria-hidden /></a></Button>
         </Panel>
         {changes.length > 0 && (
@@ -214,7 +214,7 @@ export function BriefPage() {
       <div className="flex flex-wrap items-center gap-2">
         {back}
         <span className="flex-1" />
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setForm(startForm(p, client)); setErr(""); setNote("Started over from the dashboard's details."); }}>Start over</Button>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setForm(startForm(p, client)); setErr(""); setNote("Started over from the details in Clients and Projects."); }}>Start over</Button>
         {action}
       </div>
       {note && <Note>{note}</Note>}
@@ -283,7 +283,7 @@ export function ClientBriefPage() {
       <Panel>
         <Heading>Client brief: {c.name}</Heading>
         <p className="text-sm text-muted-foreground">
-          Everything here is optional and can be added in the Google Doc later. Fields with <Prefilled /> were filled in from the dashboard, and changing
+          Everything here is optional and can be added in the Google Doc later. Fields with <Prefilled /> were filled in from Clients and Projects, and changing
           them here only changes the brief. No passwords and nothing financial.
         </p>
         <Hint>This makes a Google Doc named &ldquo;{c.name} - Client brief&rdquo; in their Drive folder. Each project gets its own tab in it later.</Hint>

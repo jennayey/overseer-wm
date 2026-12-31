@@ -5,18 +5,18 @@ import { createPortal } from "react-dom"
 import { Check, ChevronsUpDown, Gauge, House, LayoutDashboard, LogOut, Menu, PanelLeft, ScanSearch, Search, UserRound, X } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { cn } from "../lib/utils"
+import { TOOL_NAMES } from "../tool-names"
 import { Button } from "./button"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { UnsavedChanges } from "./unsaved-changes"
 
 export type SuiteApp = "home" | "seekr" | "dashboard" | "supertool"
 
-// The names people see in the tool switcher. The ids and addresses keep the original names.
 const APPS = [
-  { id: "home", href: "/", label: "Dashboard", Icon: House },
-  { id: "dashboard", href: "/dashboard", label: "Clients and Projects", Icon: LayoutDashboard },
-  { id: "seekr", href: "/seekr", label: "Website QA", Icon: ScanSearch },
-  { id: "supertool", href: "/supertool", label: "Audits and Proposal", Icon: Gauge },
+  { id: "home", href: "/", label: TOOL_NAMES.home, Icon: House },
+  { id: "dashboard", href: "/dashboard", label: TOOL_NAMES.dashboard, Icon: LayoutDashboard },
+  { id: "seekr", href: "/seekr", label: TOOL_NAMES.seekr, Icon: ScanSearch },
+  { id: "supertool", href: "/supertool", label: TOOL_NAMES.supertool, Icon: Gauge },
 ] as const
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>

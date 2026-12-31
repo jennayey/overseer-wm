@@ -5,10 +5,11 @@ import type { Teammate } from "@overseer/settings/teammate"
 import { SettingsTabs } from "@overseer/ui/settings-tabs"
 import { ApiKeys } from "@overseer/settings/api-keys"
 import { Shell } from "../header"
+import { TOOL_NAMES } from "@overseer/ui/tool-names"
 import { DashboardTab, SeekrTab, SupertoolTab } from "./app-tabs"
 import { TeamTab } from "./team-tab"
 
-export const metadata = { title: "Settings · Overseer" }
+export const metadata = { title: "Settings · Dashboard" }
 export const dynamic = "force-dynamic"
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
@@ -37,9 +38,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             tabs={[
               { id: "api", label: "API", content: data ? <ApiKeys initial={data.settings} /> : <Problem text={problem} /> },
               { id: "team", label: "Team", content: data ? <TeamTab initial={data.team} /> : <Problem text={problem} /> },
-              { id: "seekr", label: "Seekr", content: <SeekrTab section={part} /> },
-              { id: "supertool", label: "Supertool", content: <SupertoolTab section={part} /> },
-              { id: "dashboard", label: "Dashboard", content: <DashboardTab section={part} /> },
+              { id: "seekr", label: TOOL_NAMES.seekr, content: <SeekrTab section={part} /> },
+              { id: "supertool", label: TOOL_NAMES.supertool, content: <SupertoolTab section={part} /> },
+              { id: "dashboard", label: TOOL_NAMES.dashboard, content: <DashboardTab section={part} /> },
             ]}
           />
         </div>

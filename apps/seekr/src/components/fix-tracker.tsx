@@ -9,6 +9,7 @@ import { Input } from "@overseer/ui/input"
 import { Label } from "@overseer/ui/label"
 import { Progress } from "@overseer/ui/progress"
 import { BarActions } from "@overseer/ui/suite-header"
+import { TOOL_NAMES } from "@overseer/ui/tool-names"
 import { type Tracker, type TrackerState, useMyName } from "@/lib/fix-tracker"
 import type { ReportIssue } from "@/lib/types"
 import { cn } from "@overseer/ui/utils"
@@ -127,7 +128,7 @@ export function IssueTracker({ issue, tracker }: { issue: ReportIssue; tracker: 
       {status && state !== "open" && (
         <span className="text-xs text-muted-foreground">
           {state === "marked_fixed" || state === "ignored"
-            ? `${status.byName ? `by ${status.byName}, ` : ""}${when}`
+            ? `${status.byName ? `by ${status.byName === "a dashboard task" ? `a task in ${TOOL_NAMES.dashboard}` : status.byName}, ` : ""}${when}`
             : when}
         </span>
       )}

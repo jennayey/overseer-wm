@@ -186,7 +186,7 @@ export function TaskRow({ task, busy, onToggle, onTrello, onDelete, onRename }) 
         <span className={cn("min-w-0 flex-1 text-sm wrap-anywhere", task.done && "text-muted-foreground line-through")} onDoubleClick={() => setEditing(true)} title="Double-click to rename">{task.name}</span>
       )}
       <span className="flex shrink-0 items-center gap-1 max-sm:gap-0">
-        {task.link && <a className={cn("px-2 text-sm text-muted-foreground max-sm:max-w-24", linkClass)} href={task.link} target="_blank" rel="noreferrer">Seekr report</a>}
+        {task.link && <a className={cn("px-2 text-sm text-muted-foreground max-sm:max-w-24", linkClass)} href={task.link} target="_blank" rel="noreferrer">Website QA report</a>}
         {task.trello ? (
           <a className={cn("px-2 text-sm text-muted-foreground max-sm:max-w-24", linkClass)} href={task.trello.url || undefined} target="_blank" rel="noreferrer">
             {task.trello.state === "missing" ? "Archived in Trello" : `In Trello${task.trello.state === "open" && task.trello.list ? `: ${task.trello.list}` : ""}`}
@@ -600,7 +600,7 @@ export function ProjectName({ p, value, onChange }) {
   return (
     <Field label="Project name">
       <Input type="text" value={value} onChange={(e) => onChange(e.target.value)} required maxLength={100} />
-      {value.trim() !== p.name && kept.length > 0 && <Hint>Only the dashboard changes. These keep the old name: {kept.join(", ")}.</Hint>}
+      {value.trim() !== p.name && kept.length > 0 && <Hint>Only Clients and Projects changes. These keep the old name: {kept.join(", ")}.</Hint>}
     </Field>
   );
 }
@@ -635,7 +635,7 @@ function EditProject({ p, clients, config, onSaved, onRemoved }) {
       <ProjectName p={p} value={f.name} onChange={(v) => set("name", v)} />
       <ServiceFields p={p} config={config} f={f} set={set} />
       {p.clientId && <Field label="Client"><ClientSelect className="w-full" clients={clients} value={f.clientId} onChange={(v) => set("clientId", v)} /></Field>}
-      {f.clientId !== p.clientId && <Hint>Only the dashboard changes. Its Drive folder and brief tab stay where they are.</Hint>}
+      {f.clientId !== p.clientId && <Hint>Only Clients and Projects changes. Its Drive folder and brief tab stay where they are.</Hint>}
       <ProjectExtras f={f} set={set} />
       {f.retainer && <RepeatingLists config={config} team={teamOptions} owners={f.owners} value={f.monthly} onChange={(v) => set("monthly", v)} />}
       <WebsiteField label="Website (leave empty to use the client's)" value={f.website} onChange={(v) => set("website", v)} />
@@ -957,7 +957,7 @@ export function ProjectPage() {
   const removed = async () => {
     const path = project.clientId ? `/clients/${project.clientId}` : "/";
     await load();
-    flash(`Deleted "${project.name}" from the dashboard.`, path);
+    flash(`Deleted "${project.name}" from Clients and Projects.`, path);
     router.push(path);
   };
   return <ProjectView key={project.id} project={project} clients={data.clients} config={config} onRemoved={removed} onReload={load} onChange={replaceProject} onLibrary={load} />;

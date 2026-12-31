@@ -3,7 +3,7 @@ import { withData } from "@/components/shell"
 import { apiKey, checkId } from "@/lib/server/http"
 import { getProposal, listCases, proposalContext } from "@/lib/server/store"
 
-export const metadata = { title: "Proposal · Supertool" }
+export const metadata = { title: "Proposal · Audits and Proposals" }
 
 export default async function ProposalPage({ params, searchParams }: PageProps<"/proposals/[id]">) {
   const { id } = await params

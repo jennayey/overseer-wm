@@ -82,7 +82,7 @@ function useScanRunningTab(running: boolean, batch?: BatchItem[]) {
   useEffect(() => {
     if (!running) return
     const before = document.title
-    document.title = batch ? `Scan running (${finished(batch)}/${batch.length}) · Seekr` : "Scan running · Seekr"
+    document.title = batch ? `Scan running (${finished(batch)}/${batch.length}) · Website QA` : "Scan running · Website QA"
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ""

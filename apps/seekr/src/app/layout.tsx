@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Seekr",
+  title: "Website QA",
   description: "Paste a URL and get a QA report: dead links, typos, style inconsistencies, accessibility and SEO issues.",
 };
 

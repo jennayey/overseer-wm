@@ -104,7 +104,7 @@ Geist for everything, Geist Mono for code. Both load through `next/font`.
 - `SuiteShell` frames every screen of every app: a sidebar on the left, the page on the right.
 - **Sidebar** (224px, or 52px with icons only when collapsed; every app remembers the choice). The dropdown at
   its top switches between tools, named Dashboard (the Overseer home), Clients and Projects (the dashboard app),
-  Website QA (Seekr) and Audits and Proposal (Supertool). Below it are the pages of the open tool, and Profile with Log out is at the
+  Website QA (Seekr) and Audits and Proposals (Supertool). Below it are the pages of the open tool, and Profile with Log out is at the
   bottom. On phones it is a drawer behind a menu button.
 - **Top bar:** one slim row. On the left, `BarSwitcher`: All scans or All clients on a list, or the name of the open
   scan, client or project, to jump to another one. A page about the open one adds its

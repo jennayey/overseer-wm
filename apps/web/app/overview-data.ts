@@ -1,5 +1,7 @@
+import { TOOL_NAMES } from "@overseer/ui/tool-names"
+
 export type Tool = "dashboard" | "seekr" | "supertool"
-export const TOOLS: Record<Tool, string> = { dashboard: "Dashboard", seekr: "Seekr", supertool: "Supertool" }
+export const TOOLS: Record<Tool, string> = TOOL_NAMES
 
 export interface Project { id: string; name: string; client: string; status: string; dueDate: string; total: number; done: number; percent: number }
 export interface Answers {

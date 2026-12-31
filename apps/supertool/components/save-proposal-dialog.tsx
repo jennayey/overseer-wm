@@ -84,7 +84,7 @@ export function SaveProposalDialog({ open, onClose, proposalId, auditId, partner
             <ProjectPicker projects={projects} value={picked} onChange={setPicked} none="Not connected" placeholder="Connect to project" />
             <p className="text-muted-foreground wrap-anywhere">
               {missing
-                ? "The project it was connected to is no longer in the dashboard. Pick another one, or Not connected."
+                ? "The project it was connected to is no longer in Clients and Projects. Pick another one, or Not connected."
                 : project
                   ? `Goes in the Proposals folder of ${fullName(project)}.${project.driveFolderUrl ? "" : " The project's Drive folder is made first."}`
                   : `Not connected to a project, so it goes in _outreach, under ${partner || "No partner"} and this month.`}

@@ -13,7 +13,7 @@ export const POST = (request: Request, ctx: RouteContext<"/api/proposals/[id]/ge
     const section = b.section as AiSection
     if (!AI_SECTIONS.includes(section)) throw new HttpError(400, "Unknown section.")
     const key = await apiKey("gemini_api_key")
-    if (!key) throw new HttpError(400, "Add a Gemini API key in Overseer settings first.")
+    if (!key) throw new HttpError(400, "Add a Gemini API key in Dashboard settings first.")
     const { site, audit } = await proposalContext(proposal)
     const industry = await getIndustry(audit?.industryId ?? null)
     const prompt = buildPrompt(section, {

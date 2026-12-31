@@ -23,7 +23,7 @@ export function ProjectPicker({ projects, value, onChange, none = "No project", 
       edit={(icon) => (
         <a href="/dashboard">
           {icon}
-          Edit in the dashboard
+          Edit in Clients and Projects
         </a>
       )}
     />

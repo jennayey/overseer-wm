@@ -7,7 +7,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata = {
-  title: "Rover-Dashboard · Overseer",
+  title: "Clients and Projects",
   description: "Projects, tasks, Drive folders, Trello cards and team workload for the Web Marketing team.",
 };
 

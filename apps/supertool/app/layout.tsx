@@ -12,7 +12,7 @@ import "./globals.css"
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] })
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] })
 
-export const metadata: Metadata = { title: "Supertool · Overseer" }
+export const metadata: Metadata = { title: "Audits and Proposals" }
 
 // Every screen shows live data from the database.
 export const dynamic = "force-dynamic"

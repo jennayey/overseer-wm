@@ -925,7 +925,7 @@ async function routeAddBriefNote(env, id, body) {
   const { project, clients } = await getProject(env, id);
   const note = project.scanNotes.find((n) => n.date === body.date && n.text === body.text);
   if (!note) throw new HttpError(404, "That note wasn't found. Refresh the page and try again.");
-  if (!project.briefDocId) throw new HttpError(409, "Create the brief from the dashboard first.");
+  if (!project.briefDocId) throw new HttpError(409, "Create the brief from Clients and Projects first.");
   const r = await driveCall(env, "addBriefNote", { id, date: note.date, text: note.text, row: [shownDate(note.date) || note.date, note.text, "Dashboard"] });
   return json(await viewOne(env, r.project, clients));
 }
@@ -1181,7 +1181,7 @@ async function routeSaveProposal(env, body, request, site) {
     path = PROPOSALS_FOLDER;
   } else {
     folderId = driveFolderId((await loadData(env)).settings.driveParent);
-    if (!folderId) throw new HttpError(409, "Add the Drive parent folder in the dashboard settings first.");
+    if (!folderId) throw new HttpError(409, "Add the Drive parent folder in the Clients and Projects settings first.");
     path = `${OUTREACH_FOLDER}/${cleanFileName(body.partner, 100) || "No partner"}/${monthFolder(manilaTime(now).slice(0, 7))}`;
   }
   const session = (request.headers.get("cookie") || "").match(/(?:^|;\s*)(overseer_session=[^;]+)/)?.[1] || "";
@@ -1189,10 +1189,10 @@ async function routeSaveProposal(env, body, request, site) {
   try {
     res = await fetch(`${site}/supertool/api/proposals/${id}/pdf`, { headers: { cookie: session }, redirect: "manual" });
   } catch {
-    throw new HttpError(502, "Could not reach Supertool to make the PDF. Try again.");
+    throw new HttpError(502, "Could not reach Audits and Proposals to make the PDF. Try again.");
   }
   if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/pdf")) {
-    throw new HttpError(502, (await res.json().catch(() => null))?.error || "Supertool didn't make the PDF. Try again.");
+    throw new HttpError(502, (await res.json().catch(() => null))?.error || "Audits and Proposals didn't make the PDF. Try again.");
   }
   const bytes = Buffer.from(await res.arrayBuffer());
   const given = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "")?.[1];

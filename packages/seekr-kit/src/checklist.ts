@@ -26,7 +26,7 @@ export const CHECK_GROUPS: CheckGroup[] = [
   { id: "og", label: "Social sharing (OG and X cards)", description: "Each Open Graph and X card value against the published standards.", rules: ["og-*"] },
   { id: "tracking", label: "Tracking (GA4, Search Console)", description: "Flags a missing GA4 tag or Search Console verification.", rules: ["tracking-*"] },
   { id: "pagespeed", label: "PageSpeed", description: "Google PageSpeed scores for the first page (mobile and desktop).", rules: ["psi-*"] },
-  { id: "vision", label: "Gemini visual checks", description: "Gemini looks at the first page's screenshot for layout, text, placeholder and image problems. Needs a Gemini key in Overseer settings.", rules: ["vision-*"] },
+  { id: "vision", label: "Gemini visual checks", description: "Gemini looks at the first page's screenshot for layout, text, placeholder and image problems. Needs a Gemini key in Dashboard settings.", rules: ["vision-*"] },
 ]
 
 /** Rules that always show, because they explain why a scan has no other results. */

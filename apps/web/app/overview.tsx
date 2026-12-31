@@ -57,7 +57,7 @@ export function Overview() {
       </BarActions>
       {failed.length > 0 && !waiting.length && (
         <p role="alert" className="rounded-lg border bg-card px-3 py-2 text-sm font-medium">
-          {failed.map((id) => TOOLS[id]).join(" and ")} did not answer, so {failed.length > 1 ? "their" : "its"} part is missing here. Try Refresh.
+          No answer from: {failed.map((id) => TOOLS[id]).join(", ")}. {failed.length > 1 ? "Their" : "Its"} part is missing here. Try Refresh.
         </p>
       )}
 
@@ -100,7 +100,7 @@ export function Overview() {
         </Panel>
       </div>
 
-      <Panel id="recent-scans" title="Recent scans" href="/seekr" link="Seekr" more={{ href: "/supertool", link: "Supertool" }}>
+      <Panel id="recent-scans" title="Recent scans" href="/seekr" link={TOOLS.seekr} more={{ href: "/supertool", link: TOOLS.supertool }}>
         <List empty={state("seekr", "supertool") || "No scans yet."}>
           {scans.slice(0, SHORT).map((s) => (
             <Row key={s.href} href={s.href}>

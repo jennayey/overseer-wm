@@ -56,7 +56,7 @@ export function GlobalSettings() {
         These keys are shared. A change here applies to every Overseer app. The team list is in{" "}
         {/* A plain link: the home app is its own zone. */}
         <a href="/settings" className="underline underline-offset-4 hover:text-foreground">
-          Overseer settings
+          Dashboard settings
         </a>
         .
       </p>
